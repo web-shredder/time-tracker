@@ -27,6 +27,9 @@
  *   retainer ends in about 80 days, and Monthly reporting has no end date. Run
  *   scripts/run-notices.ts --workspace e2e afterwards to create the notices.
  *
+ * - invented billed amounts on four projects (project_billings): a fixed-fee project billed monthly,
+ *   one hourly month and two retainer months that differ from the standing fee;
+ *
  * - the standard task list and groups (the six task names earlier seeds made are archived), three
  *   teams with people and projects, three project groups, and Example Agency Partner as the parent
  *   client of Example Client D and Example Client E.
@@ -694,10 +697,45 @@ async function main() {
     return { ...r, created_at: created < now ? created : now, source: r.entry_date < importedBefore ? "import" : r.source };
   });
 
-  const rows = [...weekRows.map((r) => ({ ...r, created_at: now })), ...dated];
+  // Not every client hour is billed: a share of each client project's entries is written off as
+  // non-billable, highest on the content and social retainers (over-serviced), lowest on search,
+  // so "Compare groups" on Agency health shows billable shares that differ by service line.
+  const WRITE_OFF: Record<string, number> = { social: 0.22, content: 0.16, report: 0.12, web: 0.08, platform: 0.06, brand: 0.06, seo: 0.03, paid: 0.04, analytics: 0.03 };
+  const writeOffOf = new Map([...projectIds].filter(([key]) => key in WRITE_OFF).map(([key, id]) => [id, WRITE_OFF[key]]));
+  const billed = dated.map((r) => {
+    const share = writeOffOf.get(r.project_id);
+    return share !== undefined && rand() < share ? { ...r, billable: false } : r;
+  });
+
+  const rows = [...weekRows.map((r) => ({ ...r, created_at: now })), ...billed];
   for (let i = 0; i < rows.length; i += 500) {
     check(await db.from("time_entries").insert(rows.slice(i, i + 500)), "add entries");
   }
+
+  // Billed amounts (invented): the fixed-fee Content program billed $4,000 a month for the last
+  // five complete months; Website redesign (hourly) billed a rounded $6,500 two months back; the
+  // Search retainer billed $8,400 last month against its standing fee, and Paid search $4,500
+  // three months back. Replaced on each run.
+  const BILLINGS: { project: string; month: number; dollars: number; note: string }[] = [
+    ...[-5, -4, -3, -2, -1].map((month) => ({ project: "content", month, dollars: 4000, note: "Monthly installment" })),
+    { project: "web", month: -2, dollars: 6500, note: "Rounded down on the invoice" },
+    { project: "seo", month: -1, dollars: 8400, note: "Credit for a missed deliverable" },
+    { project: "paid", month: -3, dollars: 4500, note: "" },
+  ];
+  const billedProjects = [...new Set(BILLINGS.map((b) => projectIds.get(b.project)!))];
+  check(await db.from("project_billings").delete().eq("workspace_id", ws.id).in("project_id", billedProjects), "clear billed amounts");
+  check(
+    await db.from("project_billings").insert(
+      BILLINGS.map((b) => ({
+        workspace_id: ws.id,
+        project_id: projectIds.get(b.project)!,
+        month: addMonths(current, b.month),
+        amount_cents: b.dollars * 100,
+        note: b.note,
+      })),
+    ),
+    "add billed amounts",
+  );
 
   // Contracts on the five retainers. Replaced on each run; their notices go with them (cascade).
   const contractOf: Record<string, { starts: number; ends: number | null; renewal: string; term: number | null; notice: number; owner: string | null }> = {

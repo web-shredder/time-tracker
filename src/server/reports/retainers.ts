@@ -5,7 +5,8 @@ import { todayIn } from "@/domain/week";
 import { inGroups } from "@/domain/groups/filter";
 import { isId, monthStart, type Result } from "../act";
 import { groupLookup, loadGroups } from "../group-data";
-import { reportContext, rpcRows } from "./shared";
+import { loadBillings, reportContext, rpcRows } from "./shared";
+import { billingLookup } from "@/domain/reports/revenue";
 
 export type {
   MonthProgress,
@@ -34,16 +35,20 @@ export async function loadRetainersReport(
   if (!c.ok) return c;
   const { db, ws } = c.ctx;
   try {
-    let rows = await rpcRows<RetainerMonthSql>(db, "report_retainer_months", {
-      p_ws: ws.id,
-      p_from: historyStart(first),
-      p_to: monthEndOf(first),
-    });
+    const [allRows, billings] = await Promise.all([
+      rpcRows<RetainerMonthSql>(db, "report_retainer_months", {
+        p_ws: ws.id,
+        p_from: historyStart(first),
+        p_to: monthEndOf(first),
+      }),
+      loadBillings(db, ws.id, historyStart(first), monthEndOf(first)),
+    ]);
+    let rows = allRows;
     if (projectGroupIds.length) {
       const map = groupLookup(await loadGroups(db, ws.id)).groupProjects;
       rows = rows.filter((r) => inGroups(r.project_id, projectGroupIds, map));
     }
-    return { ok: true, report: buildRetainersReport(rows, first, todayIn(ws.timezone)) };
+    return { ok: true, report: buildRetainersReport(rows, first, todayIn(ws.timezone), billingLookup(billings)) };
   } catch (error) {
     console.error("Retainers report failed", error);
     return { ok: false, error: "The retainers report could not be loaded. Try again." };

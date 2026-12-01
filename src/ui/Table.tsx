@@ -16,7 +16,7 @@ export type TableColumn<Row> = {
   min?: number;
   /** Hides the column under 768px wide. */
   hideOnMobile?: boolean;
-  /** Hides the column under a viewport width; overrides hideOnMobile. */
+  /** Hides the column when the table card is narrower than a width; overrides hideOnMobile. */
   hide?: ColumnSpec["hide"];
   /** Held at the left while the table scrolls sideways (the first name column). */
   sticky?: boolean;

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import type { Role } from "@/lib/session";
 import styles from "../reports.module.css";
 
-const REPORTS: { key: string; label: string; manager: boolean }[] = [
+const REPORTS: { key: string; label: string; manager: boolean; admin?: boolean }[] = [
   { key: "retainers", label: "Retainers", manager: true },
   { key: "renewals", label: "Renewals", manager: true },
   { key: "time", label: "Time", manager: false },
@@ -13,11 +13,13 @@ const REPORTS: { key: string; label: string; manager: boolean }[] = [
   { key: "efficiency", label: "Efficiency", manager: true },
   // A member opens Trends on Team health, their own row.
   { key: "trends", label: "Trends", manager: false },
+  // Amounts billed per project and month: owner and admin.
+  { key: "billing", label: "Billing", manager: true, admin: true },
 ];
 
 /** Which reports a role opens: a member opens Time, Capacity and Trends (their own row). */
 export function reportsFor(role: Role): string[] {
-  return REPORTS.filter((r) => !r.manager || role !== "member").map((r) => r.key);
+  return REPORTS.filter((r) => (!r.manager || role !== "member") && (!r.admin || role === "owner" || role === "admin")).map((r) => r.key);
 }
 
 /** The reports' sub-navigation: a segmented row of links, the current one raised (Trends included). */

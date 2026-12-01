@@ -3,7 +3,8 @@
 // model; a missing required field is asked for together with the others, in one question. A
 // request the person's role cannot make is refused here, before anything is shown.
 
-import { parseHours, parseOptionalMoney } from "@/domain/money";
+import { parseHours, parseMoney, parseOptionalMoney } from "@/domain/money";
+import { typeChangeError } from "@/domain/projects/type-change";
 import type {
   ProposeClientInput,
   ProposeClientParentInput,
@@ -15,6 +16,7 @@ import type {
   ProposeInviteInput,
   ProposeProjectChangeInput,
   ProposeProjectInput,
+  ProposeBillingInput,
 } from "./manage-schemas";
 
 export type Role = "owner" | "admin" | "manager" | "member";
@@ -88,7 +90,10 @@ export type ManageProposal =
       remove: { id: string; name: string }[];
       rateCents: number | null;
       archive: boolean | null;
+      /** A new type (retainer, fixed fee or hourly), or null to keep it. */
+      type: string | null;
     }
+  | { kind: "billing"; project: LookupProject; month: string; cents: number; note: string }
   | { kind: "clientStatus"; client: LookupClient; active: boolean; projects: number }
   | { kind: "invite"; email: string; name: string; role: Role }
   | { kind: "contract"; project: LookupProject; contract: ContractPick & { startsOn: string } }
@@ -301,9 +306,14 @@ export function resolveProjectChange(input: ProposeProjectChangeInput, l: Manage
   const f = findProject(l, input.project);
   if (!f.ok) return f.result;
   const project = f.value;
+  const type = input.type && input.type !== project.type ? input.type : null;
+  if (type) {
+    const refused = typeChangeError(l.role, project.type, type);
+    if (refused) return refuse(refused);
+  }
   let terms: TermsPick | null = null;
   if (input.terms) {
-    if (project.type !== "retainer") return refuse(`${project.clientName} / ${project.name} is not a retainer, so it has no monthly terms.`);
+    if ((type ?? project.type) !== "retainer") return refuse(`${project.clientName} / ${project.name} is not a retainer, so it has no monthly terms.`);
     if (input.terms.monthlyFee === undefined) return ask("What is the monthly fee from that month?");
     const t = readTerms(input.terms);
     if (!t.ok) return ask(`${t.error} What should it be?`);
@@ -322,13 +332,28 @@ export function resolveProjectChange(input: ProposeProjectChangeInput, l: Manage
   if (!rate.ok) return ask(`${rate.error} What is the project rate?`);
   const rename = input.rename?.trim() || null;
   const archive = input.archive ?? null;
-  if (!rename && !terms && add.value.length === 0 && remove.length === 0 && rate.value === null && archive === null) {
+  if (!rename && !terms && !type && add.value.length === 0 && remove.length === 0 && rate.value === null && archive === null) {
+    if (input.type) return refuse(`${project.clientName} / ${project.name} is already ${TYPE_WORDS[input.type].toLowerCase()}.`);
     return ask(`What should change on ${project.clientName} / ${project.name}?`);
   }
   if (archive !== null && archive === project.archived) {
     return refuse(`${project.clientName} / ${project.name} is already ${project.archived ? "archived" : "active"}.`);
   }
-  return { ok: true, value: { kind: "change", project, rename, terms, add: add.value.filter((p) => !project.peopleIds.includes(p.id)), remove, rateCents: rate.value, archive } };
+  return {
+    ok: true,
+    value: { kind: "change", project, rename, terms, add: add.value.filter((p) => !project.peopleIds.includes(p.id)), remove, rateCents: rate.value, archive, type },
+  };
+}
+
+/** A billed amount for one project and month: owner and admin, on a retainer, fixed-fee or hourly project. */
+export function resolveBilling(input: ProposeBillingInput, l: ManageLookup): ManageResolved {
+  if (l.role !== "owner" && l.role !== "admin") return refuse("Only an owner or admin can record a billed amount.");
+  const f = findProject(l, input.project);
+  if (!f.ok) return f.result;
+  if (!["retainer", "fixed_fee", "hourly"].includes(f.value.type)) return refuse("Only a retainer, fixed-fee or hourly project has billed amounts.");
+  const amount = parseMoney(input.amount);
+  if (!amount.ok) return ask(`${amount.error}. How much was billed?`);
+  return { ok: true, value: { kind: "billing", project: f.value, month: input.month, cents: amount.value, note: (input.note ?? "").trim() } };
 }
 
 export function resolveClientStatus(input: ProposeClientStatusInput, l: ManageLookup): ManageResolved {
@@ -457,7 +482,9 @@ export function describeManage(p: ManageProposal): string {
       return `${TYPE_WORDS[p.type].toLowerCase()} project ${p.name} for ${client}${terms}`;
     }
     case "change":
-      return `changes to ${p.project.clientName} / ${p.project.name}`;
+      return `changes to ${p.project.clientName} / ${p.project.name}${p.type ? `, now ${TYPE_WORDS[p.type].toLowerCase()}` : ""}`;
+    case "billing":
+      return `${dollarsText(p.cents)} billed for ${p.project.clientName} / ${p.project.name} in ${monthText(p.month)}`;
     case "clientStatus":
       return `${p.client.name} ${p.active ? "active" : "inactive"}, ${p.projects} ${p.projects === 1 ? "project" : "projects"} ${p.active ? "restored" : "archived"}`;
     case "invite":

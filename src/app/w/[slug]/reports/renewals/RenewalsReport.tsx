@@ -100,10 +100,10 @@ const RENEWAL_COLUMNS: ColumnSpec[] = [
   { key: "client", min: 180, sticky: true },
   { key: "project", min: 160, hide: "phone" },
   { key: "fee", width: 104, hide: "tablet" },
-  { key: "ends", width: 116, hide: "phone" },
+  { key: "ends", width: 116, hide: "narrow" },
   { key: "deadline", width: 236, phoneWidth: 136, min: 120 },
   { key: "renewal", width: 112, hide: "tablet" },
-  { key: "person", width: 168, hide: "tablet" },
+  { key: "person", width: 168, hide: "desktop" },
   { key: "open", width: 44, resizable: false },
 ];
 

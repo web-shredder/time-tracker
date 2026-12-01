@@ -196,12 +196,12 @@ export function ProjectsScreen({
 
   const specs: ColumnSpec[] = [
     { key: "name", min: 200, sticky: true },
-    { key: "type", width: 88, hide: "phone" },
+    { key: "type", width: 88, hide: "narrow" },
     { key: "month", width: 160, phoneWidth: 84 },
     ...(seesFees ? [{ key: "fee", width: 100, hide: "phone" as const }] : []),
-    { key: "last", width: 108, hide: "phone" },
+    { key: "last", width: 108, hide: "narrow" },
     ...(projectGroups.length ? [{ key: "groups", width: 180, hide: "tablet" as const }] : []),
-    { key: "people", width: 104, hide: "tablet" },
+    { key: "people", width: 104, hide: "desktop" },
     { key: "menu", width: 44, resizable: false, hide: "phone" },
   ];
   const sizing = useColumnSizing(`${seesFees ? "projects.list" : "projects.list.basic"}${projectGroups.length ? ".groups" : ""}`, specs);
@@ -483,6 +483,7 @@ export function ProjectsScreen({
             startsOn: editing.row.startsOn,
             endsOn: editing.row.endsOn,
           }}
+          canChangeType={role === "owner" || role === "admin"}
           groups={{ all: projectGroups, ids: editing.row.groupIds }}
           teams={{ all: teams, ids: editing.row.teamIds }}
         />

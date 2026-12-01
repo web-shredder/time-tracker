@@ -1,5 +1,6 @@
 "use server";
 
+import { typeChangeError } from "@/domain/projects/type-change";
 import { refresh } from "next/cache";
 import { kindOfProjectType, type TaskKind } from "@/domain/tasks/standard";
 import { parseOptionalHours, parseOptionalMoney, parseHours, MAX_CENTS } from "@/domain/money";
@@ -200,6 +201,34 @@ export async function updateProject(slug: string, id: string, input: ProjectInpu
   const { data, error } = await db
     .from("projects")
     .update(p.row)
+    .eq("workspace_id", m.workspaceId)
+    .eq("id", id)
+    .select("id");
+  if (error) return fail(dbMessage(error));
+  if (!data?.length) return fail(NO_PERMISSION);
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * Changes a project's type between retainer, fixed fee and hourly (typeChangeError). Owner and
+ * admin. A project that becomes a retainer drops its budget and dates, which a retainer does not
+ * have; its monthly terms are added on the Terms tab or in the same assistant proposal.
+ */
+export async function changeProjectType(slug: string, id: string, type: ProjectType): Promise<Result> {
+  const c = await context(slug, "manager");
+  if (!c.ok) return c;
+  const { db, m } = c.ctx;
+  if (!isId(id)) return fail("Choose a project.");
+  const { data: current, error: readError } = await db.from("projects").select("type").eq("workspace_id", m.workspaceId).eq("id", id).maybeSingle();
+  if (readError) return fail(dbMessage(readError));
+  if (!current) return fail("That project no longer exists.");
+  const refused = typeChangeError(m.role, current.type as string, type);
+  if (refused) return fail(refused);
+  if (current.type === type) return { ok: true };
+  const { data, error } = await db
+    .from("projects")
+    .update({ type, ...(type === "retainer" ? { budget_minutes: null, budget_cents: null, starts_on: null, ends_on: null } : {}) })
     .eq("workspace_id", m.workspaceId)
     .eq("id", id)
     .select("id");

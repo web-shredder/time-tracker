@@ -18,7 +18,7 @@ import { Logo } from "@/ui/Logo";
 import { needsNoticeSoon, renewsWithin90, type RenewalRow } from "@/domain/reports/renewals";
 import { ContractStatus } from "../../_contracts/ContractStatus";
 import { formatDate } from "../../_manage/shared";
-import { SplitBar, TrailingStrip, UseBar } from "../_parts/charts";
+import { SplitBar, TrailingStrip, UseBar, type StripCell } from "../_parts/charts";
 import { GroupFilters, MonthStepper, ReportQuery, useQueryNav } from "../_parts/controls";
 import { entriesHref, hours, hoursShort, money, monthName } from "../_parts/format";
 import styles from "../reports.module.css";
@@ -60,9 +60,10 @@ export function RetainersReport(props: Props) {
 
 /**
  * Columns: the client takes the free space (180px at least, with its logo); figures keep their
- * width. The allotment bar and the monthly fee give way first, under 1600px; fee per hour,
- * margin and the six-month strip under 1280px. With the Contract column, the project moves
- * under the client name below 1600px.
+ * width. By the table card's width: the allotment bar gives way first (under 1360px), then the
+ * monthly fee and the six-month strip (under 1180px), then fee per hour and margin (under
+ * 1040px). A hidden figure moves into the row's expanded detail instead of squeezing the row.
+ * With the Contract column, the project moves under the client name below 1360px.
  */
 function retainerColumns(withContracts: boolean, seesCost: boolean): ColumnSpec[] {
   return [
@@ -73,10 +74,10 @@ function retainerColumns(withContracts: boolean, seesCost: boolean): ColumnSpec[
     ...(withContracts ? ([{ key: "contract", width: 120, hide: "phone" }] satisfies ColumnSpec[]) : []),
     { key: "hours", width: 144, phoneWidth: 136, min: 96 },
     { key: "bar", width: 144, hide: "wide" },
-    { key: "fee", width: 96, hide: "wide" },
+    { key: "fee", width: 96, hide: "desktop" },
     { key: "rate", width: 96, hide: "tablet" },
     ...(seesCost ? ([{ key: "margin", width: 96, hide: "tablet" }] satisfies ColumnSpec[]) : []),
-    { key: "strip", width: 104, hide: "tablet" },
+    { key: "strip", width: 104, hide: "desktop" },
     { key: "action", width: 40, resizable: false },
   ];
 }
@@ -152,6 +153,10 @@ function Retainers({ slug, report, options, status, contracts, contractFilter, s
         <EmptyMonth slug={slug} month={report.month} missing={missing} clientName={clientName} canEnter={options.role !== "member"} />
       ) : (
         <>
+          {/* Under 1880px of report width: summary, table, key. Wider: the table on the left, and the
+              summary, the month's totals and the key beside it. */}
+          <div className={styles.withAside}>
+            <div className={styles.asideSummary}>
           <Summary counts={counts} month={report.month} status={status} total={report.rows.length} onFilter={(s) => go({ status: s })} />
           {soonCount > 0 || contractFilter ? (
             <p className={styles.summary}>
@@ -176,6 +181,8 @@ function Retainers({ slug, report, options, status, contracts, contractFilter, s
             </p>
           ) : null}
 
+            </div>
+            <div className={styles.asideMain}>
           <SizedTable
             sizing={sizing}
             cardClassName={styles.card}
@@ -252,11 +259,16 @@ function Retainers({ slug, report, options, status, contracts, contractFilter, s
             </tbody>
           </SizedTable>
 
+            </div>
+            <MonthTotals rows={rows} month={report.month} seesCost={seesCost} />
+            <div className={styles.asideKey}>
           {/* The key explains the bar (from 1600px) and the six-month strip (from 1280px). */}
           <div className={styles.hideTablet}>
             <Key />
           </div>
 
+            </div>
+            <div className={styles.asideNote}>
           {missing.length > 0 ? (
             <p className={styles.note}>
               {plural(missing.length, "retainer has", "retainers have")} no terms and {missing.length === 1 ? "is" : "are"} not in this report:{" "}
@@ -271,8 +283,56 @@ function Retainers({ slug, report, options, status, contracts, contractFilter, s
               .
             </p>
           ) : null}
+            </div>
+          </div>
         </>
       )}
+    </section>
+  );
+}
+
+/**
+ * The month's totals over the rows shown, beside the table on very wide screens: hours used
+ * against allotted (retainers with hours), monthly fees, fee per hour over the retainers with a
+ * fee, and margin for an owner.
+ */
+function MonthTotals({ rows, month, seesCost }: { rows: RetainerReportRow[]; month: string; seesCost: boolean }) {
+  const withHours = rows.filter((r) => r.status !== "no_hours");
+  const used = withHours.reduce((n, r) => n + r.usedMinutes, 0);
+  const allotted = withHours.reduce((n, r) => n + r.allottedMinutes, 0);
+  const withFee = rows.filter((r) => r.monthlyFeeCents !== null);
+  const fees = withFee.reduce((n, r) => n + (r.monthlyFeeCents ?? 0), 0);
+  const feeMinutes = withFee.reduce((n, r) => n + r.usedMinutes, 0);
+  const margins = rows.filter((r) => r.marginCents !== null);
+  const margin = margins.reduce((n, r) => n + (r.marginCents ?? 0), 0);
+  return (
+    <section className={styles.asideTotals} aria-label={`Totals for ${monthName(month)}`}>
+      <h2 className={styles.sectionLabel}>{monthName(month)}, {plural(rows.length, "retainer", "retainers")}</h2>
+      {allotted > 0 ? (
+        <div className={styles.totalsBar}>
+          <span className={styles.totalsFigure}>
+            {hours(used)}
+            <span className={styles.faint}> / {hours(allotted)} hours</span>
+          </span>
+          <UseBar used={used} allotted={allotted} projected={null} width={300} label={`${hours(used)} of ${hours(allotted)} hours used`} />
+        </div>
+      ) : null}
+      <dl className={styles.detailFigures}>
+        <div>
+          <dt>Monthly fees</dt>
+          <dd>{withFee.length ? money(fees) : "None entered"}</dd>
+        </div>
+        <div>
+          <dt>Fee per hour</dt>
+          <dd>{feeMinutes > 0 ? money(Math.round((fees * 60) / feeMinutes)) : "None"}</dd>
+        </div>
+        {seesCost ? (
+          <div>
+            <dt>Margin</dt>
+            <dd className={margin < 0 ? styles.negative : undefined}>{margins.length ? money(margin) : "None"}</dd>
+          </div>
+        ) : null}
+      </dl>
     </section>
   );
 }
@@ -476,8 +536,8 @@ function RetainerRow({
       </tr>
       {open ? (
         <tr className={styles.detailsRow}>
-          <td colSpan={sizing.specs.length} id={detailsId}>
-            <Breakdown slug={slug} row={row} month={month} />
+          <td colSpan={sizing.visibleColumns} id={detailsId}>
+            <Breakdown slug={slug} row={row} month={month} seesCost={seesCost} cells={cells} />
           </td>
         </tr>
       ) : null}
@@ -486,7 +546,19 @@ function RetainerRow({
 }
 
 /** The expanded row: the allotment in words, then hours by task and by person, each linked to its entries. */
-function Breakdown({ slug, row, month }: { slug: string; row: RetainerReportRow; month: string }) {
+function Breakdown({
+  slug,
+  row,
+  month,
+  seesCost,
+  cells,
+}: {
+  slug: string;
+  row: RetainerReportRow;
+  month: string;
+  seesCost: boolean;
+  cells: StripCell[];
+}) {
   const [data, setData] = useState<{ byTask: BreakdownLine[]; byPerson: BreakdownLine[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -512,8 +584,17 @@ function Breakdown({ slug, row, month }: { slug: string; row: RetainerReportRow;
       ? ` ${hours(row.projectedMinutes)} hours projected at month end.`
       : "";
 
+  const standingNote =
+    row.feeSource === "billed" && row.standingFeeCents !== null && row.standingFeeCents !== row.monthlyFeeCents ? `, standing fee ${money(row.standingFeeCents)}` : "";
+
   return (
     <div className={styles.details}>
+      {row.monthlyFeeCents !== null ? (
+        <p className={styles.detailsLead}>
+          Monthly fee {money(row.monthlyFeeCents)} <span className={styles.feeSource}>{row.feeSource === "billed" ? "Billed" : "Standing fee"}</span>
+          {standingNote}
+        </p>
+      ) : null}
       <p className={styles.detailsLead}>
         {allotment}
         {projection}{" "}
@@ -525,6 +606,31 @@ function Breakdown({ slug, row, month }: { slug: string; row: RetainerReportRow;
           Entries for {row.projectName} in {monthName(month)}
         </Link>
       </p>
+      {/* The row's figures whose columns the card is too narrow to show (columns.module.css tiers). */}
+      <dl className={`${styles.detailFigures} ${styles.narrowFigures}`}>
+        <div className={styles.belowDesktop}>
+          <dt>Monthly fee</dt>
+          <dd>{row.monthlyFeeCents !== null ? money(row.monthlyFeeCents) : "None entered"}</dd>
+        </div>
+        <div className={styles.belowTablet}>
+          <dt>Fee per hour</dt>
+          <dd>{row.effectiveHourlyRateCents !== null ? money(row.effectiveHourlyRateCents) : "None"}</dd>
+        </div>
+        {seesCost ? (
+          <div className={styles.belowTablet}>
+            <dt>Margin</dt>
+            <dd className={row.marginCents !== null && row.marginCents < 0 ? styles.negative : undefined}>{row.marginCents !== null ? money(row.marginCents) : "None"}</dd>
+          </div>
+        ) : null}
+        {cells.length > 0 ? (
+          <div className={styles.belowDesktop}>
+            <dt>Last 6 months</dt>
+            <dd>
+              <TrailingStrip cells={cells} />
+            </dd>
+          </div>
+        ) : null}
+      </dl>
       {error ? <p className={styles.error}>{error}</p> : null}
       <div className={styles.detailsGrid}>
         <LineList slug={slug} title="Hours by task" lines={data?.byTask ?? null} />

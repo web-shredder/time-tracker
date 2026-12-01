@@ -9,6 +9,7 @@ import { loadWorkspace } from "@/server/time-data";
 import { ProjectScreen, type ProjectData } from "./ProjectScreen";
 import { loadGroups } from "@/server/group-data";
 import { monthStart } from "@/server/act";
+import { loadProjectBillings } from "@/server/billings";
 
 export const metadata: Metadata = { title: "Project" };
 
@@ -133,6 +134,9 @@ export default async function ProjectPage({
   const managesIt = (projectMembers.data ?? []).some((r) => r.member_id === m.memberId && r.is_manager);
   const canEdit = atLeast(m.role, "admin") || (m.role === "manager" && managesIt);
   const rateFor = new Map((memberRates.data ?? []).map((r) => [r.member_id as string, r.rate_cents as number]));
+  // Billed amounts: owner and admin, and a manager of the project, on client work.
+  const billingVisible = BILLABLE.includes(p.type as string) && (atLeast(m.role, "admin") || managesItEarly);
+  const billing = billingVisible ? await loadProjectBillings(slug, id) : null;
   const taskRows = (tasks.data ?? []) as { id: string; name: string; billable_default: boolean; archived_at: string | null }[];
 
   const data: ProjectData = {
@@ -194,6 +198,7 @@ export default async function ProjectPage({
       documentUrl: (c.document_url as string | null) ?? null,
       renewedFrom: (c.renewed_from as string | null) ?? null,
     })),
+    billing: billing && billing.ok ? { months: billing.months, currentMonth: billing.currentMonth, canEdit: atLeast(m.role, "admin") } : null,
     contractPeople: memberRows.map((r) => ({ id: r.id, name: r.name || r.email, avatarUrl: r.avatar_url, archived: r.archived_at !== null })),
     today,
   };

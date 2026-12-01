@@ -28,12 +28,12 @@ const COLUMNS: ColumnSpec[] = [
   { key: "signals", width: 264, min: 160, hide: "phone" },
   { key: "spark", width: 148, hide: "tablet" },
   { key: "util", width: 104, phoneWidth: 88 },
-  { key: "over", width: 112, hide: "phone" },
+  { key: "over", width: 112, hide: "narrow" },
   { key: "under", width: 104, hide: "tablet" },
   { key: "timeOff", width: 96, hide: "tablet" },
   { key: "internal", width: 88, hide: "wide" },
   { key: "clients", width: 96, hide: "wide" },
-  { key: "logging", width: 136, hide: "phone" },
+  { key: "logging", width: 136, hide: "desktop" },
 ];
 
 export function TeamHealth(props: { slug: string; role: Role; trends: TeamTrends }) {

@@ -5,6 +5,7 @@ import {
   dollarsText,
   monthText,
   resolveClient,
+  resolveBilling,
   resolveClientParent,
   resolveClientStatus,
   resolveContract,
@@ -20,6 +21,7 @@ import {
 } from "@/domain/assistant/manage-resolve";
 import {
   proposeClientInput,
+  proposeBillingInput,
   proposeClientParentInput,
   proposeClientStatusInput,
   proposeContractInput,
@@ -97,6 +99,10 @@ async function resolvePart(part: ManagePart, slug: string): Promise<ManageResolv
       const p = proposeClientParentInput.safeParse(part.input);
       return p.success ? resolveClientParent(p.data, l) : unreadable;
     }
+    case "propose_billing": {
+      const p = proposeBillingInput.safeParse(part.input);
+      return p.success ? resolveBilling(p.data, l) : unreadable;
+    }
   }
 }
 
@@ -120,6 +126,8 @@ function title(p: ManageProposal): string {
       return "id" in p.client ? "New project" : "New client and project";
     case "change":
       return p.archive === true ? "Archive project" : p.archive === false ? "Restore project" : "Change project";
+    case "billing":
+      return "Record billed amount";
     case "clientStatus":
       return p.active ? "Make client active" : "Make client inactive";
     case "invite":
@@ -206,6 +214,11 @@ function Facts({ p }: { p: ManageProposal }) {
             {p.project.clientName} / {p.project.name}
           </Line>
           {p.rename ? <Line label="New name">{p.rename}</Line> : null}
+          {p.type ? (
+            <Line label="Type">
+              {TYPE_WORDS[p.project.type]} to {TYPE_WORDS[p.type]}
+            </Line>
+          ) : null}
           {p.terms ? (
             <Line label="New terms">
               {hours(p.terms.monthlyMinutes)} hours and {p.terms.monthlyFeeCents !== null ? dollarsText(p.terms.monthlyFeeCents) : "no fee"} a month from{" "}
@@ -215,6 +228,17 @@ function Facts({ p }: { p: ManageProposal }) {
           {p.add.length ? <Line label="Add">{p.add.map((x) => `${x.name}${x.manager ? " (manager)" : ""}`).join(", ")}</Line> : null}
           {p.remove.length ? <Line label="Remove">{p.remove.map((x) => x.name).join(", ")}</Line> : null}
           {p.rateCents !== null ? <Line label="Project rate">{dollarsText(p.rateCents)} an hour</Line> : null}
+        </dl>
+      );
+    case "billing":
+      return (
+        <dl className={styles.facts}>
+          <Line label="Project">
+            {p.project.clientName} / {p.project.name}
+          </Line>
+          <Line label="Month">{monthText(p.month)}</Line>
+          <Line label="Billed">{dollarsText(p.cents)}</Line>
+          {p.note ? <Line label="Note">{p.note}</Line> : null}
         </dl>
       );
     case "clientStatus":
@@ -346,6 +370,7 @@ const DONE_WORDS: Record<ManageProposal["kind"], (p: ManageProposal) => string> 
   client: () => "Client created",
   project: (p) => (p.kind === "project" && !("id" in p.client) ? "Client and project created" : "Project created"),
   change: () => "Project changed",
+  billing: () => "Billed amount recorded",
   clientStatus: (p) => (p.kind === "clientStatus" && p.active ? "Client is active" : "Client is inactive"),
   invite: () => "Invited",
   contract: () => "Contract added",

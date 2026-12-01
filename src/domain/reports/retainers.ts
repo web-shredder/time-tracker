@@ -3,6 +3,7 @@
 import { addMonths, monthDiff, monthEndOf, weekdaysBetween } from "./dates";
 import type { EntryFilter } from "./filter";
 import { centsFromCentMinutes, int, intOrNull, perHourCents } from "./numbers";
+import { billingKey, projectMonthFee, type FeeSource } from "./revenue";
 
 // ---------------------------------------------------------------------------------------------
 // Rollover
@@ -152,7 +153,11 @@ export type RetainerHistoryMonth = RetainerAllotment & {
   termsFrom: string;
   rolloverMonths: number;
   billableMinutes: number;
+  /** The month's fee by the revenue rule: the billed amount, else the standing fee. */
   monthlyFeeCents: number | null;
+  /** The monthly fee in the terms, billed or not. */
+  standingFeeCents: number | null;
+  feeSource: FeeSource;
   /** null for a manager. */
   costCentMinutes: number | null;
 };
@@ -166,8 +171,11 @@ export type RetainerHistory = {
   months: RetainerHistoryMonth[];
 };
 
-/** Groups the SQL rows by retainer and computes each month's allotment with rollover. */
-export function retainerHistories(rows: RetainerMonthSql[]): RetainerHistory[] {
+/**
+ * Groups the SQL rows by retainer and computes each month's allotment with rollover. billed
+ * (billingLookup in revenue.ts) holds the billed amounts; a month with one takes it as its fee.
+ */
+export function retainerHistories(rows: RetainerMonthSql[], billed: ReadonlyMap<string, number> = new Map()): RetainerHistory[] {
   const byProject = new Map<string, RetainerMonthSql[]>();
   for (const r of rows) {
     const list = byProject.get(r.project_id) ?? [];
@@ -196,11 +204,16 @@ export function retainerHistories(rows: RetainerMonthSql[]): RetainerHistory[] {
         termsFrom: list[i].terms_from,
         rolloverMonths: int(list[i].rollover_months),
         billableMinutes: int(list[i].billable_minutes),
-        monthlyFeeCents: intOrNull(list[i].monthly_fee_cents),
+        ...feeOf(first.project_id, a.month, intOrNull(list[i].monthly_fee_cents), billed),
         costCentMinutes: intOrNull(list[i].cost_cent_minutes),
       })),
     };
   });
+}
+
+function feeOf(projectId: string, month: string, standing: number | null, billed: ReadonlyMap<string, number>) {
+  const fee = projectMonthFee({ type: "retainer", billedCents: billed.get(billingKey(projectId, month)) ?? null, standingFeeCents: standing });
+  return { monthlyFeeCents: fee.cents, standingFeeCents: standing, feeSource: fee.source };
 }
 
 /** True when the retainer counts in the month: its terms cover the month and it was not archived before it. */
@@ -232,8 +245,12 @@ export type RetainerReportRow = {
   allottedMinutes: number;
   usedMinutes: number;
   billableMinutes: number;
-  /** null when no fee is entered. */
+  /** The month's fee: the billed amount, else the standing fee; null when neither is entered. */
   monthlyFeeCents: number | null;
+  /** The monthly fee in the terms. */
+  standingFeeCents: number | null;
+  /** "billed" or "standing" (or "none" without a fee), shown next to the fee. */
+  feeSource: FeeSource;
   /** round(sum of minutes x cost rate / 60). Owner only; null for everyone else. */
   costCents: number | null;
   /** null for a future month. */
@@ -301,6 +318,8 @@ export function buildRetainerRow(history: RetainerHistory, month: string, progre
     usedMinutes: m.usedMinutes,
     billableMinutes: m.billableMinutes,
     monthlyFeeCents: fee,
+    standingFeeCents: m.standingFeeCents,
+    feeSource: m.feeSource,
     costCents: cost,
     projectedMinutes: projected,
     effectiveHourlyRateCents: fee === null ? null : perHourCents(fee, m.usedMinutes),
@@ -330,9 +349,9 @@ export function sortRetainerRows<T extends { status: RetainerStatus; clientName:
  * The Retainers report for the month that starts on month, from the rows of
  * report_retainer_months over at least the ROLLOVER_HISTORY_MONTHS before it.
  */
-export function buildRetainersReport(rows: RetainerMonthSql[], month: string, today: string): RetainersReport {
+export function buildRetainersReport(rows: RetainerMonthSql[], month: string, today: string, billed: ReadonlyMap<string, number> = new Map()): RetainersReport {
   const progress = monthProgress(month, today);
-  const built = retainerHistories(rows)
+  const built = retainerHistories(rows, billed)
     .map((h) => buildRetainerRow(h, month, progress))
     .filter((r): r is RetainerReportRow => r !== null);
   return { month, monthEnd: monthEndOf(month), today, progress, rows: sortRetainerRows(built) };

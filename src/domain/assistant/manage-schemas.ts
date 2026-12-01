@@ -68,6 +68,17 @@ export const proposeProjectChangeInput = z.object({
   removePeople: z.array(personRef).max(30).optional(),
   projectRate: money.optional().describe("A new billable rate for the whole project, only when the person asked."),
   archive: z.boolean().optional().describe("true archives the project, false restores it."),
+  type: z
+    .enum(["retainer", "fixed_fee", "hourly"])
+    .optional()
+    .describe("A new type, between retainer, fixed fee and hourly only (owner and admin). Changing to retainer usually comes with terms."),
+});
+
+export const proposeBillingInput = z.object({
+  project: projectRef,
+  month: month.describe("The month billed, YYYY-MM, worked out from today's date in the workspace time zone."),
+  amount: money.describe('The amount billed for that month, like "$8,400".'),
+  note: z.string().max(500).optional().describe("A short note, such as the invoice number, only when the person gave one."),
 });
 
 export const proposeClientStatusInput = z.object({
@@ -129,6 +140,7 @@ export type ProposeProjectChangeInput = z.infer<typeof proposeProjectChangeInput
 export type ProposeClientStatusInput = z.infer<typeof proposeClientStatusInput>;
 export type ProposeInviteInput = z.infer<typeof proposeInviteInput>;
 export type ProposeContractInput = z.infer<typeof proposeContractInput>;
+export type ProposeBillingInput = z.infer<typeof proposeBillingInput>;
 
 /** The Manage agent's tools that wait for the person's Confirm. */
 export const MANAGE_PROPOSAL_TOOLS = [
@@ -142,5 +154,6 @@ export const MANAGE_PROPOSAL_TOOLS = [
   "propose_project_team",
   "propose_project_group",
   "propose_client_parent",
+  "propose_billing",
 ] as const;
 export type ManageProposalTool = (typeof MANAGE_PROPOSAL_TOOLS)[number];

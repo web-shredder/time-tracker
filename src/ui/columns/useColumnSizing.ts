@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { MAX_COLUMN_WIDTH, type TableWidths } from "@/domain/table-widths";
 import { useTableWidths } from "./TablePrefs";
 import styles from "./columns.module.css";
@@ -11,8 +11,11 @@ import styles from "./columns.module.css";
  * Starting layout: a column with a width keeps it; a column without one is flexible and shares
  * the space the fixed columns leave, never below its min. When the visible columns' minimums
  * exceed the card, the table keeps its minimum width and the card scrolls sideways, with the
- * leading sticky columns (the name) held in place. Columns marked hide drop out below a viewport
- * width: "wide" under 1600px, "tablet" under 1280px, "phone" under 768px.
+ * leading sticky columns (the name) held in place. Columns marked hide drop out when the table's
+ * card is narrower than a width (a container query, so the assistant panel narrowing the content
+ * counts as much as a small window): "wide" under 1360px, "desktop" under 1180px, "tablet" under
+ * 1040px, "narrow" under 840px, "phone" under 640px. Give the least important columns the widest
+ * level, so the names stay readable.
  *
  * Resizing (one model everywhere): the first drag, double-click or arrow key freezes every
  * column at its current width; from then on a change moves only the boundary being dragged, the
@@ -25,20 +28,27 @@ export type ColumnSpec = {
   key: string;
   /** Starting width in pixels. Leave out for a flexible column (a name), which takes the free space. */
   width?: number;
-  /** Starting width under 768px, when it differs. */
+  /** Starting width when the card is under 640px, when it differs. */
   phoneWidth?: number;
   /** Smallest width when resized, and a flexible column's smallest share. Defaults to 48, or 160 for a flexible column. */
   min?: number;
-  hide?: "wide" | "tablet" | "phone";
+  hide?: "wide" | "desktop" | "tablet" | "narrow" | "phone";
   /** Held at the left while the card scrolls sideways. Only leading columns; a flexible one must be the last of them. */
   sticky?: boolean;
   /** Defaults to true. */
   resizable?: boolean;
 };
 
-type Tier = "a" | "b" | "c" | "d";
-const TIERS: Tier[] = ["a", "b", "c", "d"];
-const HIDDEN_IN: Record<NonNullable<ColumnSpec["hide"]>, Tier[]> = { wide: ["b", "c", "d"], tablet: ["c", "d"], phone: ["d"] };
+/** Card width tiers (columns.module.css): a 1360+, b 1180+, c 1040+, d 840+, e 640+, f under 640. */
+type Tier = "a" | "b" | "c" | "d" | "e" | "f";
+const TIERS: Tier[] = ["a", "b", "c", "d", "e", "f"];
+const HIDDEN_IN: Record<NonNullable<ColumnSpec["hide"]>, Tier[]> = {
+  wide: ["b", "c", "d", "e", "f"],
+  desktop: ["c", "d", "e", "f"],
+  tablet: ["d", "e", "f"],
+  narrow: ["e", "f"],
+  phone: ["f"],
+};
 
 const FLEX_MIN = 160;
 const FIXED_MIN = 48;
@@ -68,6 +78,11 @@ export type ColumnSizing = {
   /** The drag handle at the right edge of a header cell. */
   handleProps: (key: string, label: string) => HandleProps | null;
   reset: () => void;
+  /**
+   * The columns shown at the card's current width: the colSpan of a full-width row (a row's
+   * detail). Spanning a hidden column too would give that column a share of the width.
+   */
+  visibleColumns: number;
 };
 
 export type HandleProps = {
@@ -96,7 +111,7 @@ function startingMins(specs: ColumnSpec[]): Record<Tier, number> {
       if (c.width === undefined) {
         flexCount++;
         flexMin = Math.max(flexMin, minOf(c));
-      } else fixed += tier === "d" && c.phoneWidth !== undefined ? c.phoneWidth : c.width;
+      } else fixed += tier === "f" && c.phoneWidth !== undefined ? c.phoneWidth : c.width;
     }
     // Flexible columns share the rest equally, so each gets the largest minimum among them.
     out[tier] = fixed + flexCount * flexMin;
@@ -278,6 +293,20 @@ export function useColumnSizing(tableKey: string, specs: ColumnSpec[]): ColumnSi
   }, [setSaved]);
 
   const style = useMemo(() => varsFor(widths) as CSSProperties, [varsFor, widths]);
+
+  const [visibleColumns, setVisibleColumns] = useState(specs.length);
+  useEffect(() => {
+    const table = tableRef.current;
+    if (!table || typeof ResizeObserver === "undefined") return;
+    // The observer reports once on observe, then on each change of the card's width.
+    const ro = new ResizeObserver(() => {
+      const shown = Array.from(table.querySelectorAll(":scope > colgroup > col")).filter((c) => getComputedStyle(c).display !== "none").length;
+      setVisibleColumns(shown || specs.length);
+    });
+    ro.observe(table.parentElement ?? table);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [specsKey]);
   const bySpec = useMemo(() => new Map(specs.map((c) => [c.key, c])), [specs]);
 
   return {
@@ -290,7 +319,7 @@ export function useColumnSizing(tableKey: string, specs: ColumnSpec[]): ColumnSi
       const c = bySpec.get(key);
       const hide = c?.hide ? styles[`hide-${c.hide}`] : undefined;
       const style: Record<string, string> = { width: `var(${cssKey(key)})` };
-      // Under 768px the starting layout uses the phone width (columns.module.css, .phoneCol).
+      // In a card under 640px the starting layout uses the phone width (columns.module.css, .phoneCol).
       if (c?.phoneWidth !== undefined) style["--cw-phone-value"] = `${c.phoneWidth}px`;
       return { className: [hide, c?.phoneWidth !== undefined ? styles.phoneCol : ""].filter(Boolean).join(" ") || undefined, style: style as CSSProperties };
     },
@@ -305,5 +334,6 @@ export function useColumnSizing(tableKey: string, specs: ColumnSpec[]): ColumnSi
     },
     handleProps,
     reset,
+    visibleColumns,
   };
 }

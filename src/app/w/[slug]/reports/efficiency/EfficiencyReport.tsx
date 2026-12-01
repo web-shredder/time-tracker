@@ -15,6 +15,7 @@ import { rollUpEfficiencyClients } from "@/domain/reports/efficiency";
 import { IconButton } from "@/ui/IconButton";
 import { IconChevronDown, IconNext } from "@/ui/icons";
 import { Switch } from "@/ui/Switch";
+import { Tooltip } from "@/ui/Tooltip";
 import { Fragment, useState } from "react";
 import { entriesHref, hours, money, monthName, percent } from "../_parts/format";
 import styles from "../reports.module.css";
@@ -101,7 +102,7 @@ function Efficiency({ slug, report, options, fromMonth, toMonth, today, projectG
                 {seesCost ? "Clients by margin per hour, lowest first" : "Clients by fee per hour, lowest first"}
               </h2>
               <p className={styles.sectionNote}>
-                Fees are retainer fees plus billable amounts on hourly projects. {seesCost ? "Cost is hours at each person's cost rate." : ""}
+                Fees are billed amounts where a month has one, else retainers&apos; standing fees and hourly projects&apos; hours at rate. {seesCost ? "Cost is hours at each person's cost rate." : ""}
               </p>
             </div>
             <ClientsTable slug={slug} rows={clients} options={options} seesCost={seesCost} rollup={rollup && hasParents} />
@@ -137,11 +138,11 @@ function clientColumns(seesCost: boolean): ColumnSpec[] {
     { key: "fees", width: 104, hide: "phone" },
     ...cost({ key: "cost", width: 104, hide: "tablet" }),
     ...cost({ key: "margin", width: 104, hide: "tablet" }),
-    ...cost({ key: "bar", width: 112, hide: "phone" }),
+    ...cost({ key: "bar", width: 112, hide: "narrow" }),
     ...cost({ key: "marginHour", width: 128, phoneWidth: 104 }),
     { key: "rate", width: 104, hide: "phone" },
-    { key: "over", width: 152, hide: "tablet" },
-    ...cost({ key: "overCost", width: 152, hide: "tablet" }),
+    { key: "over", width: 152, hide: "wide" },
+    ...cost({ key: "overCost", width: 152, hide: "wide" }),
   ];
 }
 
@@ -205,13 +206,15 @@ function ClientsTable({
               </Link>
             </td>
             <td {...td("fees", styles.num)}>
-              {r.filters.hourly ? (
-                <Link className={styles.figureLink} href={entriesHref(slug, { ...r.filters.minutes, billable: true })}>
-                  {money(r.feeCents)}
-                </Link>
-              ) : (
-                money(r.feeCents)
-              )}
+              <Tooltip label={feeSourceText(r)} wrap>
+                {r.filters.hourly ? (
+                  <Link className={styles.figureLink} href={entriesHref(slug, { ...r.filters.minutes, billable: true })}>
+                    {money(r.feeCents)}
+                  </Link>
+                ) : (
+                  <span tabIndex={0}>{money(r.feeCents)}</span>
+                )}
+              </Tooltip>
             </td>
             {seesCost ? (
               <>
@@ -301,7 +304,7 @@ function ClientsTable({
 
 const INTERNAL_COLUMNS: ColumnSpec[] = [
   { key: "project", min: 180, sticky: true },
-  { key: "client", width: 200, hide: "phone" },
+  { key: "client", width: 200, hide: "narrow" },
   { key: "bar", width: 184, hide: "tablet" },
   { key: "hours", width: 160 },
 ];
@@ -350,4 +353,16 @@ function InternalTable({ slug, rows }: { slug: string; rows: Report["internal"] 
       </tbody>
     </SizedTable>
   );
+}
+
+/** Where a client's fees came from, for the fees tooltip: "Billed $3,600, standing fees $9,000". */
+function feeSourceText(r: EfficiencyClientRow): string {
+  const parts = [
+    r.feeSources.billed ? `billed ${money(r.feeSources.billed)}` : null,
+    r.feeSources.standing ? `standing fees ${money(r.feeSources.standing)}` : null,
+    r.feeSources.rate ? `hours at rate ${money(r.feeSources.rate)}` : null,
+  ].filter(Boolean);
+  if (parts.length === 0) return "No fees in these months";
+  const text = parts.join(", ");
+  return text[0].toUpperCase() + text.slice(1);
 }

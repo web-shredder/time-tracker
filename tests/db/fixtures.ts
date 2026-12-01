@@ -117,6 +117,8 @@ export async function seedTwoWorkspaces(db: TestDb): Promise<Fixture> {
       values ('${b.memberId}', '${b.workspaceId}', '${b.projectId}', '${b.taskId}', now());
     insert into public.month_locks (workspace_id, month, locked_by, locked_at)
       values ('${b.workspaceId}', '2025-12-01', '${b.memberId}', now());
+    insert into public.project_billings (workspace_id, project_id, month, amount_cents, note)
+      values ('${b.workspaceId}', '${b.projectId}', '2026-03-01', 480000, 'B billed');
     insert into public.audit_log (workspace_id, actor_member_id, action, entity, entity_id, detail)
       values ('${b.workspaceId}', '${b.memberId}', 'probe', 'clients', '${b.clientId}', '{}');
   `);

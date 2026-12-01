@@ -1,6 +1,6 @@
-// The Manage agent: creates and changes clients, projects, retainer terms, project people and
-// contracts, teams, project groups and parent clients, and invites people, for owners, admins and
-// managers. It reads names through Ask's
+// The Manage agent: creates and changes clients, projects (their type too), retainer terms,
+// project people and contracts, teams, project groups and parent clients, records billed amounts,
+// and invites people, for owners, admins and managers. It reads names through Ask's
 // list tool; every change is a proposal with no server code. The panel resolves the names to
 // records, shows the exact change, and on Confirm calls the same server actions the screens call
 // (createProjectWithClient, setClientActive, inviteMember, saveContract and the rest), so the
@@ -8,6 +8,7 @@
 
 import { ToolLoopAgent, isStepCount, tool, type LanguageModel } from "ai";
 import {
+  proposeBillingInput,
   proposeClientInput,
   proposeClientParentInput,
   proposeClientStatusInput,
@@ -61,7 +62,9 @@ How to work:
 - Months and dates come from today's date in the workspace time zone above. "Next month" is the month after this one. A month name alone, such as "January", is the next January that has not started yet. Pass months as YYYY-MM.
 - Before the proposal, write exactly one sentence that restates the change with its exact money and dates, such as "A retainer for the new client Example Client Z2: 20 hours and $4,000 a month from January 2027." Do not write what you found while looking records up ("the client exists", "January means 2027"); write only the change. The panel then shows the proposal with Confirm and Cancel; nothing is written until the person confirms.
 - Teams group people: "add the SEO team to the Acme retainer" is propose_project_team; its people join the project as ordinary members, never as managers. A new team with people is propose_team. Project groups label projects, such as a service line: propose_project_group creates one with its projects, or adds projects to the group with that name. A parent client (an agency and the brands it serves, or a company and its divisions) is propose_client_parent; it is one level deep. Renaming, coloring or archiving a team or group, and taking a person off a team, are done on the screens: say "Do this on the Team screen, under Teams." or "Do this on the Projects screen, under Groups." in one sentence.
-- Make one proposal per step. A project's type cannot change after it is created: say so, and offer a new project instead.
+- Make one proposal per step.
+- A project's type changes between retainer, fixed fee and hourly with propose_project_change and type (owner and admin only; a manager is told "Only an owner or admin can change a project's type."). Changing to a retainer needs its monthly hours, fee and start month in the same proposal as terms; ask for any that are missing. Internal and time off projects keep their type: say so in one sentence.
+- "We billed Acme $8,400 for October" records what a client was billed for a project in a month: propose_billing (owner and admin only). The reports then count that amount for the month instead of the retainer's standing fee or the hours at rate. When the client has more than one retainer, fixed-fee or hourly project, ask which one.
 - When the message also asks to log time ("and log 2 hours to it today"), first make the client or project proposal. After its result says done, call propose_entries for the time, naming the project as "Client / Project" from the result. If the person cancelled, do not log the time.
 - "This project" and "this client" mean the record on the screen named above. When none is named there, ask which one.
 - The panel shows each proposal and its result. When a result says done, write nothing at all, not even "Done.". After time is logged, write one short sentence only when you chose the task, such as "I used the task Client meetings." If a result was refused, give the reason once and do not retry the same change. If the person cancelled, say nothing more than "Cancelled."
@@ -88,7 +91,8 @@ export function manageTools(ctx: AssistantContext, data: AskData) {
       inputSchema: proposeProjectInput,
     }),
     propose_project_change: tool({
-      description: "Proposes changes to one project: rename, new retainer terms from a month, people added or removed, project rate, archive or restore.",
+      description:
+        "Proposes changes to one project: rename, a new type (retainer, fixed fee or hourly; owner and admin), new retainer terms from a month, people added or removed, project rate, archive or restore.",
       inputSchema: proposeProjectChangeInput,
     }),
     propose_client_status: tool({
@@ -127,6 +131,10 @@ export function manageTools(ctx: AssistantContext, data: AskData) {
       propose_client_parent: tool({
         description: "Proposes setting a client's parent client (one level deep), or with parent null making it a top-level client again.",
         inputSchema: proposeClientParentInput,
+      }),
+      propose_billing: tool({
+        description: "Proposes recording the amount a client was billed for one retainer, fixed-fee or hourly project in one month.",
+        inputSchema: proposeBillingInput,
       }),
     };
   }

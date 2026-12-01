@@ -41,8 +41,8 @@ const COLUMNS: ColumnSpec[] = [
   { key: "flag", width: 280, min: 160, hide: "phone" },
   { key: "spark", width: 148, hide: "tablet" },
   { key: "hours", width: 120, phoneWidth: 96 },
-  { key: "fee", width: 124, hide: "phone" },
-  { key: "over", width: 104, hide: "tablet" },
+  { key: "fee", width: 124, hide: "narrow" },
+  { key: "over", width: 104, hide: "desktop" },
   { key: "share", width: 88, hide: "wide" },
   { key: "last", width: 104, hide: "tablet" },
   { key: "contract", width: 128, hide: "wide" },
@@ -278,7 +278,7 @@ function ClientRow({
       </tr>
       {open ? (
         <tr className={styles.detailsRow}>
-          <td colSpan={sizing.specs.length} id={id}>
+          <td colSpan={sizing.visibleColumns} id={id}>
             <div className={own.detailsTables}>
               <table className={own.miniTable}>
                 <caption className="visually-hidden">{row.clientName} by month</caption>

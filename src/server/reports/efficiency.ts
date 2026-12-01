@@ -6,7 +6,9 @@ import { costVisibleTo } from "@/domain/reports/cost";
 import { inGroups } from "@/domain/groups/filter";
 import { atLeast, isId, monthStart, type Result } from "../act";
 import { groupLookup, loadGroups } from "../group-data";
-import { reportContext, rpcRows } from "./shared";
+import { loadBillings, reportContext, rpcRows } from "./shared";
+import { billingLookup } from "@/domain/reports/revenue";
+import { parseProjectMonths, type ProjectMonthSql } from "@/domain/trends/sql";
 
 export type { EfficiencyClientRow, EfficiencyReport, InternalProjectRow } from "@/domain/reports/efficiency";
 export type { EntryFilter } from "@/domain/reports/filter";
@@ -35,21 +37,33 @@ export async function loadEfficiencyReport(
   if (!c.ok) return c;
   const { db, ws, role } = c.ctx;
   try {
-    let [projects, retainers] = await Promise.all([
+    let [projects, retainers, billings] = await Promise.all([
       rpcRows<EfficiencyProjectSql>(db, "report_efficiency_projects", { p_ws: ws.id, p_from: from, p_to: monthEndOf(to) }),
       rpcRows<RetainerMonthSql>(db, "report_retainer_months", { p_ws: ws.id, p_from: historyStart(from), p_to: monthEndOf(to) }),
+      loadBillings(db, ws.id, historyStart(from), monthEndOf(to)),
     ]);
+    // A billed month of an hourly project replaces its amount at rate, so those months' amounts
+    // are read per month (only when such a month exists).
+    const hourlyBilled = billings.some((b) => b.projectType === "hourly" && b.month >= from && b.month <= to);
+    const hourlyMonths = hourlyBilled
+      ? parseProjectMonths(await rpcRows<ProjectMonthSql>(db, "trend_project_months", { p_ws: ws.id, p_from: from, p_to: monthEndOf(to) })).filter(
+          (r) => r.projectType === "hourly",
+        )
+      : [];
     // A project group narrows the rows row-level security already returned.
     if (groupIds.length) {
       const map = groupLookup(await loadGroups(db, ws.id)).groupProjects;
       projects = projects.filter((p) => inGroups(p.project_id, groupIds, map));
       retainers = retainers.filter((r) => inGroups(r.project_id, groupIds, map));
+      billings = billings.filter((b) => inGroups(b.projectId, groupIds, map));
     }
     const report = buildEfficiencyReport({
       fromMonth: from,
       toMonth: to,
       projects,
-      histories: retainerHistories(retainers),
+      histories: retainerHistories(retainers, billingLookup(billings)),
+      billings,
+      hourlyMonths,
       costVisible: costVisibleTo(role),
       allProjects: atLeast(role, "admin"),
     });

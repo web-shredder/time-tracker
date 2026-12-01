@@ -2,14 +2,15 @@
 // call, so their checks and the database's role rules apply. The outcome, including a refusal,
 // goes back to the model as the tool's result.
 
-import { describeManage, dollarsText, monthText, type ManageProposal } from "@/domain/assistant/manage-resolve";
+import { describeManage, dollarsText, monthText, TYPE_WORDS, type ManageProposal } from "@/domain/assistant/manage-resolve";
 import type { WriteOutcome } from "@/domain/assistant/schemas";
 import { createClient, setClientActive, setClientWebsite } from "@/server/clients";
 import { saveContract } from "@/server/contracts";
 import { addProjectsToGroup, createProjectGroup, createTeam, setClientParent, setProjectTeams } from "@/server/groups";
 import { projectPeople, projectTeams } from "@/server/manage";
 import { inviteMember } from "@/server/members";
-import { addRetainerTerms, archiveProject, createProjectWithClient, renameProject, setProjectMembers } from "@/server/projects";
+import { addRetainerTerms, archiveProject, changeProjectType, createProjectWithClient, renameProject, setProjectMembers } from "@/server/projects";
+import { setProjectBilling } from "@/server/billings";
 import { setProjectRate } from "@/server/rates";
 
 const hoursText = (minutes: number) => String(Math.round((minutes / 60) * 100) / 100);
@@ -70,6 +71,12 @@ export async function applyManage(slug: string, p: ManageProposal): Promise<Writ
           if (!r.ok) return refused(r.error);
           done.push(`renamed to ${p.rename}`);
         }
+        if (p.type) {
+          // The same action the project's Edit dialog calls.
+          const r = await changeProjectType(slug, id, p.type as "retainer" | "fixed_fee" | "hourly");
+          if (!r.ok) return refused(done.length ? `Done: ${done.join(", ")}. Then refused: ${r.error}` : r.error);
+          done.push(`type ${TYPE_WORDS[p.type].toLowerCase()}`);
+        }
         if (p.terms) {
           const r = await addRetainerTerms(slug, id, {
             startMonth: p.terms.startMonth,
@@ -106,6 +113,11 @@ export async function applyManage(slug: string, p: ManageProposal): Promise<Writ
           done.push(p.archive ? "archived" : "restored");
         }
         return { status: "done", summary: `${p.project.clientName} / ${p.rename ?? p.project.name}: ${done.join(", ")}.` };
+      }
+      case "billing": {
+        const r = await setProjectBilling(slug, { projectId: p.project.id, month: `${p.month}-01`, amountCents: p.cents, note: p.note });
+        if (!r.ok) return refused(r.error);
+        return { status: "done", summary: `Recorded ${dollarsText(p.cents)} billed for ${p.project.clientName} / ${p.project.name} in ${monthText(p.month)}.` };
       }
       case "clientStatus": {
         const r = await setClientActive(slug, p.client.id, p.active);

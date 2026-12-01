@@ -572,14 +572,14 @@
 .compareHead,
 .compareRow {
   display: grid;
-  grid-template-columns: minmax(140px, 200px) repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(140px, 200px) repeat(3, minmax(0, 1fr));
   gap: var(--space-6);
   align-items: end;
 }
 
 .compare[data-fees] .compareHead,
 .compare[data-fees] .compareRow {
-  grid-template-columns: minmax(140px, 200px) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(140px, 200px) repeat(5, minmax(0, 1fr));
 }
 
 .compareHead {
@@ -644,6 +644,31 @@
 
 .compareBar {
   fill: var(--project-marker);
+}
+
+/* Retainer hours over allotment: the over color, whatever the group's color. */
+.compareOver {
+  fill: var(--viz-over, var(--coral));
+}
+
+/* The change in hours under the figure; an empty line in the other cells keeps the charts level. */
+.compareChange {
+  min-height: var(--text-xs-lh);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-variant-numeric: tabular-nums;
+}
+
+.compareSummary {
+  max-width: 110ch;
+  margin-bottom: var(--space-4);
+  font-size: var(--text-md);
+  line-height: var(--text-md-lh);
+}
+
+.compareSummary strong {
+  font-weight: var(--weight-medium);
 }
 
 .compareLine {

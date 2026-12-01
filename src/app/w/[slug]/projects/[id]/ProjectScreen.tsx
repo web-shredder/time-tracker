@@ -37,6 +37,8 @@ import styles from "../../_manage/manage.module.css";
 import { ProjectDialog, ROLLOVER_OPTIONS } from "../ProjectDialog";
 import type { Contract, ContractPerson } from "../../_contracts/ContractDialog";
 import { ContractTab } from "./ContractTab";
+import { BillingTab } from "./BillingTab";
+import type { ProjectBillingMonth } from "@/server/billings";
 import { AddTeam, GroupsLine, TaskGroupHours, TasksByGroup, TeamsOnProject } from "./ProjectGroups";
 
 type Terms = { id: string; startsOn: string; monthlyMinutes: number; monthlyFeeCents: number | null; rolloverMonths: number };
@@ -49,6 +51,8 @@ type TaskRow = { taskId: string; billable: boolean };
 type TaskOption = { id: string; name: string; billableDefault: boolean; archived: boolean };
 
 export type ProjectData = {
+  /** Billed amounts by month: owner, admin and a managing manager on client work; null otherwise. */
+  billing: { months: ProjectBillingMonth[]; currentMonth: string; canEdit: boolean } | null;
   project: {
     id: string;
     name: string;
@@ -111,7 +115,7 @@ export function ProjectScreen({
 }) {
   const { project } = data;
   const showTerms = seesMoney && project.type === "retainer";
-  const allowed = [...(showTerms ? ["terms"] : []), ...(showContract ? ["contract"] : []), "tasks", "people"];
+  const allowed = [...(showTerms ? ["terms"] : []), ...(showContract ? ["contract"] : []), ...(data.billing ? ["billing"] : []), "tasks", "people"];
   const [tab, setTab] = useState(initialTab && allowed.includes(initialTab) ? initialTab : showTerms ? "terms" : "tasks");
   const [editing, setEditing] = useState(false);
   const [editKey, setEditKey] = useState(0);
@@ -133,6 +137,7 @@ export function ProjectScreen({
   const tabs = [
     ...(showTerms ? [{ value: "terms", label: "Terms", count: data.terms.length }] : []),
     ...(showContract ? [{ value: "contract", label: "Contract" }] : []),
+    ...(data.billing ? [{ value: "billing", label: "Billing", count: data.billing.months.filter((x) => x.cents !== null).length }] : []),
     { value: "tasks", label: "Tasks", count: data.tasks.length },
     { value: "people", label: "People", count: data.people.length },
   ];
@@ -223,6 +228,15 @@ export function ProjectScreen({
           <TermsTab slug={slug} projectId={project.id} terms={data.terms} canEdit={canEdit} />
         ) : tab === "contract" ? (
           <ContractTab slug={slug} projectId={project.id} contracts={data.contracts} people={data.contractPeople} today={data.today} />
+        ) : tab === "billing" && data.billing ? (
+          <BillingTab
+            slug={slug}
+            projectId={project.id}
+            isRetainer={project.type === "retainer"}
+            months={data.billing.months}
+            currentMonth={data.billing.currentMonth}
+            canEdit={data.billing.canEdit}
+          />
         ) : tab === "tasks" ? (
           <TasksTab slug={slug} projectId={project.id} rows={data.tasks} options={data.allTasks} canEdit={canEdit} data={data} />
         ) : (
@@ -248,6 +262,7 @@ export function ProjectScreen({
           onClose={() => setEditing(false)}
           clients={data.clients}
           project={project}
+          canChangeType={canSetManager}
         />
       ) : null}
     </div>

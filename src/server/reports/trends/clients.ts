@@ -8,7 +8,8 @@ import { todayIn } from "@/domain/week";
 import type { Result } from "../../act";
 import { loadReportOptions } from "../options";
 import { loadRenewalsReport } from "../renewals";
-import { reportContext, rpcRows } from "../shared";
+import { loadBillings, reportContext, rpcRows } from "../shared";
+import { billingLookup } from "@/domain/reports/revenue";
 import { rowsByYear, timed, TREND_ROLLOVER_HISTORY } from "./shared";
 
 export type { ClientHealth, ClientHealthRow } from "@/domain/trends/clients";
@@ -46,7 +47,7 @@ export async function loadClientTrends(slug: string, rangeKey: RangeKey, rollup 
   // for "months over", may reach before the prior period.
   const sumsFrom = [prior.from, addMonths(range.current, -7)].sort()[0];
   try {
-    const [projectMonths, retainers, last, options, renewals] = await timed(
+    const [projectMonths, retainers, last, options, renewals, billings] = await timed(
       `clients ${rangeKey}`,
       Promise.all([
         rowsByYear<ProjectMonthSql>(db, "trend_project_months", ws.id, sumsFrom, today, {}, null, 24),
@@ -54,6 +55,7 @@ export async function loadClientTrends(slug: string, rangeKey: RangeKey, rollup 
         rpcRows<ClientLastEntrySql>(db, "trend_client_last_entry", { p_ws: ws.id }),
         loadReportOptions(slug),
         loadRenewalsReport(slug),
+        loadBillings(db, ws.id, addMonths(sumsFrom, -TREND_ROLLOVER_HISTORY), monthEndOf(range.current)),
       ]),
     );
     const input = {
@@ -62,7 +64,8 @@ export async function loadClientTrends(slug: string, rangeKey: RangeKey, rollup 
       projectMonths: parseProjectMonths(projectMonths),
       priorFrom: prior.from,
       priorTo: prior.to,
-      histories: retainerHistories(retainers),
+      histories: retainerHistories(retainers, billingLookup(billings)),
+      billings,
       lastEntries: new Map(last.filter((r) => r.last_entry_on).map((r) => [r.client_id, r.last_entry_on!.slice(0, 10)])),
       clients: options.clients.map((x) => ({ id: x.id, name: x.name, inactive: x.inactive })),
       projects: options.projects.map((p) => ({ id: p.id, clientId: p.clientId, name: p.name, type: p.type, archived: p.archived })),
@@ -84,6 +87,7 @@ export async function loadClientTrends(slug: string, rangeKey: RangeKey, rollup 
         ...input,
         projectMonths: input.projectMonths.map((r) => ({ ...r, clientId: up(r.clientId), clientName: name.get(up(r.clientId)) ?? r.clientName })),
         histories: input.histories.map((h) => ({ ...h, clientId: up(h.clientId), clientName: name.get(up(h.clientId)) ?? h.clientName })),
+        billings: input.billings.map((b) => ({ ...b, clientId: up(b.clientId), clientName: name.get(up(b.clientId)) ?? b.clientName })),
         lastEntries,
         clients: input.clients.filter((x) => !parentOf.has(x.id)),
         projects: input.projects.map((p) => ({ ...p, clientId: up(p.clientId) })),

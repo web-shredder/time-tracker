@@ -152,12 +152,12 @@ export function ClientsScreen({ slug, rows, today, seesFees, role }: { slug: str
   })();
 
   const specs: ColumnSpec[] = [
-    { key: "name", min: 240, sticky: true },
+    { key: "name", min: 200, sticky: true },
     { key: "status", width: 124 },
-    { key: "projects", width: 128 },
+    { key: "projects", width: 128, hide: "phone" },
     { key: "month", width: 112, hide: "phone" },
-    { key: "last", width: 120, hide: "phone" },
-    ...(seesFees ? [{ key: "fees", width: 128, hide: "tablet" as const }] : []),
+    { key: "last", width: 120, hide: "narrow" },
+    ...(seesFees ? [{ key: "fees", width: 128, hide: "narrow" as const }] : []),
     { key: "website", width: 176, hide: "wide" },
     { key: "menu", width: 52, resizable: false },
   ];

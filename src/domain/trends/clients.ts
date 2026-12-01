@@ -20,7 +20,8 @@
 
 import { addMonths, dayCount, monthEndOf } from "../reports/dates";
 import type { EntryFilter } from "../reports/filter";
-import { perHourCents, share, sumCents } from "../reports/numbers";
+import { perHourCents, share } from "../reports/numbers";
+import { workFeeLines, type BillingInfo } from "../reports/revenue";
 import { activeInMonth, type RetainerHistory } from "../reports/retainers";
 import type { RenewalRow } from "../reports/renewals";
 import type { MonthRange } from "./range";
@@ -127,8 +128,12 @@ export function buildClientHealth(input: {
   clients: ClientInfo[];
   projects: ProjectInfo[];
   contracts: RenewalRow[];
+  /** Billed amounts of hourly and fixed-fee projects (retainers' are in their histories). */
+  billings?: BillingInfo[];
 }): ClientHealth {
   const { range, today, projectMonths, histories } = input;
+  // Hourly and fixed-fee fees by the revenue rule, whole cents per project month.
+  const feeLines = workFeeLines(projectMonths, input.billings ?? []);
   const inRange = new Set(range.months);
   const lastComplete = range.complete.at(-1) ?? addMonths(range.current, -1);
   const overWindow = Array.from({ length: CLIENT_FLAG_RULES.overWindow }, (_, i) => addMonths(lastComplete, -i));
@@ -149,8 +154,7 @@ export function buildClientHealth(input: {
       const minutes = rs.reduce((s, r) => s + r.minutes, 0);
       const work = rs.filter((r) => CLIENT_WORK.includes(r.projectType)).reduce((s, r) => s + r.minutes, 0);
       // Each project's month in whole cents, then added: a rolled-up parent equals the sum of its children.
-      const hourly = sumCents(rs.filter((r) => r.projectType === "hourly").map((r) => r.billableCentMinutes));
-      let fee = hourly;
+      let fee = feeLines.filter((l) => l.clientId === client.id && l.month === month).reduce((n, l) => n + l.cents, 0);
       let allotted = 0;
       let used = 0;
       let withAllotment = false;

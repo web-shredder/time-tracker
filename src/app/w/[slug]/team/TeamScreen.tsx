@@ -159,12 +159,12 @@ export function TeamScreen({
 
   const specs: ColumnSpec[] = [
     { key: "name", min: 220, sticky: true },
-    { key: "role", width: 96 },
+    { key: "role", width: 96, hide: "phone" },
     { key: "week", width: 248, min: 176 },
-    ...(teams.length ? [{ key: "teams", width: 200, hide: "phone" as const }] : []),
-    { key: "email", width: 232, hide: "tablet" },
-    ...(seesRates ? [{ key: "billable", width: 112, hide: "phone" as const }] : []),
-    ...(seesRates && seesCost ? [{ key: "cost", width: 104, hide: "phone" as const }] : []),
+    ...(teams.length ? [{ key: "teams", width: 200, hide: "tablet" as const }] : []),
+    { key: "email", width: 232, hide: "wide" },
+    ...(seesRates ? [{ key: "billable", width: 112, hide: "narrow" as const }] : []),
+    ...(seesRates && seesCost ? [{ key: "cost", width: 104, hide: "narrow" as const }] : []),
     { key: "menu", width: 52, resizable: false },
   ];
   const sizing = useColumnSizing(`team.list${teams.length ? ".teams" : ""}${seesCost ? ".cost" : seesRates ? ".rates" : ""}`, specs);

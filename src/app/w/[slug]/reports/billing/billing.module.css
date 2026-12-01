@@ -1,0 +1,161 @@
+/* The Billing grid: projects by row, 12 months and a total by column. The name column stays in
+   place while the months scroll sideways. */
+
+.scroll {
+  overflow-x: auto;
+}
+
+.grid {
+  width: 100%;
+  min-width: 1100px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.nameCol {
+  width: 248px;
+}
+
+.monthCol {
+  width: auto;
+}
+
+.totalCol {
+  width: 96px;
+}
+
+.grid th,
+.grid td {
+  height: var(--row-height);
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.grid thead th {
+  height: var(--head-row-height);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+}
+
+.grid thead th[data-current] {
+  color: var(--text);
+}
+
+.grid tfoot th,
+.grid tfoot td {
+  font-weight: var(--weight-medium);
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+.name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-left: var(--space-3) !important;
+  background: var(--surface);
+  text-align: left;
+  font-weight: var(--weight-regular);
+}
+
+.grid thead .name {
+  font-weight: var(--weight-medium);
+}
+
+.grid tbody th.name {
+  display: table-cell;
+}
+
+.nameLink {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.nameLink:hover {
+  text-decoration: underline;
+}
+
+.client {
+  font-weight: var(--weight-medium);
+}
+
+.total {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  box-shadow:
+    inset 1px 0 0 var(--line),
+    inset 0 -1px 0 var(--line);
+}
+
+/* A cell: focus shows as an ink outline inside the cell; editing swaps in an input. */
+.cell {
+  position: relative;
+  cursor: cell;
+  outline: none;
+}
+
+.cell:focus-visible,
+.cell:focus {
+  box-shadow:
+    inset 0 0 0 2px var(--text),
+    inset 0 -1px 0 var(--line);
+}
+
+.grid tbody tr:hover th,
+.grid tbody tr:hover td {
+  background: var(--bg-hover);
+}
+
+.input {
+  width: 100%;
+  height: calc(var(--row-height) - 8px);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--text);
+  color: var(--text);
+  font: inherit;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+/* An empty retainer month: the standing fee, faint, and a button to bill it. */
+.standing {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.standingFigure {
+  color: var(--text-faint);
+}
+
+.useStanding {
+  display: none;
+  position: absolute;
+  top: 50%;
+  left: var(--space-1);
+  translate: 0 -50%;
+}
+
+.cell:hover .useStanding,
+.cell:focus .useStanding,
+.cell:focus-within .useStanding {
+  display: inline-flex;
+}
+
+.cell:hover .standingFigure,
+.cell:focus .standingFigure {
+  color: var(--text-muted);
+}

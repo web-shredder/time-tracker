@@ -55,7 +55,8 @@ function Capacity({ slug, report, options, targetPct, weekStartsOn, team }: Prop
   const sizing = useColumnSizing("reports.capacity", CAPACITY_COLUMNS);
 
   return (
-    <section className={styles.report}>
+    // On a very wide report the sold and deliverable months sit beside the people table.
+    <section className={`${styles.report} ${styles.capacityLayout}`}>
       <header className={styles.head}>
         <div className={styles.titleBlock}>
           <h1 className={styles.title}>Capacity</h1>
@@ -168,9 +169,9 @@ const CAPACITY_COLUMNS: ColumnSpec[] = [
   { key: "expand", width: 36, sticky: true, resizable: false },
   { key: "person", min: 180, sticky: true },
   { key: "available", width: 120, hide: "phone" },
-  { key: "timeOff", width: 112, hide: "phone" },
+  { key: "timeOff", width: 112, hide: "narrow" },
   { key: "logged", width: 112, phoneWidth: 76 },
-  { key: "billable", width: 112, hide: "phone" },
+  { key: "billable", width: 112, hide: "narrow" },
   { key: "bar", width: 176, hide: "tablet" },
   { key: "utilization", width: 96, phoneWidth: 76 },
 ];
@@ -314,7 +315,7 @@ function SoldSection({
   const max = Math.max(1, ...months.map((m) => Math.max(m.soldMinutes, m.deliverableMinutes))) * 1.04;
   const logos = new Map(options.clients.map((c) => [c.id, c.logoUrl]));
   return (
-    <section className={styles.section} aria-labelledby="sold-title">
+    <section className={`${styles.section} ${styles.soldAside}`} aria-labelledby="sold-title">
       <div className={styles.sectionHead}>
         <h2 id="sold-title" className={styles.sectionTitle}>
           Sold and deliverable hours

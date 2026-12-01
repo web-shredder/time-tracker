@@ -24,13 +24,161 @@
   min-width: 0;
   width: 100%;
   max-width: 1440px;
+  /* Report layouts (the Retainers aside, Capacity's side by side) follow the frame's width. */
+  container: report / inline-size;
 }
 
-/* On wide screens the reports center in the content column, as the management lists do. */
+/* On wide screens the reports center in the content column and use more of it: up to 2000px,
+   where a report places its summary and chart beside the table instead of leaving margins. */
 @media (min-width: 1800px) {
   .frame {
-    max-width: 1600px;
+    max-width: 2000px;
     margin-inline: auto;
+  }
+}
+
+/* Retainers: one column, or the table with an aside of summary, totals and key. */
+.withAside {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.asideSummary {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.asideMain,
+.asideKey,
+.asideNote {
+  min-width: 0;
+}
+
+.asideTotals {
+  display: none;
+}
+
+@container report (min-width: 1880px) {
+  .withAside {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas:
+      "main summary"
+      "main totals"
+      "main key"
+      "main ."
+      "note note";
+    column-gap: var(--space-8);
+  }
+  .asideMain {
+    grid-area: main;
+  }
+  .asideSummary {
+    grid-area: summary;
+  }
+  .asideTotals {
+    grid-area: totals;
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+  }
+  .asideKey {
+    grid-area: key;
+  }
+  .asideKey .key {
+    flex-direction: column;
+  }
+  .asideNote {
+    grid-area: note;
+  }
+}
+
+/* Capacity: the sold and deliverable months beside the people table on a very wide report. */
+@container report (min-width: 1880px) {
+  .capacityLayout {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    column-gap: var(--space-8);
+  }
+  .capacityLayout > * {
+    grid-column: 1;
+  }
+  .capacityLayout > .head {
+    grid-column: 1 / -1;
+  }
+  .capacityLayout > .soldAside {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+    align-self: start;
+  }
+}
+
+.totalsBar {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.totalsFigure {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Figures in a row's expanded detail, and in the Retainers totals. */
+.detailFigures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-8);
+  margin: 0;
+}
+
+.detailFigures > div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.detailFigures dt {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.detailFigures dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Billed" or "Standing fee" next to a fee. */
+.feeSource {
+  margin-left: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* A row detail's figures whose columns are hidden (columns.module.css tiers): the list shows
+   once the card is under 1180px, each figure while its own column is hidden. */
+.narrowFigures,
+.belowDesktop,
+.belowTablet {
+  display: none !important;
+}
+
+@container table (max-width: 1179px) {
+  .narrowFigures {
+    display: flex !important;
+  }
+  .belowDesktop {
+    display: grid !important;
+  }
+}
+
+@container table (max-width: 1039px) {
+  .belowTablet {
+    display: grid !important;
   }
 }
 

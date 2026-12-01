@@ -4,7 +4,7 @@
 import { readUIMessageStream, simulateReadableStream, type UIMessageChunk } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
-import { resolveClientStatus, resolveInvite, resolveProject, type ManageLookup } from "../../domain/assistant/manage-resolve";
+import { resolveBilling, resolveClientStatus, resolveInvite, resolveProject, resolveProjectChange, type ManageLookup } from "../../domain/assistant/manage-resolve";
 import { proposeProjectInput } from "../../domain/assistant/manage-schemas";
 import type { AssistantMessage } from "../../domain/assistant/messages";
 import type { AskData } from "./agents/ask";
@@ -18,6 +18,8 @@ const ME = "33333333-3333-4333-8333-333333333333";
 const CLIENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const CLIENT_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const CLIENT_C = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const PROJECT_H = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const PROJECT_I = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
 const ctxFor = (role: AssistantContext["person"]["role"]): AssistantContext => ({
   slug: "e2e",
@@ -39,7 +41,10 @@ const lookup = (role: ManageLookup["role"] = "owner"): ManageLookup => ({
     { id: CLIENT_B, name: "Example Client AB", archived: false, logoUrl: null, activeProjects: 1, archivedWithClient: 0 },
     { id: CLIENT_C, name: "Example Client C", archived: true, logoUrl: null, activeProjects: 0, archivedWithClient: 3 },
   ],
-  projects: [],
+  projects: [
+    { id: PROJECT_H, name: "Site build", clientId: CLIENT_A, clientName: "Example Client A", type: "hourly", archived: false, peopleIds: [ME] },
+    { id: PROJECT_I, name: "Operations", clientId: CLIENT_A, clientName: "Example Client A", type: "internal", archived: false, peopleIds: [ME] },
+  ],
   people: [{ id: ME, name: "Example Person", email: "person@example.com", role, avatarUrl: null }],
 });
 
@@ -227,6 +232,44 @@ describe("Manage agent", () => {
     expect(manageInstructions(ctxFor("admin"))).toContain('"Only the owner can set cost rates."');
     const ownerInvite = resolveInvite({ email: "pat@example.com", name: "Pat", role: "owner" }, lookup("admin"));
     expect(!ownerInvite.ok && "refused" in ownerInvite ? ownerInvite.refused : "").toBe("Only an owner can make someone an owner.");
+  });
+
+  it("changes a project's type in its change proposal, for an owner or admin only, with terms when it becomes a retainer", async () => {
+    const r = resolveProjectChange(
+      { project: "Example Client A / Site build", type: "retainer", terms: { monthlyHours: "20", monthlyFee: "$4,000", startMonth: "2026-12" } },
+      lookup("admin"),
+    );
+    expect(r.ok && r.value.kind === "change" ? [r.value.type, r.value.terms?.monthlyFeeCents] : null).toEqual(["retainer", 400_000]);
+    const manager = resolveProjectChange({ project: "Example Client A / Site build", type: "retainer" }, lookup("manager"));
+    expect(!manager.ok && "refused" in manager ? manager.refused : "").toBe("Only an owner or admin can change a project's type.");
+    const internal = resolveProjectChange({ project: "Example Client A / Operations", type: "hourly" }, lookup());
+    expect(!internal.ok && "refused" in internal ? internal.refused : "").toMatch(/Internal and time off projects keep theirs/);
+    const same = resolveProjectChange({ project: "Example Client A / Site build", type: "hourly" }, lookup());
+    expect(!same.ok && "refused" in same ? same.refused : "").toBe("Example Client A / Site build is already hourly.");
+    // The model calls propose_project_change with type; the panel waits for Confirm.
+    const message = await run("owner", scripted([{ toolCall: { name: "propose_project_change", input: { project: PROJECT_H, type: "retainer", terms: { monthlyHours: "20", monthlyFee: "$4,000", startMonth: "2026-12" } } } }]), [user("change Site build to a retainer, 20 hours and $4,000 a month from December")]);
+    expect(message.metadata?.agent).toBe("manage");
+    expect(message.parts.some((p) => p.type === "tool-propose_project_change")).toBe(true);
+  });
+
+  it("records a billed amount with propose_billing, for an owner or admin only", async () => {
+    for (const role of ["owner", "admin", "manager"] as const) {
+      expect(Object.keys(manageTools(ctxFor(role), askData)).includes("propose_billing")).toBe(role !== "manager");
+    }
+    const r = resolveBilling({ project: "Site build", month: "2026-10", amount: "$8,400", note: "Invoice 1042" }, lookup("admin"));
+    expect(r).toEqual({
+      ok: true,
+      value: { kind: "billing", project: expect.objectContaining({ id: PROJECT_H }), month: "2026-10", cents: 840_000, note: "Invoice 1042" },
+    });
+    const manager = resolveBilling({ project: "Site build", month: "2026-10", amount: "$8,400" }, lookup("manager"));
+    expect(!manager.ok && "refused" in manager ? manager.refused : "").toBe("Only an owner or admin can record a billed amount.");
+    const internal = resolveBilling({ project: "Operations", month: "2026-10", amount: "100" }, lookup());
+    expect(!internal.ok && "refused" in internal ? internal.refused : "").toBe("Only a retainer, fixed-fee or hourly project has billed amounts.");
+    const message = await run("owner", scripted([{ toolCall: { name: "propose_billing", input: { project: PROJECT_H, month: "2026-10", amount: "$8,400" } } }]), [
+      user("we billed Example Client A $8,400 for October on Site build"),
+    ]);
+    expect(message.metadata?.agent).toBe("manage");
+    expect(message.parts.some((p) => p.type === "tool-propose_billing")).toBe(true);
   });
 
   it("names the screen's record for this project", () => {

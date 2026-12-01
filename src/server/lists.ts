@@ -1,4 +1,6 @@
 import "server-only";
+import { projectMonthFee, type FeeSource } from "@/domain/reports/revenue";
+import type { ProjectType } from "@/domain/reports/filter";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Membership, Role } from "@/lib/session";
 import { logoUrl } from "./logos/url";
@@ -100,7 +102,10 @@ export type ProjectListItem = {
   myMonthMinutes: number;
   /** Current retainer terms; null for roles that may not see fees. */
   allottedMinutes: number | null;
+  /** This month's fee by the revenue rule: the billed amount, else a retainer's standing fee. */
   monthlyFeeCents: number | null;
+  /** "billed", "standing" or "none". */
+  feeSource: FeeSource;
   budgetMinutes: number | null;
   budgetCents: number | null;
   startsOn: string | null;
@@ -116,14 +121,27 @@ export type ProjectListItem = {
   clientParentId: string | null;
 };
 
+/** The list's fee for this month: the revenue rule without hours at rate, which the list does not show. */
+function listFee(type: ProjectType, billedCents: number | null, standingFeeCents: number | null): { monthlyFeeCents: number | null; feeSource: FeeSource } {
+  const fee = projectMonthFee({ type, billedCents, standingFeeCents });
+  return fee.source === "rate" ? { monthlyFeeCents: null, feeSource: "none" } : { monthlyFeeCents: fee.cents, feeSource: fee.source };
+}
+
 /**
  * Every project the caller may list, with this month's hours, the current terms, the last entry
  * the first four people, the project's groups and teams and the client's parent, from one query
  * (public.project_list, migrations 0024, 0025 and 0030).
  */
 export async function loadProjectList(db: SupabaseClient, workspaceId: string, today: string): Promise<ProjectListItem[]> {
-  const { data, error } = await db.rpc("project_list", { p_ws: workspaceId, p_month: today });
+  const month = `${today.slice(0, 7)}-01`;
+  const [{ data, error }, billed] = await Promise.all([
+    db.rpc("project_list", { p_ws: workspaceId, p_month: today }),
+    // Billed amounts this month; row-level security returns them to owner, admin and a manager of the project.
+    db.from("project_billings").select("project_id, amount_cents").eq("workspace_id", workspaceId).eq("month", month),
+  ]);
   if (error) throw new Error(`Could not read projects: ${error.message}`);
+  if (billed.error) throw new Error(`Could not read billed amounts: ${billed.error.message}`);
+  const billedOf = new Map((billed.data ?? []).map((b) => [b.project_id as string, Number(b.amount_cents)]));
   return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
     id: r.id as string,
     clientId: r.client_id as string,
@@ -136,7 +154,7 @@ export async function loadProjectList(db: SupabaseClient, workspaceId: string, t
     monthMinutes: Number(r.month_minutes ?? 0),
     myMonthMinutes: Number(r.my_month_minutes ?? 0),
     allottedMinutes: r.allotted_minutes === null ? null : Number(r.allotted_minutes),
-    monthlyFeeCents: r.monthly_fee_cents === null ? null : Number(r.monthly_fee_cents),
+    ...listFee(r.type as ProjectType, billedOf.get(r.id as string) ?? null, r.monthly_fee_cents === null ? null : Number(r.monthly_fee_cents)),
     budgetMinutes: r.budget_minutes === null ? null : Number(r.budget_minutes),
     budgetCents: r.budget_cents === null ? null : Number(r.budget_cents),
     startsOn: (r.starts_on as string | null) ?? null,

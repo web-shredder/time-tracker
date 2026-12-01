@@ -320,7 +320,7 @@ function GroupsTable({ slug, report, options, rollup }: { slug: string; report: 
     { key: "hours", width: 112, phoneWidth: 76 },
     { key: "billable", width: 120, phoneWidth: 104 },
     { key: "bar", width: 184, hide: "tablet" },
-    { key: "share", width: 104, hide: "phone" },
+    { key: "share", width: 104, hide: "narrow" },
     ...(moneyVisible ? ([{ key: "amount", width: 136, hide: "phone" }] satisfies ColumnSpec[]) : []),
   ]);
   const td = sizing.cell;

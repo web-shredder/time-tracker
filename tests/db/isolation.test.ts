@@ -19,6 +19,7 @@ const WORKSPACE_TABLES = [
   "time_entry_costs",
   "timers",
   "month_locks",
+  "project_billings",
   "audit_log",
 ];
 

@@ -39,6 +39,9 @@ The interface uses one word for each thing, and the same word on each screen. Wr
 | What changed | The three largest changes between the last complete month and the month before or a year earlier, as sentences with figures. | Section "What changed" | highlights, insights |
 | To date | The current, partial month or week in a trend. | "November 2026, to date" | so far, MTD |
 | Fee per hour worked | Fees divided by hours on client work (retainer, fixed-fee and hourly projects). | "Fee per hour worked", "Fee per hour" in tables | effective rate, blended rate, EHR |
+| Billed amount | What a client was billed for one project in one month, entered on the Billing screen or the project's Billing tab. The reports count it in place of the standing fee or the hours at rate. | Column "Billed"; label "Billed"; tab and screen "Billing"; "Add billed amount", "Use standing fee" | invoice, revenue, actual |
+| Standing fee | A retainer's monthly fee from its terms, counted for a month without a billed amount. | Label "Standing fee"; column "Standing fee" | default fee, base fee, list price |
+| Tracks time | A person's setting: off leaves them out of capacity, utilization and the weekdays with no time; their logged hours still count. | Switch "Tracks time"; "Does not track time" | billable person, active tracker |
 | Retainer delivery | How many retainers ran over, on track or under half their hours in each complete month. | Section "Retainer delivery"; "Hours over allotment" | servicing, burn |
 | Needs attention, flag | A client's reason to look at it, in words, such as "No time logged in 45 days". | Column "Needs attention" | alert, risk, warning |
 | Signal | A reason to talk with a person about workload or logging, in words. Not a score. | Column "Signals to discuss" | score, rating, performance |

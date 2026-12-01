@@ -1,10 +1,13 @@
 // The Efficiency report: billable share, non-billable time on internal projects, and fees, cost
-// and margin per client for a range of months.
+// and margin per client for a range of months. Fees follow the revenue rule (revenue.ts): a
+// billed amount where a project month has one, else a retainer's standing fee, else hourly
+// minutes at rate; fixed-fee projects add their billed amounts.
 
 import { monthEndOf } from "./dates";
 import { WORK_TYPES, type EntryFilter, type ProjectType } from "./filter";
 import { centsFromCentMinutes, int, intOrNull, perHourFromCentMinutes, share } from "./numbers";
 import { activeInMonth, overageCostCentMinutes, type RetainerHistory } from "./retainers";
+import { billingKey, type BillingInfo, type FeeSources } from "./revenue";
 
 /** A row of public.report_efficiency_projects, as PostgREST returns it. */
 export type EfficiencyProjectSql = {
@@ -36,10 +39,14 @@ export type EfficiencyClientRow = {
   billableMinutes: number;
   /** Monthly fees of the client's retainers for the months in range. */
   retainerFeeCents: number;
-  /** Billable amount on the client's hourly projects: round(minutes x billable rate / 60). */
+  /** Hourly projects: the billed amount in a month that has one, else minutes x billable rate. */
   hourlyBillableCents: number;
-  /** Retainer fees plus hourly billable amount. */
+  /** Fixed-fee projects: the billed amounts. */
+  fixedFeeCents: number;
+  /** Retainer fees plus hourly amounts plus fixed-fee billed amounts. */
   feeCents: number;
+  /** feeCents by where it came from: billed amounts, retainers' standing fees, hours at rate. */
+  feeSources: FeeSources;
   /** Owner only; null for everyone else. */
   costCents: number | null;
   marginCents: number | null;
@@ -80,7 +87,12 @@ type ClientAcc = {
   minutes: number;
   billableMinutes: number;
   retainerFeeCents: number;
+  /** Hourly minutes x rate in months without a billed amount. */
   hourlyCentMinutes: number;
+  /** Billed amounts on hourly projects. */
+  hourlyBilledCents: number;
+  fixedFeeCents: number;
+  sources: FeeSources;
   costCentMinutes: number | null;
   overMinutes: number;
   overCentMinutes: number | null;
@@ -109,6 +121,10 @@ export function buildEfficiencyReport(input: {
   costVisible: boolean;
   /** True when the caller sees every project (owner and admin). Defaults to costVisible. */
   allProjects?: boolean;
+  /** Billed amounts in the range (the retainers' are already in their histories). */
+  billings?: BillingInfo[];
+  /** Hourly projects' minutes x rate per month, so a billed month replaces its own amount. */
+  hourlyMonths?: { projectId: string; month: string; billableCentMinutes: number | null }[];
 }): EfficiencyReport {
   const from = input.fromMonth;
   const to = monthEndOf(input.toMonth);
@@ -126,6 +142,9 @@ export function buildEfficiencyReport(input: {
         billableMinutes: 0,
         retainerFeeCents: 0,
         hourlyCentMinutes: 0,
+        hourlyBilledCents: 0,
+        fixedFeeCents: 0,
+        sources: { billed: 0, standing: 0, rate: 0 },
         costCentMinutes: input.costVisible ? 0 : null,
         overMinutes: 0,
         overCentMinutes: input.costVisible ? 0 : null,
@@ -167,12 +186,41 @@ export function buildEfficiencyReport(input: {
     }
   }
 
+  // Billed months of hourly and fixed-fee projects: an hourly month's billed amount replaces its
+  // amount at rate; a fixed-fee month's billed amount is its fee.
+  const billedHourly = new Set<string>();
+  for (const b of input.billings ?? []) {
+    if (b.month < from || b.month > input.toMonth) continue;
+    if (b.projectType !== "hourly" && b.projectType !== "fixed_fee") continue;
+    const c = client(b.clientId, b.clientName);
+    if (!c.projectIds.includes(b.projectId)) c.projectIds.push(b.projectId);
+    c.sources.billed += b.amountCents;
+    if (b.projectType === "fixed_fee") c.fixedFeeCents += b.amountCents;
+    else {
+      c.hourlyBilledCents += b.amountCents;
+      billedHourly.add(billingKey(b.projectId, b.month));
+      if (!c.hourlyProjectIds.includes(b.projectId)) c.hourlyProjectIds.push(b.projectId);
+    }
+  }
+  if (billedHourly.size > 0) {
+    const clientOf = new Map(input.projects.map((p) => [p.project_id, p.client_id]));
+    for (const m of input.hourlyMonths ?? []) {
+      if (!billedHourly.has(billingKey(m.projectId, m.month))) continue;
+      const c = clients.get(clientOf.get(m.projectId) ?? "");
+      if (c) c.hourlyCentMinutes -= m.billableCentMinutes ?? 0;
+    }
+  }
+
   for (const h of input.histories) {
     for (const m of h.months) {
       if (m.month < from || m.month > input.toMonth) continue;
       if (!activeInMonth(h, m.month)) continue;
       const c = client(h.clientId, h.clientName);
       c.retainerFeeCents += m.monthlyFeeCents ?? 0;
+      if (m.monthlyFeeCents !== null) {
+        if (m.feeSource === "billed") c.sources.billed += m.monthlyFeeCents;
+        else c.sources.standing += m.monthlyFeeCents;
+      }
       // A month with no hour allotment (fee only) has no hours over.
       const over = m.allottedMinutes > 0 ? Math.max(0, m.usedMinutes - m.allottedMinutes) : 0;
       c.overMinutes += over;
@@ -184,9 +232,10 @@ export function buildEfficiencyReport(input: {
   }
 
   const rows: EfficiencyClientRow[] = [...clients.values()]
-    .filter((c) => c.minutes > 0 || c.retainerFeeCents > 0)
+    .filter((c) => c.minutes > 0 || c.retainerFeeCents > 0 || c.fixedFeeCents > 0 || c.hourlyBilledCents > 0)
     .map((c) => {
-      const feeCentMinutes = c.retainerFeeCents * 60 + c.hourlyCentMinutes;
+      const rateCents = centsFromCentMinutes(c.hourlyCentMinutes);
+      const feeCentMinutes = (c.retainerFeeCents + c.hourlyBilledCents + c.fixedFeeCents + rateCents) * 60;
       const marginCentMinutes = c.costCentMinutes === null ? null : feeCentMinutes - c.costCentMinutes;
       return {
         clientId: c.clientId,
@@ -194,8 +243,10 @@ export function buildEfficiencyReport(input: {
         minutes: c.minutes,
         billableMinutes: c.billableMinutes,
         retainerFeeCents: c.retainerFeeCents,
-        hourlyBillableCents: centsFromCentMinutes(c.hourlyCentMinutes),
+        hourlyBillableCents: rateCents + c.hourlyBilledCents,
+        fixedFeeCents: c.fixedFeeCents,
         feeCents: centsFromCentMinutes(feeCentMinutes),
+        feeSources: { ...c.sources, rate: rateCents },
         costCents: c.costCentMinutes === null ? null : centsFromCentMinutes(c.costCentMinutes),
         marginCents: marginCentMinutes === null ? null : centsFromCentMinutes(marginCentMinutes),
         marginPerHourCents: marginCentMinutes === null ? null : perHourFromCentMinutes(marginCentMinutes, c.minutes),
@@ -292,7 +343,13 @@ export function rollUpEfficiencyClients(
         billableMinutes: total((r) => r.billableMinutes),
         retainerFeeCents: total((r) => r.retainerFeeCents),
         hourlyBillableCents: total((r) => r.hourlyBillableCents),
+        fixedFeeCents: total((r) => r.fixedFeeCents),
         feeCents,
+        feeSources: {
+          billed: total((r) => r.feeSources.billed),
+          standing: total((r) => r.feeSources.standing),
+          rate: total((r) => r.feeSources.rate),
+        },
         costCents,
         marginCents,
         marginPerHourCents: marginCents === null || minutes <= 0 ? null : Math.round((marginCents * 60) / minutes),

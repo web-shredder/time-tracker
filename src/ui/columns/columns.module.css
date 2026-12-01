@@ -1,6 +1,8 @@
 /*
   Column sizing (useColumnSizing). The table's width and minimum width come from variables the
-  hook sets per viewport tier: a 1600 and up, b 1280 to 1599, c 768 to 1279, d under 768.
+  hook sets per tier of the table card's own width (a container query, not the viewport, so a
+  table narrows when the assistant panel opens beside it):
+    a 1360 and up, b 1180 to 1359, c 1040 to 1179, d 840 to 1039, e 640 to 839, f under 640.
   Starting layout: width 100% of the card, never under the visible columns' minimums.
   After a resize (data-frozen): the sum of the column widths.
 */
@@ -9,7 +11,11 @@
   min-width: var(--tmin-a, 0px);
 }
 
-@media (max-width: 1599px) {
+.sized[data-frozen] {
+  width: var(--tw-a) !important;
+}
+
+@container table (max-width: 1359px) {
   .sized {
     min-width: var(--tmin-b, 0px);
   }
@@ -18,13 +24,7 @@
   }
 }
 
-@media (min-width: 1600px) {
-  .sized[data-frozen] {
-    width: var(--tw-a) !important;
-  }
-}
-
-@media (max-width: 1279px) {
+@container table (max-width: 1179px) {
   .sized {
     min-width: var(--tmin-c, 0px);
   }
@@ -33,12 +33,30 @@
   }
 }
 
-@media (max-width: 767px) {
+@container table (max-width: 1039px) {
   .sized {
     min-width: var(--tmin-d, 0px);
   }
   .sized[data-frozen] {
     width: var(--tw-d) !important;
+  }
+}
+
+@container table (max-width: 839px) {
+  .sized {
+    min-width: var(--tmin-e, 0px);
+  }
+  .sized[data-frozen] {
+    width: var(--tw-e) !important;
+  }
+}
+
+@container table (max-width: 639px) {
+  .sized {
+    min-width: var(--tmin-f, 0px);
+  }
+  .sized[data-frozen] {
+    width: var(--tw-f) !important;
   }
   .sized:not([data-frozen]) .phoneCol {
     width: var(--cw-phone-value) !important;
@@ -74,8 +92,8 @@
   text-overflow: clip !important;
 }
 
-/* Hidden below a viewport width. */
-@media (max-width: 1599px) {
+/* Hidden below a width of the table card: secondary columns go first, the names stay. */
+@container table (max-width: 1359px) {
   .hide-wide {
     display: none !important;
     /* A <col> keeps its place in the layout while a colspan row spans it; width 0 removes it. */
@@ -83,7 +101,15 @@
   }
 }
 
-@media (max-width: 1279px) {
+@container table (max-width: 1179px) {
+  .hide-desktop {
+    display: none !important;
+    /* A <col> keeps its place in the layout while a colspan row spans it; width 0 removes it. */
+    width: 0 !important;
+  }
+}
+
+@container table (max-width: 1039px) {
   .hide-tablet {
     display: none !important;
     /* A <col> keeps its place in the layout while a colspan row spans it; width 0 removes it. */
@@ -91,7 +117,15 @@
   }
 }
 
-@media (max-width: 767px) {
+@container table (max-width: 839px) {
+  .hide-narrow {
+    display: none !important;
+    /* A <col> keeps its place in the layout while a colspan row spans it; width 0 removes it. */
+    width: 0 !important;
+  }
+}
+
+@container table (max-width: 639px) {
   .hide-phone {
     display: none !important;
     /* A <col> keeps its place in the layout while a colspan row spans it; width 0 removes it. */
@@ -171,6 +205,8 @@ th.sticky {
 .card {
   position: relative;
   overflow: visible !important;
+  /* The tiers and hidden columns above follow this card's width. */
+  container: table / inline-size;
 }
 
 .scroll {

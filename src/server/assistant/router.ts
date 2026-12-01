@@ -38,6 +38,8 @@ const MANAGE_RULES: RegExp[] = [
   /\b(?:add|put|move)\b.*\b(?:to|in|into)\b.*\b(?:project )?group\b/,
   /\b(?:set|make|change|clear|remove)\b.*\bparent\b/,
   /\b(?:a )?(?:child|division) of\b/,
+  /\b(?:billed|invoiced?)\b.*\$?\d/,
+  /\b(?:change|make|switch|convert|turn)\b.*\b(?:to|into)\s+(?:an?\s+)?(?:retainer|fixed[- ]fee|hourly)\b/,
 ];
 /** Adding or removing a person on a project: "add Riley to the Acme retainer", without a duration. */
 const PEOPLE_CHANGE = /^(?:please\s+)?(?:add|remove|assign|take)\b.*\b(?:to|from|on|off)\b.*\b(?:project|retainer|team)\b/;

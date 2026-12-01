@@ -11,7 +11,8 @@ import { todayIn } from "@/domain/week";
 import { compareGroups, type GroupSeries } from "@/domain/trends/compare";
 import { atLeast, isId, type Result } from "../../act";
 import { loadGroups } from "../../group-data";
-import { loadCapacityAdjustments, reportContext, rpcRows } from "../shared";
+import { loadBillings, loadCapacityAdjustments, reportContext, rpcRows } from "../shared";
+import { billingLookup } from "@/domain/reports/revenue";
 import { rowsByYear, timed, TREND_ROLLOVER_HISTORY } from "./shared";
 
 export type { AgencyHealth } from "@/domain/trends/agency";
@@ -59,7 +60,7 @@ export async function loadAgencyTrends(
   extended.complete = extended.months.slice(0, -1);
   const team = atLeast(role, "admin");
   try {
-    const [allProjectMonths, allRetainers, allCapacity, groups, adjustments] = await timed(
+    const [allProjectMonths, allRetainers, allCapacity, groups, adjustments, allBillings] = await timed(
       `agency ${rangeKey}`,
       Promise.all([
         rowsByYear<ProjectMonthSql>(db, "trend_project_months", ws.id, extendedFrom, today, {}, null, 24),
@@ -67,19 +68,23 @@ export async function loadAgencyTrends(
         team ? rpcRows<CapacitySql>(db, "trend_capacity", { p_ws: ws.id, p_from: extendedFrom, p_to: today, p_period: "month" }) : Promise.resolve(null),
         loadGroups(db, ws.id),
         team ? loadCapacityAdjustments(db, ws.id, extendedFrom, today) : Promise.resolve(undefined),
+        loadBillings(db, ws.id, addMonths(extendedFrom, -TREND_ROLLOVER_HISTORY), monthEndOf(current)),
       ]),
     );
     const inGroup = projectGroup ? new Set(groups.projectGroups.find((g) => g.id === projectGroup)?.projectIds ?? []) : null;
     const projectMonths = inGroup ? allProjectMonths.filter((r) => inGroup.has(r.project_id)) : allProjectMonths;
     const retainers = inGroup ? allRetainers.filter((r) => inGroup.has(r.project_id)) : allRetainers;
     const capacity = inGroup ? null : allCapacity;
+    const billings = inGroup ? allBillings.filter((b) => inGroup.has(b.projectId)) : allBillings;
+    const billed = billingLookup(allBillings);
     const full = buildAgencyHealth({
       range: extended,
       today,
       projectMonths: parseProjectMonths(projectMonths),
       capacity,
       adjustments,
-      histories: retainerHistories(retainers),
+      histories: retainerHistories(retainers, billed),
+      billings,
       targetPct: ws.billableTargetPct,
       costVisible: costVisibleTo(role),
     });
@@ -107,7 +112,8 @@ export async function loadAgencyTrends(
           range,
           today,
           projectMonths: parseProjectMonths(allProjectMonths),
-          histories: retainerHistories(allRetainers),
+          histories: retainerHistories(allRetainers, billed),
+          billings: allBillings,
           groups: groups.projectGroups.filter((g) => !g.archived),
           targetPct: ws.billableTargetPct,
           costVisible: costVisibleTo(role),

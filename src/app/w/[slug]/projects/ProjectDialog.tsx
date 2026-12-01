@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatHours, moneyInputValue } from "@/domain/money";
-import { createProject, updateProject, type BudgetKind, type ProjectType } from "@/server/projects";
+import { changeProjectType, createProject, updateProject, type BudgetKind, type ProjectType } from "@/server/projects";
+import { CLIENT_WORK_TYPES } from "@/domain/projects/type-change";
 import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { Field, Input } from "@/ui/Field";
@@ -39,7 +40,10 @@ function thisMonth(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-/** New project, or Edit details of an existing one (its type is fixed once created). */
+/**
+ * New project, or Edit details of an existing one. An owner or admin can change an existing
+ * project's type between retainer, fixed fee and hourly (changeProjectType).
+ */
 export function ProjectDialog({
   slug,
   open,
@@ -49,6 +53,7 @@ export function ProjectDialog({
   defaultClientId,
   groups,
   teams,
+  canChangeType = false,
 }: {
   slug: string;
   open: boolean;
@@ -58,6 +63,8 @@ export function ProjectDialog({
   defaultClientId?: string;
   /** The project's groups and the workspace's groups, when editing. */
   groups?: GroupChoice;
+  /** Owner and admin: the Type field stays when editing a retainer, fixed-fee or hourly project. */
+  canChangeType?: boolean;
   /** The project's teams and the workspace's teams, when editing. */
   teams?: GroupChoice;
 }) {
@@ -93,6 +100,7 @@ export function ProjectDialog({
     .filter((c) => !c.archived || c.id === project?.clientId)
     .map((c) => ({ value: c.id, label: c.name }));
   const dated = type === "fixed_fee" || type === "hourly";
+  const typeChangeable = canChangeType && project !== undefined && (CLIENT_WORK_TYPES as readonly string[]).includes(project.type);
 
   function save() {
     setError(null);
@@ -100,6 +108,10 @@ export function ProjectDialog({
     if (project) {
       run(
         async () => {
+          if (type !== project.type) {
+            const t = await changeProjectType(slug, project.id, type);
+            if (!t.ok) return t;
+          }
           const r = await updateProject(slug, project.id, base);
           if (!r.ok) return r;
           if (groups && !same(groupIds, groups.ids)) {
@@ -169,7 +181,7 @@ export function ProjectDialog({
         <Field label="Project name">
           <Input value={name} onChange={(e) => setName(e.target.value)} data-autofocus autoComplete="off" />
         </Field>
-        {editing ? null : (
+        {!editing ? (
           <Field label="Type">
             <Select
               value={type}
@@ -177,7 +189,26 @@ export function ProjectDialog({
               options={Object.entries(TYPE_LABELS).map(([value, label]) => ({ value, label }))}
             />
           </Field>
-        )}
+        ) : typeChangeable ? (
+          <Field
+            label="Type"
+            hint={
+              type === project?.type
+                ? undefined
+                : type === "retainer"
+                  ? "Add its monthly hours and fee on the Terms tab after saving."
+                  : project?.type === "retainer"
+                    ? "Its retainer terms stay on record but no longer count."
+                    : undefined
+            }
+          >
+            <Select
+              value={type}
+              onChange={(e) => setType(e.target.value as ProjectType)}
+              options={CLIENT_WORK_TYPES.map((value) => ({ value, label: TYPE_LABELS[value] }))}
+            />
+          </Field>
+        ) : null}
 
         {type === "retainer" && !editing ? (
           <>

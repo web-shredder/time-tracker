@@ -2,6 +2,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dayCount } from "@/domain/reports/dates";
 import { timeOffByHoliday, type CapacityAdjustments } from "@/domain/reports/capacity";
+import type { BillingInfo } from "@/domain/reports/revenue";
+import type { ProjectType } from "@/domain/reports/filter";
 import { PROJECT_TYPES, type EntryFilter } from "@/domain/reports/filter";
 import { atLeast, context, isDate, isId, type Ctx, type Result } from "../act";
 import type { Role } from "@/lib/session";
@@ -138,4 +140,38 @@ export async function loadCapacityAdjustments(db: SupabaseClient, wsId: string, 
     timeOffOnHolidays: timeOffByHoliday((onHolidays.data ?? []) as { member_id: string; entry_date: string; minutes: number }[]),
     notTracking,
   };
+}
+
+/**
+ * The billed amounts (project_billings) from the month of `from` to the month of `to` that the
+ * caller can read: every project for owner and admin, the projects they manage for a manager,
+ * none for a member. With the project's type and client, for the revenue rule (revenue.ts).
+ */
+export async function loadBillings(db: SupabaseClient, wsId: string, from: string, to: string): Promise<BillingInfo[]> {
+  const out: BillingInfo[] = [];
+  for (;;) {
+    const { data, error } = await db
+      .from("project_billings")
+      .select("project_id, month, amount_cents, project:projects!inner(type, client_id, client:clients!inner(name))")
+      .eq("workspace_id", wsId)
+      .gte("month", `${from.slice(0, 7)}-01`)
+      .lte("month", to)
+      .order("project_id")
+      .order("month")
+      .range(out.length, out.length + PAGE_ROWS - 1);
+    if (error) throw new Error(`project_billings: ${error.message}`);
+    type Row = { project_id: string; month: string; amount_cents: number | string; project: { type: ProjectType; client_id: string; client: { name: string } } };
+    const rows = (data ?? []) as unknown as Row[];
+    for (const r of rows) {
+      out.push({
+        projectId: r.project_id,
+        projectType: r.project.type,
+        clientId: r.project.client_id,
+        clientName: r.project.client.name,
+        month: String(r.month).slice(0, 10),
+        amountCents: Number(r.amount_cents),
+      });
+    }
+    if (rows.length < PAGE_ROWS) return out;
+  }
 }

@@ -49,7 +49,21 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("YYYY-MM-DD");
 const month = z.string().regex(/^\d{4}-\d{2}$/).describe("YYYY-MM");
 const ids = z.array(z.string().uuid()).max(50).optional();
 
+/**
+ * Whose time a person-based read covers. "me" is the person asking, whatever their role, and is
+ * the default: a first-person question ("how many hours did I log", "my utilization") reads only
+ * their own time. "workspace" is everyone this person can see, for questions about the team,
+ * a client or a project as a whole.
+ */
+const scopeInput = z
+  .enum(["me", "workspace"])
+  .default("me")
+  .describe('"me": only the person asking (any question with I, me, my or mine, and the default). "workspace": everyone the person can see, only when they ask about the team, others, a client or a project as a whole.');
+
+export type AskScope = "me" | "workspace";
+
 const filterInput = z.object({
+  scope: scopeInput,
   from: date,
   to: date,
   clientIds: ids.describe("Client ids from list_workspace."),
@@ -65,12 +79,14 @@ const filterInput = z.object({
 
 type FilterInput = z.infer<typeof filterInput>;
 
-function toFilter(f: FilterInput): EntryFilter {
+function toFilter(f: FilterInput, me: string): EntryFilter {
   const filter: EntryFilter = { from: f.from, to: f.to };
   if (f.clientIds?.length) filter.clientIds = f.clientIds;
   if (f.projectIds?.length) filter.projectIds = f.projectIds;
   if (f.taskIds?.length) filter.taskIds = f.taskIds;
-  if (f.personIds?.length) filter.memberIds = f.personIds;
+  // Scope "me" is the person asking alone, whatever person ids came with it.
+  if ((f.scope ?? "me") === "me") filter.memberIds = [me];
+  else if (f.personIds?.length) filter.memberIds = f.personIds;
   if (f.billable !== undefined) filter.billable = f.billable;
   if (f.projectTypes?.length) filter.projectTypes = f.projectTypes as EntryFilter["projectTypes"];
   if (f.teamIds?.length) filter.teamIds = f.teamIds;
@@ -117,6 +133,8 @@ ${contextBlock(ctx)}
 How to answer:
 - Call a tool for every figure. Never estimate or invent a number, a name or a date range.
 - Use list_workspace to turn names of clients, projects, tasks, people, teams, project groups or task groups into ids before filtering time_summary or time_entries. "The SEO team" is a team (teamIds: its people's time); "the Websites group" is a project group (projectGroupIds: time on its projects). A parent client's total is its own projects plus its child clients' projects: pass the parent and the children in clientIds. If a name matches more than one, ask which one. The report tools return names, so call them directly, without list_workspace first. Call tools that do not depend on each other in the same step.
+- Choose each read's scope. A question in the first person (I, me, my, mine, "did I", "have I") is about this person alone: scope "me", which is also the default. Use scope "workspace" only when the person asks about the team, other people, everyone, a client or a project as a whole. When unsure, use "me".
+- Say whose time each figure covers, from the scope line in the tool result: "your time" for scope me, "everyone's time you can see" for scope workspace. Never answer a first-person question with workspace figures.
 - State the date range and the filters behind each number, in words, such as "November 1 to 30, Acme only".
 - End with a link to the report that shows the same figures, using the link the tool returned, written as [Open the Retainers report](link). Use only links that tools returned.
 - When a tool returns an error, such as a report the person's role cannot see, tell the person in one sentence and suggest what they can ask instead.
@@ -133,6 +151,9 @@ ${ASK_HOURS_RULE}`;
 }
 
 export function askTools(ctx: AssistantContext, data: AskData) {
+  /** The scope line every person-based result carries, for the answer to state. */
+  const scopeLine = (scope: AskScope | undefined) =>
+    (scope ?? "me") === "me" ? `me: only ${ctx.person.name}'s own time` : "workspace: everyone this person can see";
   let groupsCache: Groups | null = null;
   const groups = async () => {
     if (groupsCache || !data.groups) return groupsCache;
@@ -231,29 +252,29 @@ export function askTools(ctx: AssistantContext, data: AskData) {
 
     time_summary: tool({
       description:
-        "Hours (and billable amounts where the person may see them) for a date range, grouped by client, project, task or person, with optional filters. Use for totals and breakdowns.",
+        'Hours (and billable amounts where the person may see them) for a date range, grouped by client, project, task or person, with optional filters. Use for totals and breakdowns. scope "me" (default) reads only the person asking.',
       inputSchema: filterInput.extend({
         groupBy: z.enum(TIME_GROUP_BYS as [string, ...string[]]),
         thenBy: z.enum(TIME_GROUP_BYS as [string, ...string[]]).optional(),
       }),
       execute: async (input) => {
-        const filter = toFilter(input);
+        const filter = toFilter(input, ctx.person.memberId);
         const groupBy = input.groupBy as (typeof TIME_GROUP_BYS)[number];
         const thenBy = (input.thenBy ?? null) as (typeof TIME_GROUP_BYS)[number] | null;
         const r = await data.timeGroups(filter, groupBy, thenBy === groupBy ? null : thenBy);
         if (!r.ok) return { error: r.error };
-        return shapeTimeGroups(ctx.slug, r.value, describeFilter(filter, await names(filter)));
+        return { scope: scopeLine(input.scope), ...(shapeTimeGroups(ctx.slug, r.value, describeFilter(filter, await names(filter))) as object) };
       },
     }),
 
     time_entries: tool({
-      description: `The individual entries behind a filter, newest first, ${ENTRY_PAGE} at a time. Use offset for the next page.`,
+      description: `The individual entries behind a filter, newest first, ${ENTRY_PAGE} at a time. Use offset for the next page. scope "me" (default) reads only the person asking.`,
       inputSchema: filterInput.extend({ offset: z.number().int().min(0).max(5000).optional() }),
       execute: async (input) => {
-        const filter = toFilter(input);
+        const filter = toFilter(input, ctx.person.memberId);
         const r = await data.timeEntries(filter, input.offset ?? 0, ENTRY_PAGE);
         if (!r.ok) return { error: r.error };
-        return shapeEntries(ctx.slug, r.value, filter, describeFilter(filter, await names(filter)));
+        return { scope: scopeLine(input.scope), ...(shapeEntries(ctx.slug, r.value, filter, describeFilter(filter, await names(filter))) as object) };
       },
     }),
 
@@ -269,17 +290,18 @@ export function askTools(ctx: AssistantContext, data: AskData) {
 
     capacity_report: tool({
       description:
-        "The Capacity report for a date range: per person available, logged, billable and time off hours, hours left and utilization. Owners and admins see everyone and sold against deliverable hours; others see themselves. teamIds keeps the people on those teams.",
-      inputSchema: z.object({ from: date, to: date, period: z.enum(["week", "month"]), teamIds: ids.describe("Team ids from list_workspace (teams).") }),
-      execute: async ({ from, to, period, teamIds }) => {
+        'The Capacity report for a date range: per person available, logged, billable and time off hours, hours left and utilization. scope "me" (default) is the person asking alone; scope "workspace" is everyone they can see (owners and admins see everyone and sold against deliverable hours). teamIds keeps the people on those teams.',
+      inputSchema: z.object({ scope: scopeInput, from: date, to: date, period: z.enum(["week", "month"]), teamIds: ids.describe("Team ids from list_workspace (teams).") }),
+      execute: async ({ scope, from, to, period, teamIds }) => {
         const r = await data.capacity(from, to, period);
         if (!r.ok) return { error: r.error };
-        if (!teamIds?.length) return shapeCapacity(ctx.slug, r.value);
+        if ((scope ?? "me") === "me") return { scope: scopeLine("me"), ...(shapeCapacity(ctx.slug, narrowCapacity(r.value, new Set([ctx.person.memberId]))) as object) };
+        if (!teamIds?.length) return { scope: scopeLine("workspace"), ...(shapeCapacity(ctx.slug, r.value) as object) };
         const g = await groups();
         if (!g) return { error: "The teams could not be loaded. Try again." };
         const keep = new Set(g.teams.filter((t) => teamIds.includes(t.id)).flatMap((t) => t.memberIds));
         const teamNames = g.teams.filter((t) => teamIds.includes(t.id)).map((t) => t.name);
-        return { team: teamNames.join(", "), ...shapeCapacity(ctx.slug, narrowCapacity(r.value, keep)) };
+        return { scope: scopeLine("workspace"), team: teamNames.join(", "), ...(shapeCapacity(ctx.slug, narrowCapacity(r.value, keep)) as object) };
       },
     }),
 
@@ -326,13 +348,14 @@ export function askTools(ctx: AssistantContext, data: AskData) {
 
     missing_time: tool({
       description:
-        "For one week, each person's logged hours against weekly capacity and the weekdays up to today with no entries. Owners and admins see everyone; others see themselves.",
-      inputSchema: z.object({ date: date.describe("Any day in the week.") }),
-      execute: async ({ date: d }) => {
+        'For one week, logged hours against weekly capacity and the weekdays up to today with no entries. scope "me" (default) is the person asking; scope "workspace" is everyone they can see (owners and admins see everyone).',
+      inputSchema: z.object({ scope: scopeInput, date: date.describe("Any day in the week.") }),
+      execute: async ({ scope, date: d }) => {
         const start = weekStartOf(d, ctx.weekStartsOn);
         const r = await data.missingTime(start);
         if (!r.ok) return { error: r.error };
-        return shapeMissingTime(ctx.slug, r.value.weekStart, r.value.weekEnd ?? addDays(start, 6), r.value.people);
+        const people = (scope ?? "me") === "me" ? r.value.people.filter((p) => p.memberId === ctx.person.memberId) : r.value.people;
+        return { scope: scopeLine(scope ?? "me"), ...(shapeMissingTime(ctx.slug, r.value.weekStart, r.value.weekEnd ?? addDays(start, 6), people) as object) };
       },
     }),
   };

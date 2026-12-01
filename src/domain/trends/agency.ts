@@ -4,8 +4,10 @@
 //
 // Definitions follow the Efficiency report:
 //   logged        minutes on every project type except time off
-//   fees          the monthly fees of the retainers that run in the month, plus the billable
-//                 amount (minutes x billable rate) on hourly projects; fixed-fee projects add none
+//   fees          by the revenue rule (src/domain/reports/revenue.ts), per project month: a
+//                 billed amount when one exists; else a running retainer's monthly fee; else the
+//                 billable amount (minutes x billable rate) on an hourly project; a fixed-fee
+//                 project adds its billed amounts only
 //   client hours  minutes on retainer, fixed-fee and hourly projects
 //   fee per hour  fees x 60 / client minutes
 //   cost          minutes on client work x each entry's cost rate (owner only)
@@ -16,8 +18,9 @@
 import { countsInPeriod, NO_ADJUSTMENTS, personCapacity, tracksTime, type CapacityAdjustments, type CapacitySql } from "../reports/capacity";
 import { monthEndOf, minDate } from "../reports/dates";
 import type { EntryFilter } from "../reports/filter";
-import { centsFromCentMinutes, int, perHourCents, share, sumCents } from "../reports/numbers";
+import { centsFromCentMinutes, int, perHourCents, share } from "../reports/numbers";
 import { activeInMonth, type RetainerHistory } from "../reports/retainers";
+import { workFeeLines, type BillingInfo } from "../reports/revenue";
 import { quarterEnd, quarterOf, type MonthRange } from "./range";
 import { CLIENT_WORK, type ProjectMonth } from "./sql";
 
@@ -35,7 +38,10 @@ export type AgencyMonth = {
   utilization: number | null;
   clientMinutes: number;
   retainerFeeCents: number;
+  /** Hourly projects: billed amounts, else minutes at rate. */
   hourlyFeeCents: number;
+  /** Fixed-fee projects: billed amounts. */
+  fixedFeeCents: number;
   feeCents: number;
   /** null for the partial month, whose retainer fees are a whole month against part of its hours. */
   feePerHourCents: number | null;
@@ -181,19 +187,21 @@ export function buildAgencyHealth(input: {
   /** Company holidays and time off on them, for available minutes. */
   adjustments?: CapacityAdjustments;
   histories: RetainerHistory[];
+  /** Billed amounts of hourly and fixed-fee projects (retainers' are in their histories). */
+  billings?: BillingInfo[];
   targetPct: number;
   costVisible: boolean;
 }): AgencyHealth {
   const { range, today, projectMonths, histories, costVisible } = input;
   const cap = input.capacity ? capacityByMonth(input.capacity, range.months, today, input.adjustments) : null;
   const inRange = new Set(range.months);
+  const feeLines = workFeeLines(projectMonths, input.billings ?? []);
 
   const months: AgencyMonth[] = range.months.map((month) => {
     const rows = projectMonths.filter((r) => r.month === month);
     let logged = 0;
     let billable = 0;
     let client = 0;
-    const hourlyCentMinutes: (number | null)[] = [];
     let costCentMinutes = 0;
     let imported = 0;
     for (const r of rows) {
@@ -205,12 +213,13 @@ export function buildAgencyHealth(input: {
         client += r.minutes;
         costCentMinutes += r.costCentMinutes ?? 0;
       }
-      if (r.projectType === "hourly") hourlyCentMinutes.push(r.billableCentMinutes);
     }
     const partial = month === range.current;
     const retainerFeeCents = retainerFees(histories, month);
-    const hourlyFeeCents = sumCents(hourlyCentMinutes);
-    const feeCents = retainerFeeCents + hourlyFeeCents;
+    const lines = feeLines.filter((l) => l.month === month);
+    const hourlyFeeCents = lines.filter((l) => l.projectType === "hourly").reduce((n, l) => n + l.cents, 0);
+    const fixedFeeCents = lines.filter((l) => l.projectType === "fixed_fee").reduce((n, l) => n + l.cents, 0);
+    const feeCents = retainerFeeCents + hourlyFeeCents + fixedFeeCents;
     const costCents = costVisible ? centsFromCentMinutes(costCentMinutes) : null;
     const c = cap?.get(month) ?? null;
     return {
@@ -225,6 +234,7 @@ export function buildAgencyHealth(input: {
       clientMinutes: client,
       retainerFeeCents,
       hourlyFeeCents,
+      fixedFeeCents,
       feeCents,
       feePerHourCents: partial ? null : perHourCents(feeCents, client),
       costCents,
@@ -253,9 +263,11 @@ export function buildAgencyHealth(input: {
     };
     for (const r of projectMonths) {
       if (!inRange.has(r.month) || r.month < quarter || r.month > end || !CLIENT_WORK.includes(r.projectType)) continue;
-      const c = acc(r.clientId, r.clientName);
-      c.minutes += r.billableMinutes;
-      if (r.projectType === "hourly") c.fees += centsFromCentMinutes(r.billableCentMinutes ?? 0);
+      acc(r.clientId, r.clientName).minutes += r.billableMinutes;
+    }
+    for (const l of feeLines) {
+      if (!inRange.has(l.month) || l.month < quarter || l.month > end) continue;
+      acc(l.clientId, l.clientName).fees += l.cents;
     }
     for (const h of histories) {
       for (const m of range.months) {
