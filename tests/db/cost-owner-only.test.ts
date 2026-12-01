@@ -277,12 +277,12 @@ describe("cost is owner only", () => {
       }
     });
 
-    it("the only column holding cost is time_entry_costs.cost_rate_cents", async () => {
+    it("the only columns holding cost are time_entry_costs.cost_rate_cents and usage_entry_costs.cost_cents", async () => {
       const rows = await db.sql(
         `select table_name || '.' || column_name as col from information_schema.columns
          where table_schema = 'public' and column_name ilike '%cost%' order by 1`,
       );
-      expect(rows.map((r) => r.col)).toEqual(["time_entry_costs.cost_rate_cents"]);
+      expect(rows.map((r) => r.col)).toEqual(["time_entry_costs.cost_rate_cents", "usage_entry_costs.cost_cents"]);
     });
 
     it("authenticated may only select time_entry_costs, and anon nothing", async () => {

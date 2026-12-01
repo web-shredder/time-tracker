@@ -10,6 +10,7 @@ import { Shell, type ShellProps } from "@/ui/Shell";
 import { IconButton } from "@/ui/IconButton";
 import { IconAssistant } from "@/ui/icons";
 import { AssistantPanel } from "./assistant/AssistantPanel";
+import { ReminderSetting } from "./_reminders/ReminderSetting";
 import { useAssistant } from "./assistant/AssistantProvider";
 import { clearAssistantStorage } from "./assistant/storage";
 import { BottomBarTimer, TopBarTimer } from "./timer/Timer";
@@ -48,6 +49,7 @@ export function WorkspaceFrame({
   inbox,
   timezone,
   timerWindowAuto,
+  reminder = null,
   calendarEnabled = false,
   memberId,
   installAdmin = false,
@@ -58,6 +60,8 @@ export function WorkspaceFrame({
   timezone: string;
   /** The person's "Open the timer window when a timer starts" setting. */
   timerWindowAuto: boolean;
+  /** The person's timesheet reminder switch, when the workspace sends reminders. */
+  reminder?: { on: boolean; when: string } | null;
   /** Google Calendar is set up on this server: the account menu links to the person's calendar settings. */
   calendarEnabled?: boolean;
   /** The person's member id here, for "Leave workspace". */
@@ -93,6 +97,7 @@ export function WorkspaceFrame({
             </Link>
           ) : null}
           <TimerWindowSetting className={className} />
+          {reminder ? <ReminderSetting slug={props.workspace.slug} className={className} initialOn={reminder.on} when={reminder.when} /> : null}
           <a href="/help" target="_blank" rel="noopener" role="menuitem" className={className}>
             <IconHelp size={16} />
             <span>Help</span>

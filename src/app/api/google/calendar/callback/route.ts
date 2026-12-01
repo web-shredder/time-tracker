@@ -15,7 +15,8 @@ import { saveTokens } from "@/server/calendar/store";
 export async function GET(request: NextRequest) {
   const cfg = calendarConfig(request.nextUrl.origin);
   if (!cfg) return new NextResponse("Google Calendar is not set up on this server.", { status: 404 });
-  const origin = appOrigin(request.nextUrl.origin);
+  // calendarConfig is null without a trusted origin, so this is set.
+  const origin = appOrigin(request.nextUrl.origin) ?? "";
   const params = request.nextUrl.searchParams;
 
   const done = (path: string) => {

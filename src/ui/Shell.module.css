@@ -103,6 +103,8 @@
   margin: var(--bar-top) var(--frame-inset) 0;
   padding: 0 6px;
   border-radius: var(--radius-pill);
+  /* The timer in the center picks its form from the bar's width (Timer.module.css). */
+  container-type: inline-size;
 }
 
 .topBar::before {
@@ -172,9 +174,16 @@
   background: var(--line-strong);
 }
 
-/* Workspace switcher */
+/* Workspace switcher. Its menu wrapper shrinks with the start side too. */
+.topStart > .menuRoot {
+  display: flex;
+  min-width: 0;
+}
+
 .switcher {
   display: flex;
+  /* Shrinks with the start side, so the workspace name truncates instead of reaching the timer. */
+  min-width: 120px;
   align-items: center;
   gap: var(--space-3);
   max-width: 280px;

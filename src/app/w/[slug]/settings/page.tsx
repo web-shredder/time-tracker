@@ -44,7 +44,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
     db
       .from("workspaces")
       .select(
-        "name, timezone, week_starts_on, notes_required, billable_target_pct, logo_path, logo_source, notice_deadline_days, notice_end_days, notice_on_expiry, notice_on_renewal, notice_managers, notice_team_id",
+        "name, timezone, week_starts_on, notes_required, billable_target_pct, logo_path, logo_source, notice_deadline_days, notice_end_days, notice_on_expiry, notice_on_renewal, notice_managers, notice_team_id, reminder_enabled, reminder_weekday, reminder_hour, reminder_threshold_percent",
       )
       .eq("id", m.workspaceId)
       .single(),
@@ -124,6 +124,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
       emailFrom={emailConfig()?.from ?? null}
       holidays={(holidays.data ?? []).map((h) => ({ date: h.holiday_on as string, name: h.name as string }))}
       thisYear={Number(months[0].month.slice(0, 4))}
+      reminders={{
+        enabled: ws.data.reminder_enabled === true,
+        weekday: Number(ws.data.reminder_weekday ?? 5),
+        hour: Number(ws.data.reminder_hour ?? 15),
+        thresholdPercent: Number(ws.data.reminder_threshold_percent ?? 10),
+      }}
       unconfirmedEmails={typeof unconfirmed.data === "number" ? unconfirmed.data : 0}
     />
   );

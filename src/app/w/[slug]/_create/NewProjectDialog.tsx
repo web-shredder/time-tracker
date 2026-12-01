@@ -7,6 +7,9 @@
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { formatHours } from "@/domain/money";
+import { linkAsanaProjects } from "@/server/asana/actions";
+import { AsanaMark } from "@/ui/AsanaMark";
+import { NewProjectAsana } from "./NewProjectAsana";
 import { createProjectWithClient, type OneStepProjectInput, type ProjectDialogData, type ProjectType } from "@/server/projects";
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
@@ -82,6 +85,8 @@ export function NewProjectDialog({
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [teamIds, setTeamIds] = useState<string[]>([]);
   const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [asanaOpen, setAsanaOpen] = useState(false);
+  const [asanaGids, setAsanaGids] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const newNameRef = useRef<HTMLInputElement>(null);
@@ -137,6 +142,8 @@ export function NewProjectDialog({
     } catch {
       r = { ok: false, error: "Could not reach the server. Try again." };
     }
+    // Asana links are written after the project exists; a failed link leaves the project as created.
+    if (r.ok && asanaGids.length) await linkAsanaProjects(slug, r.id, asanaGids).catch(() => null);
     setPending(false);
     if (!r.ok) return setError(r.error);
     onCreated({
@@ -416,6 +423,27 @@ export function NewProjectDialog({
             <button type="button" className={styles.disclosure} aria-expanded={false} onClick={() => setGroupsOpen(true)}>
               <IconGroups size={16} />
               Teams and groups
+              <IconChevronDown size={14} className={styles.disclosureChevron} />
+            </button>
+          )
+        ) : null}
+
+        {data?.canSetManager ? (
+          asanaOpen ? (
+            <Section
+              title="Asana"
+              aside={
+                <button type="button" className={styles.textButton} onClick={() => (setAsanaOpen(false), setAsanaGids([]))}>
+                  Remove
+                </button>
+              }
+            >
+              <NewProjectAsana slug={slug} chosen={asanaGids} onChange={setAsanaGids} />
+            </Section>
+          ) : (
+            <button type="button" className={styles.disclosure} aria-expanded={false} onClick={() => setAsanaOpen(true)}>
+              <AsanaMark size={16} />
+              Asana
               <IconChevronDown size={14} className={styles.disclosureChevron} />
             </button>
           )

@@ -894,8 +894,9 @@
     --gutter-col: 48px;
   }
 
+  /* The third column takes the duration and, under it, the "Add to Wednesday" button. */
   .quickFields {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 80px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 144px;
   }
 
   .quickNote {

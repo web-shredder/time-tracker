@@ -6,8 +6,8 @@ import { addCreator, createWorkspaceFor, removeCreator, setCreationMode } from "
 import { Button } from "@/ui/Button";
 import { Field, Input } from "@/ui/Field";
 import { IconButton } from "@/ui/IconButton";
-import { IconBack, IconClose } from "@/ui/icons";
-import { ToastProvider } from "@/ui/Toast";
+import { IconBack, IconClose, IconCopy } from "@/ui/icons";
+import { ToastProvider, useToast } from "@/ui/Toast";
 import { FormError, useRun } from "../w/[slug]/_manage/shared";
 import { suggestSlug } from "../start/slug";
 import { Brand } from "../sign-in/brand";
@@ -15,7 +15,19 @@ import styles from "./install.module.css";
 
 export type InstallWorkspace = { id: string; name: string; createdAt: string; people: number; entries: number; deletionDueAt: string | null };
 
-type Props = { email: string; home: string; mode: "open" | "invite"; creators: string[]; workspaces: InstallWorkspace[] };
+/** Invitation emails sent by one workspace on one day (UTC), counts only. */
+export type InstallInvitationDay = { workspaceId: string; workspaceName: string; day: string; emails: number };
+
+type Props = {
+  email: string;
+  home: string;
+  mode: "open" | "invite";
+  creators: string[];
+  workspaces: InstallWorkspace[];
+  invitationDays: InstallInvitationDay[];
+  /** The installation's daily cap on invitation emails. */
+  invitationLimit: number;
+};
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
@@ -27,7 +39,7 @@ export function InstallScreen(props: Props) {
   );
 }
 
-function Screen({ email, home, mode, creators, workspaces }: Props) {
+function Screen({ email, home, mode, creators, workspaces, invitationDays, invitationLimit }: Props) {
   return (
     <div className={styles.page}>
       <header className={styles.top}>
@@ -90,6 +102,45 @@ function Screen({ email, home, mode, creators, workspaces }: Props) {
                 </tbody>
               </table>
             </div>
+          </div>
+        </section>
+        <section className={styles.section} aria-labelledby="invitation-emails">
+          <div className={styles.sectionHead}>
+            <h2 id="invitation-emails" className={styles.sectionTitle}>
+              Invitation emails
+            </h2>
+            <p className={styles.note}>
+              Sent per workspace per day (UTC), last 14 days. At most {invitationLimit.toLocaleString("en-US")} a day for the installation, 20 per
+              workspace and 30 per inviting person.
+            </p>
+          </div>
+          <div className={styles.sectionBody}>
+            {invitationDays.length === 0 ? (
+              <p className={styles.note}>No invitation emails in the last 14 days.</p>
+            ) : (
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Day</th>
+                      <th scope="col">Workspace</th>
+                      <th scope="col" className={styles.num}>
+                        Emails
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {invitationDays.map((d) => (
+                      <tr key={`${d.day}-${d.workspaceId}`}>
+                        <td>{day(`${d.day}T12:00:00Z`)}</td>
+                        <td>{d.workspaceName}</td>
+                        <td className={styles.num}>{d.emails.toLocaleString("en-US")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </section>
         <section className={styles.section} aria-labelledby="create">
@@ -187,15 +238,32 @@ function CreateFor() {
   const [ownerEmail, setOwnerEmail] = useState("");
   const [ownerName, setOwnerName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // When no invitation email went out: the sign-in link to send the owner by hand.
+  const [handOff, setHandOff] = useState<{ who: string; address: string; link: string | null; note: string } | null>(null);
+  const toast = useToast();
   return (
     <form
       className={styles.form}
       onSubmit={(e) => {
         e.preventDefault();
         setError(null);
+        const who = ownerName.trim();
+        const address = ownerEmail.trim().toLowerCase();
+        setHandOff(null);
         run(() => createWorkspaceFor({ name, slug, ownerEmail, ownerName }), {
-          success: `Created ${name.trim()}. ${ownerName.trim()} is its owner.`,
-          onOk: () => {
+          onOk: (r) => {
+            const inv = r.invitation;
+            if (inv.status === "sent") {
+              toast.show({ message: `Created ${name.trim()}. ${who} is its owner. Invitation sent to ${address}.` });
+            } else {
+              toast.show({ message: `Created ${name.trim()}. ${who} is its owner.` });
+              setHandOff({
+                who,
+                address,
+                link: inv.link,
+                note: inv.status === "no_provider" ? "This app does not send email." : inv.status === "link_only" ? "" : inv.error,
+              });
+            }
             setName("");
             setSlug("");
             setSlugEdited(false);
@@ -237,6 +305,32 @@ function CreateFor() {
         </Field>
       </div>
       <FormError error={error} />
+      {handOff ? (
+        <div className={styles.handOff} role="status">
+          <p>
+            {handOff.note} {handOff.link ? `Send ${handOff.who} this link.` : ""} They sign in with Google using {handOff.address}.
+          </p>
+          {handOff.link ? (
+          <div className={styles.linkRow}>
+            <Input value={handOff.link} readOnly aria-label="Invitation link" onFocus={(e) => e.currentTarget.select()} />
+            <Button
+              variant="secondary"
+              icon={<IconCopy size={16} />}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(handOff.link ?? "");
+                  toast.show({ message: "Invitation link copied." });
+                } catch {
+                  toast.show({ message: "Copying was refused. Select the link and copy it.", tone: "error" });
+                }
+              }}
+            >
+              Copy
+            </Button>
+          </div>
+          ) : null}
+        </div>
+      ) : null}
       <div>
         <Button type="submit" variant="primary" loading={pending} disabled={!name.trim() || !slug.trim() || !ownerEmail.trim() || !ownerName.trim()}>
           Create workspace

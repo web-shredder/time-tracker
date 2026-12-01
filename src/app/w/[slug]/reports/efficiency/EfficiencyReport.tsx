@@ -19,6 +19,7 @@ import { Tooltip } from "@/ui/Tooltip";
 import { Fragment, useState } from "react";
 import { entriesHref, hours, money, monthName, percent } from "../_parts/format";
 import styles from "../reports.module.css";
+import { aiMoney, usageHref } from "../../_usage/format";
 
 type Props = {
   slug: string;
@@ -102,7 +103,8 @@ function Efficiency({ slug, report, options, fromMonth, toMonth, today, projectG
                 {seesCost ? "Clients by margin per hour, lowest first" : "Clients by fee per hour, lowest first"}
               </h2>
               <p className={styles.sectionNote}>
-                Fees are billed amounts where a month has one, else retainers&apos; standing fees and hourly projects&apos; hours at rate. {seesCost ? "Cost is hours at each person's cost rate." : ""}
+                Fees are billed amounts where a month has one, else retainers&apos; standing fees and hourly projects&apos; hours at rate and billable AI usage.{" "}
+                {seesCost ? "People cost is hours at each person's cost rate; AI cost is tokens at the AI model prices. Margin subtracts both." : ""}
               </p>
             </div>
             <ClientsTable slug={slug} rows={clients} options={options} seesCost={seesCost} rollup={rollup && hasParents} />
@@ -137,6 +139,7 @@ function clientColumns(seesCost: boolean): ColumnSpec[] {
     { key: "hours", width: 96, phoneWidth: 76 },
     { key: "fees", width: 104, hide: "phone" },
     ...cost({ key: "cost", width: 104, hide: "tablet" }),
+    ...cost({ key: "aiCost", width: 96, hide: "tablet" }),
     ...cost({ key: "margin", width: 104, hide: "tablet" }),
     ...cost({ key: "bar", width: 112, hide: "narrow" }),
     ...cost({ key: "marginHour", width: 128, phoneWidth: 104 }),
@@ -218,7 +221,17 @@ function ClientsTable({
             </td>
             {seesCost ? (
               <>
-                <td {...td("cost", styles.num)}>{r.costCents !== null ? money(r.costCents) : null}</td>
+                <td {...td("cost", styles.num)}>{r.peopleCostCents !== null ? money(r.peopleCostCents) : null}</td>
+                <td {...td("aiCost", styles.num)}>
+                  {r.aiRequests > 0 && r.aiCostCents !== null ? (
+                    <Link
+                      className={styles.figureLink}
+                      href={usageHref(slug, { from: r.filters.minutes.from, to: r.filters.minutes.to, client: rollup ? null : r.clientId })}
+                    >
+                      {aiMoney(r.aiCostCents)}
+                    </Link>
+                  ) : null}
+                </td>
                 <td {...td("margin", styles.num)}>
                   {r.marginCents !== null ? <span className={r.marginCents < 0 ? styles.negative : undefined}>{money(r.marginCents)}</span> : null}
                 </td>
@@ -262,8 +275,11 @@ function ClientsTable({
           </HeadCell>
           {seesCost ? (
             <>
-              <HeadCell sizing={sizing} col="cost" label="Cost" className={styles.num}>
-                Cost
+              <HeadCell sizing={sizing} col="cost" label="People cost" className={styles.num}>
+                People cost
+              </HeadCell>
+              <HeadCell sizing={sizing} col="aiCost" label="AI cost" className={styles.num}>
+                AI cost
               </HeadCell>
               <HeadCell sizing={sizing} col="margin" label="Margin" className={styles.num}>
                 Margin

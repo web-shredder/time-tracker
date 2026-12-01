@@ -21,6 +21,7 @@ import { useCreate, type CreatedProject } from "../../_create/CreateProvider";
 import { ASSISTANT_ENTRIES_EVENT, type AssistantEntriesDetail } from "../../assistant/AssistantProvider";
 import { useNewProject } from "../newProject";
 import { TaskPicker, taskForProject } from "../../time/TaskPicker";
+import { AsanaTaskPicker, type AsanaChoice } from "../../time/AsanaTaskPicker";
 import { useTimer } from "../Timer";
 import styles from "./TimerWindow.module.css";
 
@@ -123,7 +124,8 @@ function Brand() {
   );
 }
 
-type FormValues = { projectId: string | null; taskId: string | null; note: string; duration: string };
+/** asana: the Asana task chosen in the form; undefined keeps the timer's own. */
+type FormValues = { projectId: string | null; taskId: string | null; note: string; duration: string; asana?: AsanaChoice };
 
 export function TimerWindow({ slug, timezone, mode, onSize, canCreateProjects = false }: Props) {
   const api = useTimer();
@@ -316,9 +318,9 @@ export function TimerWindow({ slug, timezone, mode, onSize, canCreateProjects = 
     window.dispatchEvent(new CustomEvent<AssistantEntriesDetail>(ASSISTANT_ENTRIES_EVENT, { detail }));
   };
 
-  function start(pair: Pair, note = "") {
+  function start(pair: Pair, note = "", asanaTaskGid?: string | null) {
     run(async () => {
-      const res = await startTimer(slug, { ...pair, note });
+      const res = await startTimer(slug, { ...pair, note, ...(asanaTaskGid !== undefined ? { asanaTaskGid } : {}) });
       if (!res.ok) return setError(res.error);
       api!.sync(res.timer, res.serverNow);
       api!.announce(res.stopped ? [res.stopped] : []);
@@ -374,16 +376,17 @@ export function TimerWindow({ slug, timezone, mode, onSize, canCreateProjects = 
     const { projectId, taskId, note } = values;
     if (!projectId) return setError("Choose a project.");
     if (!taskId) return setError("Choose a task.");
+    const asanaTaskGid = values.asana === undefined ? undefined : (values.asana?.gid ?? null);
     if (timer) {
       run(async () => {
-        const res = await updateTimer(slug, { projectId, taskId, note });
+        const res = await updateTimer(slug, { projectId, taskId, note, ...(asanaTaskGid !== undefined ? { asanaTaskGid } : {}) });
         if (!res.ok) return setError(res.error);
         api!.sync(res.timer, res.serverNow);
         api!.announce([]);
         dispatch({ type: "collapse" });
       });
     } else {
-      start({ projectId, taskId }, note);
+      start({ projectId, taskId }, note, asanaTaskGid);
     }
   }
 
@@ -501,7 +504,7 @@ export function TimerWindow({ slug, timezone, mode, onSize, canCreateProjects = 
               action={newProject.action}
               onChange={(id) => {
                 setError(null);
-                setValues((v) => ({ ...v, projectId: id, taskId: taskForProject(byId.get(id), v.taskId) }));
+                setValues((v) => ({ ...v, projectId: id, taskId: taskForProject(byId.get(id), v.taskId), asana: id === v.projectId ? v.asana : null }));
               }}
             />
           </div>
@@ -517,6 +520,16 @@ export function TimerWindow({ slug, timezone, mode, onSize, canCreateProjects = 
               onChange={(id) => setValues((v) => ({ ...v, taskId: id }))}
             />
           </div>
+          {editingEntry ? null : (
+            <AsanaTaskPicker
+              projectId={values.projectId}
+              value={values.asana !== undefined ? values.asana : (timer?.asana ?? null)}
+              onChange={(asana) => setValues((v) => ({ ...v, asana }))}
+              note={values.note}
+              onNote={(note) => setValues((v) => ({ ...v, note }))}
+              labelClassName={styles.label}
+            />
+          )}
           <label className={styles.field}>
             <span className={styles.label}>Note</span>
             <Textarea

@@ -86,6 +86,31 @@ describe("agency health", () => {
   ];
   const health = buildAgencyHealth({ range, today: TODAY, projectMonths: rows, capacity, histories, targetPct: 75, costVisible: true });
 
+  it("adds AI usage: cost and its share of cost for an owner, margin subtracting it, and hourly AI billable as a fee", () => {
+    // August AI: $100 cost on the hourly project with $120 billable, and $50 on the internal project.
+    const usage = [
+      { projectId: "hr", projectType: "hourly" as const, clientId: "c-hr", clientName: "Client hr", month: "2026-08-01", requests: 10, tokensIn: 5000, tokensOut: 500, costCents: 10_000, billableCents: 12_000 },
+      { projectId: "ops", projectType: "internal" as const, clientId: "c-us", clientName: "Us", month: "2026-08-01", requests: 2, tokensIn: 100, tokensOut: 10, costCents: 5_000, billableCents: null },
+    ];
+    const withAi = buildAgencyHealth({ range, today: TODAY, projectMonths: rows, capacity, histories, targetPct: 75, costVisible: true, usage });
+    const aug = withAi.months[0];
+    // Fees 350,000 + 12,000 AI billable; people cost 90,000; client AI cost 10,000; margin 262,000.
+    expect(aug).toMatchObject({ feeCents: 362_000, costCents: 90_000, aiCostCents: 15_000, aiRequests: 12, marginCents: 262_000 });
+    expect(aug.aiCostShare).toBeCloseTo(10_000 / 100_000, 10);
+    const admin = buildAgencyHealth({
+      range,
+      today: TODAY,
+      projectMonths: rows.map((r) => ({ ...r, costCentMinutes: null })),
+      capacity,
+      histories,
+      targetPct: 75,
+      costVisible: false,
+      usage: usage.map((u) => ({ ...u, costCents: null })),
+    }).months[0];
+    expect([admin.aiCostCents, admin.aiCostShare, admin.marginCents]).toEqual([null, null, null]);
+    expect(admin.aiRequests).toBe(12);
+  });
+
   it("sums hours, billable share, fees, fee per hour, cost and margin per month", () => {
     const [aug, sep, oct] = health.months;
     expect(aug).toMatchObject({
@@ -229,6 +254,29 @@ describe("client health", () => {
     expect(hr).toMatchObject({ minutes: 0, priorMinutes: 7200, daysSinceLastEntry: 180, change: -1 });
     expect(hr.flags.map((f) => f.text)).toEqual(["No time logged in 180 days", "Hours down 100% against the prior period"]);
     expect(ret.months.find((m) => m.month === "2026-09-01")).toMatchObject({ minutes: 700, feeCents: 300_000, overUnderMinutes: 100 });
+  });
+
+  it("gives each client its AI share of work: of cost for an owner, requests for others", () => {
+    const range = monthRange("3", TODAY); // August to October
+    // September: people cost $600 (36,000 cent-minutes x 60) and AI cost $150 on the retainer.
+    const projectMonths = [pm("2026-09-01", "ret", "retainer", 600, 600, { costCentMinutes: 3_600_000 })];
+    const usage = [{ projectId: "ret", projectType: "retainer" as const, clientId: "c-ret", clientName: "Client ret", month: "2026-09-01", requests: 7, tokensIn: 100, tokensOut: 10, costCents: 15_000, billableCents: null }];
+    const base = {
+      range,
+      today: TODAY,
+      projectMonths,
+      priorFrom: "2026-05-01",
+      priorTo: "2026-07-31",
+      histories: [],
+      lastEntries: new Map(),
+      clients: [{ id: "c-ret", name: "Client ret", inactive: false }],
+      projects: [{ id: "ret", clientId: "c-ret", name: "Retainer", type: "retainer", archived: false }],
+      contracts: [],
+      usage,
+    };
+    // 15,000 / (60,000 + 15,000) = 20%.
+    expect(buildClientHealth({ ...base, costVisible: true }).rows[0].ai).toEqual({ requests: 7, costCents: 15_000, share: 0.2 });
+    expect(buildClientHealth({ ...base, costVisible: false, usage: usage.map((u) => ({ ...u, costCents: null })) }).rows[0].ai).toEqual({ requests: 7, costCents: null, share: null });
   });
 
   it("totals a rolled-up parent as the sum of its children's whole cents", () => {

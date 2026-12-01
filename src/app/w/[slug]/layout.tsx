@@ -39,7 +39,11 @@ export default async function WorkspaceLayout({
 
   const supabase = await createServerSupabase();
   const [{ data: me }, workspace, picker, timer, { data: latest }, inbox, { data: tablePrefs }, { data: prefs }] = await Promise.all([
-    supabase.from("members").select("name").eq("id", membership.memberId).maybeSingle(),
+    supabase
+      .from("members")
+      .select("name, tracks_time, workspace:workspaces(reminder_enabled, reminder_weekday, reminder_hour)")
+      .eq("id", membership.memberId)
+      .maybeSingle(),
     loadWorkspace(supabase, membership.workspaceId),
     loadPicker(supabase, membership.workspaceId, membership.memberId),
     getTimer(slug),
@@ -54,7 +58,7 @@ export default async function WorkspaceLayout({
       .maybeSingle(),
     loadInbox(supabase, membership.workspaceId, membership.memberId, membership.role),
     supabase.from("member_table_prefs").select("table_key, widths, updated_at").eq("member_id", membership.memberId),
-    supabase.from("member_prefs").select("timer_window_auto").eq("member_id", membership.memberId).maybeSingle(),
+    supabase.from("member_prefs").select("timer_window_auto, reminder_off").eq("member_id", membership.memberId).maybeSingle(),
   ]);
   // The person's column widths, rendered into the first HTML so no table shows its default widths first.
   const initialPrefs: InitialPrefs = {};
@@ -125,6 +129,7 @@ export default async function WorkspaceLayout({
             inbox={inbox}
             timezone={workspace.timezone}
             timerWindowAuto={prefs?.timer_window_auto === true}
+            reminder={reminderFor(me, prefs?.reminder_off === true)}
             calendarEnabled={calendarEnabled()}
             banner={banner}
             memberId={membership.memberId}
@@ -137,4 +142,18 @@ export default async function WorkspaceLayout({
       </TablePrefsProvider>
     </ToastProvider>
   );
+}
+
+const DAYS = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+
+/** The account menu's timesheet reminder switch: shown when the workspace sends reminders and the person tracks time. */
+function reminderFor(
+  me: { tracks_time?: boolean; workspace?: unknown } | null,
+  off: boolean,
+): { on: boolean; when: string } | null {
+  const ws = (Array.isArray(me?.workspace) ? me?.workspace[0] : me?.workspace) as { reminder_enabled?: boolean; reminder_weekday?: number; reminder_hour?: number } | undefined;
+  if (!ws?.reminder_enabled || me?.tracks_time === false) return null;
+  const h = Number(ws.reminder_hour ?? 15);
+  const time = `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? "AM" : "PM"}`;
+  return { on: !off, when: `${DAYS[Number(ws.reminder_weekday ?? 5)] ?? "Fridays"} at ${time}` };
 }

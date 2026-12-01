@@ -1,9 +1,11 @@
 "use server";
 
 import { refresh } from "next/cache";
-import type { Role } from "@/lib/session";
+import { getSession, type Role } from "@/lib/session";
 import { parseHours } from "@/domain/money";
 import { cleanName, context, dbMessage, fail, isId, NO_PERMISSION, type Ctx, type Result } from "./act";
+import { deliverInvitation } from "./invitations/deliver";
+import type { InvitationOutcome } from "./invitations/send";
 
 const ROLES: Role[] = ["owner", "admin", "manager", "member"];
 const LAST_OWNER = "A workspace needs at least one owner. Make another person an owner first.";
@@ -15,8 +17,17 @@ function checkRole(ctx: Ctx, role: unknown): string | null {
   return null;
 }
 
-/** Adds a person with no login. The row links to their account when they sign in with Google. */
-export async function inviteMember(slug: string, email: string, name: string, role: Role): Promise<Result<{ id: string }>> {
+/**
+ * Adds a person with no login. The row links to their account when they sign in with Google.
+ * When the installation can send email, it also sends the invitation email (src/server/invitations);
+ * `invitation` says what happened and carries the sign-in link to send by hand otherwise.
+ */
+export async function inviteMember(
+  slug: string,
+  email: string,
+  name: string,
+  role: Role,
+): Promise<Result<{ id: string; invitation: InvitationOutcome }>> {
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   const address = typeof email === "string" ? email.trim().toLowerCase() : "";
@@ -32,8 +43,45 @@ export async function inviteMember(slug: string, email: string, name: string, ro
     .select("id")
     .single();
   if (error) return fail(dbMessage(error, "Someone with this email is already in the workspace."));
+  const invitation = await deliverInvitation({
+    workspaceId: c.ctx.m.workspaceId,
+    slug: c.ctx.m.slug,
+    workspaceName: c.ctx.m.name,
+    memberId: data.id as string,
+    sentBy: c.ctx.m.memberId,
+    inviterName: await ownName(c.ctx),
+    inviterEmail: (await getSession())?.email ?? null,
+  });
   refresh();
-  return { ok: true, id: data.id as string };
+  return { ok: true, id: data.id as string, invitation };
+}
+
+/** The signed-in person's name in this workspace, for the invitation email. */
+async function ownName(ctx: Ctx): Promise<string> {
+  const { data } = await ctx.db.from("members").select("name, email").eq("id", ctx.m.memberId).maybeSingle();
+  return String(data?.name || data?.email || "");
+}
+
+/**
+ * Sends the invitation email again to a person who has not signed in. Owner and admin; at most
+ * once per person per 10 minutes and 20 per workspace per day (src/server/invitations/send.ts).
+ */
+export async function resendInvitation(slug: string, memberId: string): Promise<Result<{ invitation: InvitationOutcome }>> {
+  const c = await context(slug, "admin");
+  if (!c.ok) return c;
+  if (!isId(memberId)) return fail("Choose a person.");
+  const invitation = await deliverInvitation({
+    workspaceId: c.ctx.m.workspaceId,
+    slug: c.ctx.m.slug,
+    workspaceName: c.ctx.m.name,
+    memberId,
+    sentBy: c.ctx.m.memberId,
+    inviterName: await ownName(c.ctx),
+    inviterEmail: (await getSession())?.email ?? null,
+  });
+  if (invitation.status === "refused" || invitation.status === "failed") return fail(invitation.error);
+  refresh();
+  return { ok: true, invitation };
 }
 
 export type MemberInput = {

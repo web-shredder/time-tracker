@@ -9,6 +9,7 @@ import { saveContract } from "@/server/contracts";
 import { addProjectsToGroup, createProjectGroup, createTeam, setClientParent, setProjectTeams } from "@/server/groups";
 import { projectPeople, projectTeams } from "@/server/manage";
 import { inviteMember } from "@/server/members";
+import { invitationNote } from "@/server/invitations/send";
 import { addRetainerTerms, archiveProject, changeProjectType, createProjectWithClient, renameProject, setProjectMembers } from "@/server/projects";
 import { setProjectBilling } from "@/server/billings";
 import { setProjectRate } from "@/server/rates";
@@ -130,7 +131,12 @@ export async function applyManage(slug: string, p: ManageProposal): Promise<Writ
       case "invite": {
         const r = await inviteMember(slug, p.email, p.name, p.role);
         if (!r.ok) return refused(r.error);
-        return { status: "done", summary: `Invited ${p.name} (${p.email}) as ${p.role}. They join when they sign in with Google using that address.` };
+        const inv = r.invitation;
+        const mail =
+          inv.status === "sent"
+            ? `The invitation email went to ${p.email}.`
+            : `No invitation email was sent. ${invitationNote(inv)}${inv.link ? ` Link: ${inv.link}` : ""}`;
+        return { status: "done", summary: `Invited ${p.name} (${p.email}) as ${p.role}. They join when they sign in with Google using that address. ${mail}` };
       }
       case "contract": {
         const c = p.contract;

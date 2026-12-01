@@ -40,6 +40,8 @@ import { ContractTab } from "./ContractTab";
 import { BillingTab } from "./BillingTab";
 import type { ProjectBillingMonth } from "@/server/billings";
 import { AddTeam, GroupsLine, TaskGroupHours, TasksByGroup, TeamsOnProject } from "./ProjectGroups";
+import { AsanaLinksRow, AsanaTaskHoursSection, type ProjectAsanaData } from "./ProjectAsana";
+import { ProjectUsageLine, type ProjectUsage } from "./ProjectUsage";
 
 type Terms = { id: string; startsOn: string; monthlyMinutes: number; monthlyFeeCents: number | null; rolloverMonths: number };
 type Person = { id: string; name: string; email: string; role: string; archived: boolean; avatarUrl: string | null };
@@ -93,6 +95,8 @@ export type ProjectData = {
   monthByGroup: { groupId: string | null; minutes: number }[];
   /** The hours count every person's entries; false when they count only the caller's own. */
   seesAllEntries: boolean;
+  /** Linked Asana projects and hours by Asana task for the month. */
+  asana: ProjectAsanaData;
 };
 
 export function ProjectScreen({
@@ -103,6 +107,7 @@ export function ProjectScreen({
   seesMoney,
   showContract,
   initialTab,
+  usage,
 }: {
   slug: string;
   data: ProjectData;
@@ -112,6 +117,8 @@ export function ProjectScreen({
   /** Owner, admin or a managing manager, on a billable project. */
   showContract: boolean;
   initialTab?: string;
+  /** AI usage on the project in the month shown. */
+  usage?: ProjectUsage | null;
 }) {
   const { project } = data;
   const showTerms = seesMoney && project.type === "retainer";
@@ -212,6 +219,7 @@ export function ProjectScreen({
             {data.projectRateCents !== null ? formatMoney(data.projectRateCents) : <span className={styles.faint}>Each person&apos;s rate</span>}
           </Detail>
         ) : null}
+        <AsanaLinksRow slug={slug} projectId={project.id} data={data.asana} />
       </dl>
 
       <TaskGroupHours
@@ -221,6 +229,21 @@ export function ProjectScreen({
         rows={data.monthByGroup}
         taskGroups={data.taskGroups}
         seesAll={data.seesAllEntries}
+      />
+      {usage ? (
+        <ProjectUsageLine
+          slug={slug}
+          projectId={project.id}
+          monthLabel={new Date(`${data.month}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" })}
+          usage={usage}
+        />
+      ) : null}
+      <AsanaTaskHoursSection
+        monthLabel={new Date(`${data.month}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" })}
+        rows={data.asana.hours}
+        hasEstimates={data.asana.hasEstimates}
+        seesAll={data.seesAllEntries}
+        entriesHref={(gid) => asanaEntriesHref(slug, project.id, data.month, gid)}
       />
 
       <Tabs aria-label="Project sections" value={tab} onChange={setTab} items={tabs}>
@@ -267,6 +290,14 @@ export function ProjectScreen({
       ) : null}
     </div>
   );
+}
+
+/** The Time report's entries for one Asana task on this project in the month. */
+function asanaEntriesHref(slug: string, projectId: string, month: string, gid: string): string {
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const params = new URLSearchParams({ from: month, to: last, project: projectId, view: "entries", asana: gid });
+  return `/w/${slug}/reports/time?${params.toString()}`;
 }
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {

@@ -22,10 +22,12 @@ import {
   type WriteOutcome,
 } from "@/domain/assistant/schemas";
 import { formatDuration } from "@/domain/duration";
+import { logCalendarEvents } from "@/server/calendar/actions";
 import { copyEntries, deleteEntry, listEntries, saveEntry } from "@/server/entries";
 import { entryForEdit } from "@/server/reports/actions";
 import { Button } from "@/ui/Button";
 import { IconCheck, IconOver } from "@/ui/icons";
+import { AsanaMark } from "@/ui/AsanaMark";
 import { Logo } from "@/ui/Logo";
 import { applyProposal } from "./apply";
 import { useAssistant } from "./AssistantProvider";
@@ -89,6 +91,12 @@ function Row({ row, struck }: { row: DraftRow; struck?: boolean }) {
         </span>
         <span className={styles.rowMeta}>{[row.clientName, row.taskName].filter(Boolean).join(", ")}</span>
         {row.note ? <span className={styles.rowNote}>{row.note}</span> : null}
+        {row.asana ? (
+          <span className={styles.rowAsana}>
+            <AsanaMark size={12} label="Asana task" />
+            <span>{row.asana.name}</span>
+          </span>
+        ) : null}
       </span>
       <span className={styles.rowDuration}>{formatDuration(row.minutes)}</span>
     </li>
@@ -192,6 +200,16 @@ export function ProposalCard({ part }: { part: ProposalPart }) {
       save: (input) => saveEntry(slug, input, { source: "assistant" }),
       remove: (id) => deleteEntry(slug, id),
       copy: (from, to) => copyEntries(slug, memberId, from, to, { source: "assistant" }),
+      logCalendar: async ({ link, projectId, taskId, minutes, note }) => {
+        const r = await logCalendarEvents(
+          slug,
+          [{ calendarId: link.calendarId, eventId: link.eventId, projectId, taskId, minutes, note, expected: { startsAt: link.startsAt, endsAt: link.endsAt } }],
+          { source: "assistant" },
+        );
+        if (!r.ok) return r;
+        const one = r.results[0];
+        return one?.ok ? { ok: true, entry: one.entry } : { ok: false, error: one?.error ?? "The entry could not be added." };
+      },
     });
     if (applied.saved.length > 0 || applied.deletedIds.length > 0) ctx.announce({ saved: applied.saved, deletedIds: applied.deletedIds });
     setBusy(false);

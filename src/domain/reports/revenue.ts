@@ -4,7 +4,8 @@
 //
 //   1. a billed amount (public.project_billings) for the project and month, when one exists;
 //   2. otherwise, for a retainer, the monthly fee of the terms that apply to the month;
-//   3. otherwise, for an hourly project, the billable amount: minutes x billable rate;
+//   3. otherwise, for an hourly project, the billable amount: minutes x billable rate, plus the
+//      billable amount of the month's AI usage (cost plus the workspace's markup; usage.ts);
 //   4. otherwise no fee: a fixed-fee project without a billed amount adds nothing.
 //
 // Amounts are whole cents. An hourly month's billable amount is rounded to cents per project and
@@ -29,6 +30,8 @@ export function projectMonthFee(input: {
   billedCents: number | null;
   standingFeeCents?: number | null;
   billableCentMinutes?: number | null;
+  /** An hourly month's AI usage billable amount in cents (null: none or not visible). */
+  usageBillableCents?: number | null;
 }): MonthFee {
   if (input.billedCents !== null) return { cents: input.billedCents, source: "billed" };
   if (input.type === "retainer") {
@@ -37,7 +40,9 @@ export function projectMonthFee(input: {
   }
   if (input.type === "hourly") {
     const cm = input.billableCentMinutes ?? null;
-    return cm === null ? { cents: null, source: "none" } : { cents: centsFromCentMinutes(cm), source: "rate" };
+    const ai = input.usageBillableCents ?? null;
+    if (cm === null && ai === null) return { cents: null, source: "none" };
+    return { cents: (cm === null ? 0 : centsFromCentMinutes(cm)) + (ai === null ? 0 : Math.round(ai)), source: "rate" };
   }
   return { cents: null, source: "none" };
 }
@@ -81,6 +86,8 @@ type ProjectMonthLike = {
   clientName: string;
   month: string;
   billableCentMinutes: number | null;
+  /** The month's AI usage billable amount in cents, for hourly projects. */
+  usageBillableCents?: number | null;
 };
 
 /**
@@ -96,7 +103,7 @@ export function workFeeLines(projectMonths: ProjectMonthLike[], billings: Billin
     if (r.projectType !== "hourly" && r.projectType !== "fixed_fee") continue;
     const key = billingKey(r.projectId, r.month);
     seen.add(key);
-    const fee = projectMonthFee({ type: r.projectType, billedCents: billed.get(key) ?? null, billableCentMinutes: r.billableCentMinutes });
+    const fee = projectMonthFee({ type: r.projectType, billedCents: billed.get(key) ?? null, billableCentMinutes: r.billableCentMinutes, usageBillableCents: r.usageBillableCents });
     if (fee.cents === null) continue;
     lines.push({ projectId: r.projectId, projectType: r.projectType, clientId: r.clientId, clientName: r.clientName, month: r.month.slice(0, 10), cents: fee.cents, source: fee.source });
   }

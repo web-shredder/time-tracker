@@ -18,6 +18,7 @@
 //   4 fee per hour in the last complete month 30% or more below its six-month average
 //   5 hours in the range 60% or more below the period before, when that period had 20 hours
 
+import { sumUsage, type UsageMonth } from "../reports/usage";
 import { addMonths, dayCount, monthEndOf } from "../reports/dates";
 import type { EntryFilter } from "../reports/filter";
 import { perHourCents, share } from "../reports/numbers";
@@ -77,6 +78,11 @@ export type ClientHealthRow = {
   flags: ClientFlag[];
   projects: ClientProject[];
   filter: EntryFilter;
+  /**
+   * AI usage on the client's projects in the range (usage.ts). share is AI cost over people's
+   * cost plus AI cost, for an owner only; everyone else sees requests.
+   */
+  ai: { requests: number; costCents: number | null; share: number | null };
 };
 
 export type ClientHealth = {
@@ -130,6 +136,10 @@ export function buildClientHealth(input: {
   contracts: RenewalRow[];
   /** Billed amounts of hourly and fixed-fee projects (retainers' are in their histories). */
   billings?: BillingInfo[];
+  /** AI usage per project and month (usage.ts). */
+  usage?: UsageMonth[];
+  /** True for an owner: the AI share is a share of cost. */
+  costVisible?: boolean;
 }): ClientHealth {
   const { range, today, projectMonths, histories } = input;
   // Hourly and fixed-fee fees by the revenue rule, whole cents per project month.
@@ -145,6 +155,20 @@ export function buildClientHealth(input: {
   const clients = input.clients.filter((c) => !c.inactive && workClients.has(c.id) && visibleClients.has(c.id));
 
   const agencyMinutes = projectMonths.filter((r) => inRange.has(r.month) && CLIENT_WORK.includes(r.projectType)).reduce((s, r) => s + r.minutes, 0);
+
+  const aiFor = (clientId: string): ClientHealthRow["ai"] => {
+    const ai = sumUsage(
+      (input.usage ?? []).filter((u) => u.clientId === clientId && inRange.has(u.month)),
+      input.costVisible === true,
+    );
+    if (ai.costCents === null) return { requests: ai.requests, costCents: null, share: null };
+    const peopleCentMinutes = projectMonths
+      .filter((r) => r.clientId === clientId && inRange.has(r.month) && r.projectType !== "time_off")
+      .reduce((s, r) => s + (r.costCentMinutes ?? 0), 0);
+    const aiCost = Math.round(ai.costCents);
+    const total = Math.round(peopleCentMinutes / 60) + aiCost;
+    return { requests: ai.requests, costCents: aiCost, share: total > 0 ? aiCost / total : null };
+  };
 
   const rows = clients.map((client): ClientHealthRow => {
     const own = projectMonths.filter((r) => r.clientId === client.id && r.projectType !== "time_off");
@@ -273,6 +297,7 @@ export function buildClientHealth(input: {
       flags: flags.sort((a, b) => a.rank - b.rank),
       projects,
       filter: { from: range.from, to: range.to, clientIds: [client.id] },
+      ai: aiFor(client.id),
     };
   });
 

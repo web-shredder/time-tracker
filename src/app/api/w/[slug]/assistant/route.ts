@@ -8,6 +8,7 @@ import { AGENT_MODEL, estimateInputTokens, MAX_INPUT_TOKENS, requestReserveCents
 import { assistantLimiter } from "@/server/assistant/rate-limit";
 import { runAssistant } from "@/server/assistant/run";
 import { LIMIT_MESSAGE, recordUsage, reserveSpend, settleSpend } from "@/server/assistant/usage";
+import { recordAssistantUsageEntry } from "@/server/usage/assistant";
 import { loadWorkspace } from "@/server/time-data";
 
 // The assistant's streaming endpoint. The workspace comes from the URL's slug and the person from
@@ -163,14 +164,18 @@ export async function POST(request: Request, ctx: RouteContext<"/api/w/[slug]/as
       logData: logData(slug, membership.memberId),
       askData: askData(slug),
       recordUsage: (agent, tally) =>
-        agent === "router"
-          ? recordUsage({
-              workspaceId: membership.workspaceId,
-              memberId: membership.memberId,
-              agent,
-              tally,
-            })
-          : settleSpend(reservationId, agent, tally),
+        Promise.all([
+          agent === "router"
+            ? recordUsage({
+                workspaceId: membership.workspaceId,
+                memberId: membership.memberId,
+                agent,
+                tally,
+              })
+            : settleSpend(reservationId, agent, tally),
+          // An AI usage entry on the owner's chosen internal project, when one is chosen.
+          recordAssistantUsageEntry(membership.workspaceId, membership.memberId, agent, tally),
+        ]).then(() => undefined),
       abortSignal: request.signal,
     });
   } catch (error) {

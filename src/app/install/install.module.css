@@ -226,3 +226,23 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* After creating a workspace when no invitation email went out: the link to send by hand. */
+.handOff {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 640px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+}
+
+.linkRow {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.linkRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}

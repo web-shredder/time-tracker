@@ -6,7 +6,7 @@ export const HELP_IMAGES: Record<string, { width: number; height: number }> = {
   "add-your-team/02-invite-dialog.webp": { width: 1040, height: 740 },
   "add-your-team/03-invited.webp": { width: 2112, height: 488 },
   "add-your-team/04-automatic-joining.webp": { width: 1156, height: 176 },
-  "add-your-team/05-row-menu.webp": { width: 1056, height: 336 },
+  "add-your-team/05-row-menu.webp": { width: 1056, height: 472 },
   "add-your-team/06-edit-person.webp": { width: 1040, height: 728 },
   "add-your-team/07-rates.webp": { width: 1040, height: 888 },
   "add-your-team/08-assign-person.webp": { width: 1976, height: 448 },

@@ -1,0 +1,91 @@
+/* The Asana task picker (entry dialog, quick entry row, timer) and the Asana mark on entries. */
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+  font-weight: var(--weight-medium);
+}
+
+.compact {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.control > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The mark sits inside the field, before the text. */
+.mark {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.control :global(input) {
+  padding-left: 30px;
+}
+
+.error {
+  color: var(--danger-text);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-xs);
+}
+
+.link:hover {
+  background: color-mix(in oklab, var(--text) 8%, transparent);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Under the project's color square, on the note's line, so it never covers the times or duration. */
+.dayRowLink {
+  position: absolute;
+  left: 10px;
+  top: 27px;
+  width: 14px;
+  height: 14px;
+}
+
+/* The timer's top bar: the mark alone, in gray until a task is chosen. */
+.barMarkEmpty svg {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.barPanel {
+  width: 320px;
+}

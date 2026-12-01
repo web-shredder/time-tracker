@@ -1,0 +1,290 @@
+/*
+  AI usage: the usage list, the Add AI usage dialog, the AI models and API tokens settings, and the
+  compact AI usage line on the project page. Tokens only; figures in tabular numbers.
+*/
+
+.figure {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cellName {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.cellText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.secondary {
+  color: var(--text-muted);
+}
+
+.faint {
+  color: var(--text-faint);
+}
+
+.small {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+/* Two or three short fields on one row in a dialog; one column on a phone. */
+.row2,
+.row3 {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.row2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.row3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 559px) {
+  .row2,
+  .row3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* The summary line over the usage list: requests, tokens in and out, cost for an owner. */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-7);
+  align-items: baseline;
+}
+
+.summaryItem {
+  display: grid;
+  gap: 2px;
+}
+
+.summaryValue {
+  font-family: var(--font-display);
+  font-size: var(--text-figure);
+  line-height: var(--text-figure-lh);
+  letter-spacing: var(--tracking-figure);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.summaryLabel {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+/* The project page's one line: "AI usage this month" with its figures and two controls. */
+.projectLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--control-height);
+}
+
+.projectLineLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--weight-medium);
+}
+
+.projectLineFigures {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.projectLineFigures a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.projectLineEnd {
+  margin-left: auto;
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+/* The new token, shown once: a read-only field that wraps, with its copy button beside it. */
+.secret {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.secretValue {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  box-shadow: inset 0 0 0 1px var(--line-field);
+  overflow-wrap: anywhere;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  user-select: all;
+}
+
+.code {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A table inside a settings section: no card of its own, rows on the section's surface. */
+.plainTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+}
+
+.plainTable th {
+  height: var(--head-row-height);
+  padding: 0 var(--space-3) 0 0;
+  text-align: left;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+  white-space: nowrap;
+}
+
+.plainTable td {
+  height: var(--row-height);
+  padding: 0 var(--space-3) 0 0;
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+  vertical-align: middle;
+}
+
+.plainTable tr:last-child td {
+  box-shadow: none;
+}
+
+.plainTable .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.plainTable td:last-child,
+.plainTable th:last-child {
+  padding-right: 0;
+}
+
+.revoked td {
+  color: var(--text-faint);
+}
+
+.tableScroll {
+  overflow-x: auto;
+  margin: 0 calc(-1 * var(--space-1));
+  padding: 0 var(--space-1);
+}
+
+.inlineForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+@media (max-width: 559px) {
+  .inlineForm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.noteCell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The AI usage list: the table from 768px, stacked rows below. */
+.phoneList {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .wideOnly {
+    display: none;
+  }
+
+  .phoneList {
+    display: grid;
+    margin: 0;
+    padding: var(--space-1);
+    list-style: none;
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+  }
+
+  .phoneRow {
+    display: grid;
+    gap: 2px;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .phoneRow:last-child {
+    border-bottom: 0;
+  }
+
+  .phoneLine {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    font-size: var(--text-sm);
+  }
+}
+
+/* Settings, API tokens: the scope choices of a new token. */
+.scopes {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.scopesLegend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}

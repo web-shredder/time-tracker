@@ -1,5 +1,6 @@
 // The Retainers report: allotment with rollover, projection, status, rates and margin.
 
+import { NO_USAGE, sumUsage, type UsageMonth, type UsageTotals } from "./usage";
 import { addMonths, monthDiff, monthEndOf, weekdaysBetween } from "./dates";
 import type { EntryFilter } from "./filter";
 import { centsFromCentMinutes, int, intOrNull, perHourCents } from "./numbers";
@@ -257,8 +258,10 @@ export type RetainerReportRow = {
   projectedMinutes: number | null;
   /** round(fee x 60 / used minutes). null without a fee or without used minutes. */
   effectiveHourlyRateCents: number | null;
-  /** fee - cost. Owner only; null for everyone else or without a fee. */
+  /** fee - people's cost - AI cost. Owner only; null for everyone else or without a fee. */
   marginCents: number | null;
+  /** AI usage on the retainer in the month (usage.ts); cost for an owner only. */
+  ai: UsageTotals;
   status: RetainerStatus;
   /** The six months before the report month in which the retainer ran with an hour allotment, oldest first. */
   trailing: TrailingMonth[];
@@ -281,14 +284,16 @@ function monthFilter(month: string, projectId: string): EntryFilter {
   return { from: month, to: monthEndOf(month), projectIds: [projectId] };
 }
 
-export function buildRetainerRow(history: RetainerHistory, month: string, progress: MonthProgress): RetainerReportRow | null {
+export function buildRetainerRow(history: RetainerHistory, month: string, progress: MonthProgress, ai: UsageTotals = NO_USAGE): RetainerReportRow | null {
   const m = activeInMonth(history, month);
   if (!m) return null;
   const projected = projectedMinutes(m.usedMinutes, progress);
   const fee = m.monthlyFeeCents;
   const cost = m.costCentMinutes === null ? null : centsFromCentMinutes(m.costCentMinutes);
+  // AI cost is a cost beside people's (usage.ts); it is null for everyone but an owner, and so is margin.
+  const aiCost = ai.requests > 0 ? ai.costCents : 0;
   const margin =
-    fee === null || m.costCentMinutes === null ? null : Math.round((fee * 60 - m.costCentMinutes) / 60);
+    fee === null || m.costCentMinutes === null || aiCost === null ? null : Math.round((fee * 60 - m.costCentMinutes - aiCost * 60) / 60);
   const trailingStart = addMonths(month, -6);
   const trailing = history.months
     // A month with no hour allotment has no over or under to show.
@@ -324,6 +329,7 @@ export function buildRetainerRow(history: RetainerHistory, month: string, progre
     projectedMinutes: projected,
     effectiveHourlyRateCents: fee === null ? null : perHourCents(fee, m.usedMinutes),
     marginCents: margin,
+    ai,
     status: retainerStatus({
       usedMinutes: m.usedMinutes,
       allottedMinutes: m.allottedMinutes,
@@ -349,10 +355,18 @@ export function sortRetainerRows<T extends { status: RetainerStatus; clientName:
  * The Retainers report for the month that starts on month, from the rows of
  * report_retainer_months over at least the ROLLOVER_HISTORY_MONTHS before it.
  */
-export function buildRetainersReport(rows: RetainerMonthSql[], month: string, today: string, billed: ReadonlyMap<string, number> = new Map()): RetainersReport {
+export function buildRetainersReport(
+  rows: RetainerMonthSql[],
+  month: string,
+  today: string,
+  billed: ReadonlyMap<string, number> = new Map(),
+  usage: UsageMonth[] = [],
+  costVisible = false,
+): RetainersReport {
   const progress = monthProgress(month, today);
+  const usageOf = (projectId: string) => sumUsage(usage.filter((u) => u.projectId === projectId && u.month === month), costVisible);
   const built = retainerHistories(rows, billed)
-    .map((h) => buildRetainerRow(h, month, progress))
+    .map((h) => buildRetainerRow(h, month, progress, usageOf(h.projectId)))
     .filter((r): r is RetainerReportRow => r !== null);
   return { month, monthEnd: monthEndOf(month), today, progress, rows: sortRetainerRows(built) };
 }

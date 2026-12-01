@@ -11,6 +11,8 @@ const REPORTS: { key: string; label: string; manager: boolean; admin?: boolean }
   { key: "time", label: "Time", manager: false },
   { key: "capacity", label: "Capacity", manager: false },
   { key: "efficiency", label: "Efficiency", manager: true },
+  // Expected hours from open Asana tasks: owner, admin, and managers for their projects.
+  { key: "forecast", label: "Forecast", manager: true },
   // A member opens Trends on Team health, their own row.
   { key: "trends", label: "Trends", manager: false },
   // Amounts billed per project and month: owner and admin.

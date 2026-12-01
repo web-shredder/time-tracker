@@ -86,6 +86,12 @@ export function filterError(filter: EntryFilter, maxDays: number): string | null
     if (!Array.isArray(list) || list.length > MAX_IDS || !list.every(isId)) return "That filter is not valid. Reload the page.";
   }
   if (filter.billable !== undefined && typeof filter.billable !== "boolean") return "That filter is not valid. Reload the page.";
+  if (filter.asana !== undefined && filter.asana !== "with" && filter.asana !== "without") return "That filter is not valid. Reload the page.";
+  if (filter.asanaTaskGids !== undefined) {
+    if (!Array.isArray(filter.asanaTaskGids) || filter.asanaTaskGids.length > MAX_IDS || !filter.asanaTaskGids.every((g) => typeof g === "string" && /^[0-9]{1,30}$/.test(g))) {
+      return "That filter is not valid. Reload the page.";
+    }
+  }
   if (filter.projectTypes !== undefined) {
     if (!Array.isArray(filter.projectTypes) || !filter.projectTypes.every((t) => PROJECT_TYPES.includes(t))) {
       return "That filter is not valid. Reload the page.";

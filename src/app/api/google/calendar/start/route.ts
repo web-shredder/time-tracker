@@ -21,7 +21,8 @@ export async function GET(request: NextRequest) {
   if (!cfg) return new NextResponse("Google Calendar is not set up on this server.", { status: 404 });
 
   const slug = request.nextUrl.searchParams.get("w") ?? "";
-  const origin = appOrigin(request.nextUrl.origin);
+  // calendarConfig is null without a trusted origin, so this is set.
+  const origin = appOrigin(request.nextUrl.origin) ?? "";
   const session = await getSession();
   if (!session) {
     const next = SLUG.test(slug) ? `/w/${slug}/time` : "/";

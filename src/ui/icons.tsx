@@ -4,6 +4,13 @@
 */
 import type { LucideIcon, LucideProps } from "lucide-react";
 import {
+  MailPlus,
+  Bot,
+  CalendarRange,
+  ExternalLink,
+  KeyRound,
+  Link2,
+  Unlink,
   GripVertical,
   ServerCog,
   UserX,
@@ -161,3 +168,15 @@ export const IconNotWork = make(EyeOff);
 export const IconNeverSuggest = make(Ban);
 export const IconInstallation = make(ServerCog);
 export const IconDeleteAccount = make(UserX);
+
+// Asana, AI usage and API tokens (2026-12-01).
+export const IconAiUsage = make(Bot);
+export const IconApiToken = make(KeyRound);
+export const IconLink = make(Link2);
+export const IconUnlink = make(Unlink);
+export const IconOpenExternal = make(ExternalLink, 14);
+export const IconForecast = make(CalendarRange);
+
+// Invitation emails (2026-12-01).
+/** "Send again": the invitation email. */
+export const IconResendInvite = make(MailPlus);

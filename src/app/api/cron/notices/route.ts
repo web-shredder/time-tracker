@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServiceSupabase } from "@/lib/supabase/service";
+import { NO_ORIGIN_ERROR, trustedOrigin } from "@/server/email/origin";
 import { runNoticesJob, summarize } from "@/server/notices/job";
 
 // The daily notices job, called by Vercel Cron (vercel.json) with a GET request that carries
@@ -23,8 +24,10 @@ export async function GET(request: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  const production = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  const baseUrl = process.env.APP_URL ?? (production ? `https://${production}` : new URL(request.url).origin);
+  // Links in emails use only a configured origin; the request's host only outside production.
+  const own = new URL(request.url);
+  const baseUrl = trustedOrigin(process.env, { host: own.host, proto: own.protocol.replace(":", "") });
+  if (!baseUrl) return Response.json({ ok: false, error: NO_ORIGIN_ERROR }, { status: 500 });
 
   try {
     const runs = await runNoticesJob({ db: createServiceSupabase(), baseUrl });

@@ -1,8 +1,17 @@
 /*
-  The timer in the top bar's center. At 1100px and wider it is one 32px pill: project, task,
-  note and a round start button when idle; client logo, project, task, elapsed time, a lime
-  stop button and a menu when running. Under 1100px it is one round button (idle) or the
-  elapsed time (running) that opens the same controls in a popover. Phones use the bottom bar.
+  The timer in the top bar's center. The top bar is a size container (Shell.module.css), and the
+  timer's form follows the bar's width, not the window's, from the widths the bar holds:
+  the start side needs about 304px (product name 167, divider, and a workspace name of at least
+  120px) and the end side about 120px, and the timer stays centered between them.
+    1520px and wider  one 32px pill: project 216, task 184, note 168 and a round start button
+                      (636px with the timer window button); running: logo, project, task,
+                      elapsed time, stop and menu, at most 560px
+    1300 to 1519px    the same pill with project 176, task 144, note 128 (516px)
+    1160 to 1519px    running: at most 440px
+    idle under 1300px, running under 1160px
+                      one round button (idle) or the elapsed time (running) that opens the same
+                      controls in a popover (76px), so the workspace name keeps its room
+  Phones use the bottom bar.
 */
 
 .top {
@@ -15,7 +24,7 @@
   display: none;
 }
 
-@media (max-width: 1099px) {
+@container (max-width: 1159px) {
   .inline {
     display: none;
   }
@@ -24,6 +33,17 @@
     display: flex;
   }
 }
+
+@container (max-width: 1299px) {
+  .top:not([data-running]) .inline {
+    display: none;
+  }
+
+  .top:not([data-running]) .compact {
+    display: flex;
+  }
+}
+
 
 /* One sunken pill holding the fields, so the bar reads as one control. */
 .barIdle,
@@ -140,7 +160,7 @@
   flex: none;
 }
 
-/* Compact (under 1100px) */
+/* Compact (a top bar under 1160px) */
 .compactRunning {
   display: inline-flex;
   align-items: center;
@@ -269,5 +289,32 @@
 @media (max-width: 767px) {
   .panel {
     width: auto;
+  }
+}
+
+/* After the base rules, so the narrower widths win. */
+@container (max-width: 1519px) {
+  .barIdle .project {
+    width: 176px;
+  }
+
+  .barIdle .task {
+    width: 144px;
+  }
+
+  .barIdle .note {
+    width: 128px;
+  }
+
+  .barRunning {
+    max-width: 440px;
+  }
+
+  .summaryProject {
+    max-width: 160px;
+  }
+
+  .summaryTask {
+    max-width: 120px;
   }
 }

@@ -6,7 +6,10 @@ import { useState, useTransition } from "react";
 import { deleteEntry, pickerFor, saveEntry } from "@/server/entries";
 import { entryForEdit, timeCsv } from "@/server/reports/actions";
 import type { ReportOptions } from "@/server/reports/options";
-import type { TimeEntryRow, TimeGroup, TimeGroupBy, TimeReport as Report, TimeSort } from "@/server/reports/time";
+import type { TimeEntryRow, TimeGroup, TimeGroupBy, TimeReport as Report, TimeSort, UsageGroup, UsageGroups } from "@/server/reports/time";
+import { NO_ASANA_TASK } from "@/domain/reports/time";
+import { AsanaMark } from "@/ui/AsanaMark";
+import { Tooltip } from "@/ui/Tooltip";
 import type { Entry, Labels, PickerProject } from "@/server/time-types";
 import { zonedToUtc } from "@/domain/zoned";
 import { Avatar } from "@/ui/Avatar";
@@ -26,11 +29,14 @@ import { GroupFilters, RangeControl, ReportQuery, useQueryNav } from "../_parts/
 import { rollUpToParents } from "@/domain/groups/rollup";
 import { Switch } from "@/ui/Switch";
 import { dayName, entriesHref, hours, money, percent, rangeName } from "../_parts/format";
+import { aiMoney } from "../../_usage/format";
 import styles from "../reports.module.css";
 
 type Props = {
   slug: string;
   report: Report;
+  /** "Include AI usage" is on. */
+  withUsage: boolean;
   options: ReportOptions;
   today: string;
   timezone: string;
@@ -48,6 +54,7 @@ const GROUP_LABELS: Record<TimeGroupBy, string> = {
   task: "Task",
   task_group: "Task group",
   person: "Person",
+  asana_task: "Asana task",
 };
 
 export function TimeReport(props: Props) {
@@ -58,7 +65,7 @@ export function TimeReport(props: Props) {
   );
 }
 
-function Time({ slug, report, options, today, timezone, weekStartsOn, view, page, pageSize, rollup }: Props) {
+function Time({ slug, report, options, today, timezone, weekStartsOn, view, page, pageSize, rollup, withUsage }: Props) {
   const { go } = useQueryNav();
   const toast = useToast();
   const [exporting, startExport] = useTransition();
@@ -156,6 +163,18 @@ function Time({ slug, report, options, today, timezone, weekStartsOn, view, page
           ]}
           onChange={(e) => go({ billable: e.target.value || null })}
         />
+        <Select
+          size="sm"
+          aria-label="Asana task"
+          className={styles.filterNarrow}
+          value={filter.asana ?? ""}
+          options={[
+            { value: "", label: "Any Asana task" },
+            { value: "with", label: "With an Asana task" },
+            { value: "without", label: "Without an Asana task" },
+          ]}
+          onChange={(e) => go({ asana: e.target.value || null, asanatask: null })}
+        />
         <GroupFilters
           teams={canFilterPeople ? options.groups.teams : undefined}
           projectGroups={options.groups.projectGroups}
@@ -230,6 +249,12 @@ function Time({ slug, report, options, today, timezone, weekStartsOn, view, page
               ]}
               onChange={(e) => go({ then: e.target.value || null })}
             />}
+            <Switch
+              checked={withUsage}
+              onChange={(on) => go({ usage: on ? "1" : null })}
+              label="Include AI usage"
+              text="Include AI usage"
+            />
             {groups.groupBy === "client" && hasParents ? (
               <Switch
                 checked={rollup}
@@ -252,6 +277,9 @@ function Time({ slug, report, options, today, timezone, weekStartsOn, view, page
       ) : (
         <EntriesTable slug={slug} report={report} options={options} page={page} pageSize={pageSize} timezone={timezone} />
       )}
+      {view === "groups" && withUsage && report.usage ? (
+        <UsageSection slug={slug} usage={report.usage} groupBy={groups.groupBy} costVisible={report.costVisible} options={options} />
+      ) : null}
     </section>
   );
 }
@@ -270,7 +298,104 @@ function GroupMark({ group, options }: { group: TimeGroup; options: ReportOption
     const p = options.people.find((x) => x.id === group.key);
     return <Avatar name={group.label} src={p?.avatarUrl} size={20} />;
   }
+  if (group.by === "asana_task" && group.key !== NO_ASANA_TASK) return <AsanaMark size={14} />;
   return null;
+}
+
+/** The AI usage list behind a usage figure. */
+function usageHref(slug: string, link: Record<string, string>): string {
+  return `/w/${slug}/time/usage?${new URLSearchParams(link).toString()}`;
+}
+
+function tokens(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
+/**
+ * AI usage beside the hours: the usage entries that pass the same filters, grouped the same way,
+ * with requests and tokens instead of hours, never added to the hour totals. Cost for the owner.
+ */
+function UsageSection({ slug, usage, groupBy, costVisible, options }: { slug: string; usage: UsageGroups; groupBy: TimeGroupBy; costVisible: boolean; options: ReportOptions }) {
+  const sizing = useColumnSizing(costVisible ? "reports.time.usage.cost" : "reports.time.usage", [
+    { key: "name", min: 180, sticky: true },
+    { key: "requests", width: 104, phoneWidth: 84 },
+    { key: "input", width: 136, phoneWidth: 112 },
+    { key: "output", width: 136, phoneWidth: 112, hide: "phone" },
+    { key: "cached", width: 136, hide: "tablet" },
+    ...(costVisible ? ([{ key: "cost", width: 112, hide: "phone" }] satisfies ColumnSpec[]) : []),
+  ]);
+  const td = sizing.cell;
+  const fig = (n: number, link: Record<string, string>) => (
+    <Link className={styles.figureLink} href={usageHref(slug, link)}>
+      {tokens(n)}
+    </Link>
+  );
+  const row = (g: UsageGroup, child: boolean) => (
+    <tr key={`${child ? "c" : "g"}-${JSON.stringify(g.link)}`} className={`${styles.groupRow} ${child ? styles.childRow : ""}`}>
+      <td {...td("name")}>
+        <span className={styles.nameCell}>
+          <GroupMark group={{ by: g.by, key: g.key, label: g.label } as TimeGroup} options={options} />
+          <Truncate text={g.label} />
+        </span>
+      </td>
+      <td {...td("requests", styles.num)}>{fig(g.requests, g.link)}</td>
+      <td {...td("input", styles.num)}>{fig(g.inputTokens, g.link)}</td>
+      <td {...td("output", styles.num)}>{fig(g.outputTokens, g.link)}</td>
+      <td {...td("cached", styles.num)}>{g.cachedInputTokens > 0 ? fig(g.cachedInputTokens, g.link) : null}</td>
+      {costVisible ? <td {...td("cost", styles.num)}>{g.costCents !== null ? aiMoney(g.costCents) : null}</td> : null}
+    </tr>
+  );
+  return (
+    <section className={styles.section} aria-labelledby="time-usage">
+      <div className={styles.sectionHead}>
+        <h2 id="time-usage" className={styles.sectionTitle}>
+          AI usage by {lowerLabel(GROUP_LABELS[groupBy])}
+        </h2>
+        <p className={styles.sectionNote}>Usage entries with the same filters. Tokens are not added to the hours above.</p>
+      </div>
+      {usage.groups.length === 0 ? (
+        <EmptyState title="No AI usage" description="No usage entries match this range and these filters." />
+      ) : (
+        <SizedTable sizing={sizing} cardClassName={styles.card} className={styles.table} caption={`AI usage by ${lowerLabel(GROUP_LABELS[groupBy])}`}>
+          <thead>
+            <tr>
+              <HeadCell sizing={sizing} col="name" label={GROUP_LABELS[groupBy]}>
+                {GROUP_LABELS[groupBy]}
+              </HeadCell>
+              <HeadCell sizing={sizing} col="requests" label="Requests" className={styles.num}>
+                Requests
+              </HeadCell>
+              <HeadCell sizing={sizing} col="input" label="Tokens in" className={styles.num}>
+                Tokens in
+              </HeadCell>
+              <HeadCell sizing={sizing} col="output" label="Tokens out" className={styles.num}>
+                Tokens out
+              </HeadCell>
+              <HeadCell sizing={sizing} col="cached" label="Cached tokens in" className={styles.num}>
+                Cached in
+              </HeadCell>
+              {costVisible ? (
+                <HeadCell sizing={sizing} col="cost" label="Cost" className={styles.num}>
+                  Cost
+                </HeadCell>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody>{usage.groups.flatMap((g) => [row(g, false), ...g.children.map((c) => row(c, true))])}</tbody>
+          <tfoot>
+            <tr>
+              <td {...td("name")}>Total</td>
+              <td {...td("requests", styles.num)}>{fig(usage.totals.requests, usage.totals.link)}</td>
+              <td {...td("input", styles.num)}>{fig(usage.totals.inputTokens, usage.totals.link)}</td>
+              <td {...td("output", styles.num)}>{fig(usage.totals.outputTokens, usage.totals.link)}</td>
+              <td {...td("cached", styles.num)}>{usage.totals.cachedInputTokens > 0 ? tokens(usage.totals.cachedInputTokens) : null}</td>
+              {costVisible ? <td {...td("cost", styles.num)}>{usage.totals.costCents !== null ? aiMoney(usage.totals.costCents) : null}</td> : null}
+            </tr>
+          </tfoot>
+        </SizedTable>
+      )}
+    </section>
+  );
 }
 
 /**
@@ -386,7 +511,7 @@ function GroupsTable({ slug, report, options, rollup }: { slug: string; report: 
     </tr>
   );
   return (
-    <SizedTable sizing={sizing} cardClassName={styles.card} className={styles.table} caption={`Hours by ${GROUP_LABELS[groups.groupBy].toLowerCase()}`}>
+    <SizedTable sizing={sizing} cardClassName={styles.card} className={styles.table} caption={`Hours by ${lowerLabel(GROUP_LABELS[groups.groupBy])}`}>
       <thead>
         <tr>
           <HeadCell sizing={sizing} col="name" label={GROUP_LABELS[groups.groupBy]}>
@@ -629,7 +754,26 @@ function EntriesTable({
               <td {...td("task")}>
                 <Truncate text={r.taskName} />
               </td>
-              <td {...td("note", styles.noteCell)}>{r.note ? <Truncate text={r.note} /> : null}</td>
+              <td {...td("note", styles.noteCell)}>
+                {r.asanaTaskGid ? (
+                  <span className={styles.nameCell}>
+                    <Tooltip label={`Open the Asana task ${r.asanaTaskName ?? ""}`.trim()}>
+                      <a
+                        href={`https://app.asana.com/0/0/${r.asanaTaskGid}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Open the Asana task ${r.asanaTaskName ?? ""}`.trim()}
+                        style={{ display: "inline-flex", flex: "none" }}
+                      >
+                        <AsanaMark size={14} />
+                      </a>
+                    </Tooltip>
+                    {r.note ? <Truncate text={r.note} /> : null}
+                  </span>
+                ) : r.note ? (
+                  <Truncate text={r.note} />
+                ) : null}
+              </td>
               <td {...td("minutes", styles.num)}>{hours(r.minutes)}</td>
               {moneyVisible ? (
                 <td {...td("amount", styles.num)}>{r.billable && r.billableAmountCents !== null ? money(r.billableAmountCents) : null}</td>
@@ -684,4 +828,9 @@ function Pager({ first, last, total, totalMinutes, page, pages }: { first: numbe
         ) : null}
       </div>
   );
+}
+
+/** A group label for the middle of a heading: lower case, except a product name such as Asana. */
+function lowerLabel(label: string): string {
+  return label.toLowerCase().replace(/\basana\b/g, "Asana");
 }

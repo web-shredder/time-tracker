@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DAY_MINUTES, maxMinutesFor } from "@/domain/duration";
 import { utcToZoned } from "@/domain/zoned";
 import type { Membership } from "@/lib/session";
+import { taskGidFromUrl } from "@/domain/asana/tasks";
+import { checkAsanaTask } from "./asana/attach";
 import { friendlyDbError, validateEntryInput } from "./entry-rules";
 import { ENTRY_COLUMNS, toEntry, type EntryRow, type WorkspaceSettings } from "./time-data";
 import type { Entry, EntryCalendarLink, Result, SaveEntryInput } from "./time-types";
@@ -54,6 +56,16 @@ export async function writeEntry(
   if (taskError) return { ok: false, error: "The entry could not be saved. Try again." };
   if (!allowed) return { ok: false, error: "Choose a task that belongs to this project." };
 
+  // The Asana task: from the picker (checked against the project's links, name from the cache),
+  // or from an Asana task URL pasted into the note when the picker sent nothing.
+  let asana: { asana_task_gid: string | null; asana_task_name: string | null } | null = null;
+  const pastedGid = input.asanaTaskGid === undefined ? taskGidFromUrl(e.note) : null;
+  if (input.asanaTaskGid !== undefined || pastedGid) {
+    const checked = await checkAsanaTask(ctx.supabase, ctx.membership.workspaceId, e.projectId, input.asanaTaskGid ?? pastedGid);
+    if (!checked.ok && input.asanaTaskGid !== undefined) return checked;
+    if (checked.ok) asana = { asana_task_gid: checked.task?.gid ?? null, asana_task_name: checked.task?.name ?? null };
+  }
+
   const row = {
     workspace_id: ctx.membership.workspaceId,
     member_id: e.memberId,
@@ -64,6 +76,9 @@ export async function writeEntry(
     note: e.note,
     starts_at: e.startsAt,
     ends_at: e.endsAt,
+    ...(asana ?? {}),
+    // An explicit flag; the database keeps it only for an owner, an admin or the project's manager (migration 0048).
+    ...(typeof input.billable === "boolean" ? { billable: input.billable } : {}),
   };
 
   if (e.id) {

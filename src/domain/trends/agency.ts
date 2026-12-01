@@ -15,6 +15,7 @@
 //   utilization   billable minutes / available minutes, from the Capacity report's figures
 //                 (company holidays on working days are not available)
 
+import { sumUsage, type UsageMonth } from "../reports/usage";
 import { countsInPeriod, NO_ADJUSTMENTS, personCapacity, tracksTime, type CapacityAdjustments, type CapacitySql } from "../reports/capacity";
 import { monthEndOf, minDate } from "../reports/dates";
 import type { EntryFilter } from "../reports/filter";
@@ -45,9 +46,18 @@ export type AgencyMonth = {
   feeCents: number;
   /** null for the partial month, whose retainer fees are a whole month against part of its hours. */
   feePerHourCents: number | null;
-  /** Owner only. */
+  /** People's cost on client work. Owner only. */
   costCents: number | null;
+  /** Fees minus people's cost minus AI cost. Owner only. */
   marginCents: number | null;
+  /** AI usage on every project in the month (usage.ts). Requests and tokens for every role. */
+  aiRequests: number;
+  aiTokensIn: number;
+  aiTokensOut: number;
+  /** AI cost on every project. Owner only. */
+  aiCostCents: number | null;
+  /** AI cost over people's cost plus AI cost, on client work. Owner only; null without cost. */
+  aiCostShare: number | null;
   /** Minutes logged by entries imported from the previous system. */
   importedMinutes: number;
   filters: { logged: EntryFilter; billable: EntryFilter; client: EntryFilter; hourly: EntryFilter };
@@ -191,8 +201,17 @@ export function buildAgencyHealth(input: {
   billings?: BillingInfo[];
   targetPct: number;
   costVisible: boolean;
+  /** AI usage per project and month (usage.ts). */
+  usage?: UsageMonth[];
 }): AgencyHealth {
-  const { range, today, projectMonths, histories, costVisible } = input;
+  const { range, today, histories, costVisible } = input;
+  const usage = input.usage ?? [];
+  // The revenue rule: an hourly month's AI billable amount counts with its hours at rate.
+  const aiBillable = new Map(usage.filter((u) => u.projectType === "hourly" && u.billableCents !== null).map((u) => [`${u.projectId}|${u.month}`, u.billableCents]));
+  const projectMonths = input.projectMonths.map((r) => {
+    const ai = aiBillable.get(`${r.projectId}|${r.month}`);
+    return ai === undefined ? r : { ...r, usageBillableCents: ai };
+  });
   const cap = input.capacity ? capacityByMonth(input.capacity, range.months, today, input.adjustments) : null;
   const inRange = new Set(range.months);
   const feeLines = workFeeLines(projectMonths, input.billings ?? []);
@@ -221,6 +240,16 @@ export function buildAgencyHealth(input: {
     const fixedFeeCents = lines.filter((l) => l.projectType === "fixed_fee").reduce((n, l) => n + l.cents, 0);
     const feeCents = retainerFeeCents + hourlyFeeCents + fixedFeeCents;
     const costCents = costVisible ? centsFromCentMinutes(costCentMinutes) : null;
+    const ai = sumUsage(
+      usage.filter((u) => u.month === month),
+      costVisible,
+    );
+    const aiClient = sumUsage(
+      usage.filter((u) => u.month === month && CLIENT_WORK.includes(u.projectType)),
+      costVisible,
+    );
+    const aiCost = ai.costCents === null ? null : Math.round(ai.costCents);
+    const aiClientCost = aiClient.costCents === null ? null : Math.round(aiClient.costCents);
     const c = cap?.get(month) ?? null;
     return {
       month,
@@ -238,7 +267,12 @@ export function buildAgencyHealth(input: {
       feeCents,
       feePerHourCents: partial ? null : perHourCents(feeCents, client),
       costCents,
-      marginCents: costCents === null || partial ? null : feeCents - costCents,
+      marginCents: costCents === null || aiClientCost === null || partial ? null : feeCents - costCents - aiClientCost,
+      aiRequests: ai.requests,
+      aiTokensIn: ai.tokensIn,
+      aiTokensOut: ai.tokensOut,
+      aiCostCents: aiCost,
+      aiCostShare: costCents === null || aiClientCost === null ? null : share(aiClientCost, costCents + aiClientCost),
       importedMinutes: imported,
       filters: {
         logged: monthFilter(month, { projectTypes: ["retainer", "fixed_fee", "hourly", "internal"] }),

@@ -25,6 +25,7 @@ import { Popover } from "@/ui/Popover";
 import { useToast } from "@/ui/Toast";
 import { formatDuration } from "@/domain/duration";
 import { TaskPicker, taskForProject } from "../time/TaskPicker";
+import { AsanaTaskLink, AsanaTaskPicker, type AsanaChoice } from "../time/AsanaTaskPicker";
 import styles from "./Timer.module.css";
 import { useNewProject } from "./newProject";
 import { TimerWindowButton } from "./window/TimerWindowHost";
@@ -32,7 +33,7 @@ import { TimerWindowButton } from "./window/TimerWindowHost";
 /** Fired on window with the entry a stopped timer wrote, so the Time screen can show it. */
 export const TIMER_ENTRY_EVENT = "timer-entry";
 
-type Draft = { projectId: string | null; taskId: string | null; note: string };
+type Draft = { projectId: string | null; taskId: string | null; note: string; asana?: AsanaChoice };
 
 /**
  * A screen that already shows a project and task picker (the Time screen's quick entry row)
@@ -153,16 +154,16 @@ export function TimerProvider({
   );
 
   const begin = useCallback(
-    (projectId: string, taskId: string, note: string) => {
+    (projectId: string, taskId: string, note: string, asanaTaskGid?: string | null) => {
       startTransition(async () => {
-        const res = await startTimer(slug, { projectId, taskId, note });
+        const res = await startTimer(slug, { projectId, taskId, note, asanaTaskGid });
         if (!res.ok) {
           toast.show({ message: res.error, tone: "error" });
           return;
         }
         setTimer(res.timer);
         setSkew(skewFrom(res.serverNow));
-        setDraftState((d) => ({ ...d, note: "" }));
+        setDraftState((d) => ({ ...d, note: "", asana: null }));
         if (res.stopped) {
           toast.show({ message: `Logged ${formatDuration(res.stopped.minutes)} to ${projectName(res.stopped.projectId)}.` });
         }
@@ -173,12 +174,12 @@ export function TimerProvider({
   );
 
   const start = useCallback(() => {
-    const { projectId, taskId, note } = draft;
+    const { projectId, taskId, note, asana } = draft;
     if (!projectId || !taskId) {
       toast.show({ message: projectId ? "Choose a task." : "Choose a project.", tone: "error" });
       return;
     }
-    begin(projectId, taskId, note);
+    begin(projectId, taskId, note, asana?.gid ?? null);
   }, [draft, toast, begin]);
 
   const startQuick = useCallback(() => {
@@ -344,7 +345,7 @@ function IdleFields({ api, layout }: { api: TimerApi; layout: "bar" | "panel" })
           showGroup={layout === "panel"}
           action={newProject.action}
           onChange={(id) => {
-            setDraft({ projectId: id, taskId: taskForProject(projects.find((x) => x.id === id), draft.taskId) });
+            setDraft({ projectId: id, taskId: taskForProject(projects.find((x) => x.id === id), draft.taskId), asana: null });
           }}
         />
       </div>
@@ -362,6 +363,15 @@ function IdleFields({ api, layout }: { api: TimerApi; layout: "bar" | "panel" })
           onChange={(e) => setDraft({ note: e.target.value })}
         />
       </div>
+      <AsanaTaskPicker
+        compact
+        bar={layout === "bar"}
+        projectId={draft.projectId}
+        value={draft.asana ?? null}
+        onChange={(asana) => setDraft({ asana })}
+        note={draft.note}
+        onNote={(note) => setDraft({ note })}
+      />
       {layout === "bar" ? (
         <IconButton
           type="submit"
@@ -472,6 +482,7 @@ function RunningSummary({ timer }: { timer: RunningTimer }) {
       <Logo name={timer.clientName || timer.projectName} src={timer.clientLogoUrl} size={16} />
       <span className={styles.summaryProject}>{timer.projectName}</span>
       <span className={styles.summaryTask}>{timer.taskName}</span>
+      {timer.asana ? <AsanaTaskLink task={timer.asana} /> : null}
     </span>
   );
 }
@@ -545,7 +556,7 @@ function QuickStart({ api, quick }: { api: TimerApi; quick: QuickSource }) {
   );
 }
 
-/** The top bar's center: one line at desktop widths, an icon button with a popover under 1100px. */
+/** The top bar's center: one line in a wide top bar, an icon button with a popover in a narrower one (Timer.module.css). */
 export function TopBarTimer() {
   const api = useTimer();
   const [open, setOpen] = useState(false);
@@ -560,7 +571,7 @@ export function TopBarTimer() {
     );
   }
   return (
-    <div className={styles.top}>
+    <div className={styles.top} data-running={timer ? "" : undefined}>
       <div className={styles.inline}>{timer ? <RunningBar api={api} timer={timer} /> : <IdleFields api={api} layout="bar" />}</div>
       <div className={styles.compact}>
         <Popover

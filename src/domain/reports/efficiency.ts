@@ -1,13 +1,16 @@
 // The Efficiency report: billable share, non-billable time on internal projects, and fees, cost
 // and margin per client for a range of months. Fees follow the revenue rule (revenue.ts): a
 // billed amount where a project month has one, else a retainer's standing fee, else hourly
-// minutes at rate; fixed-fee projects add their billed amounts.
+// minutes at rate; fixed-fee projects add their billed amounts. AI usage (usage.ts): its cost is
+// added to people's cost before margin, for an owner; its billable amount is a fee on hourly
+// projects in months without a billed amount; requests and tokens are shown beside hours.
 
 import { monthEndOf } from "./dates";
 import { WORK_TYPES, type EntryFilter, type ProjectType } from "./filter";
 import { centsFromCentMinutes, int, intOrNull, perHourFromCentMinutes, share } from "./numbers";
 import { activeInMonth, overageCostCentMinutes, type RetainerHistory } from "./retainers";
 import { billingKey, type BillingInfo, type FeeSources } from "./revenue";
+import type { UsageMonth } from "./usage";
 
 /** A row of public.report_efficiency_projects, as PostgREST returns it. */
 export type EfficiencyProjectSql = {
@@ -47,8 +50,17 @@ export type EfficiencyClientRow = {
   feeCents: number;
   /** feeCents by where it came from: billed amounts, retainers' standing fees, hours at rate. */
   feeSources: FeeSources;
-  /** Owner only; null for everyone else. */
+  /** People's cost plus AI cost. Owner only; null for everyone else. */
   costCents: number | null;
+  /** The cost of the hours logged. Owner only. */
+  peopleCostCents: number | null;
+  /** The cost of AI usage on the client's work. Owner only. */
+  aiCostCents: number | null;
+  /** AI usage on the client's work, beside the hours. */
+  aiRequests: number;
+  aiTokensIn: number;
+  aiTokensOut: number;
+  /** Fees minus people's cost minus AI cost. Owner only. */
   marginCents: number | null;
   /** round((fees - cost) x 60 / minutes). */
   marginPerHourCents: number | null;
@@ -98,6 +110,11 @@ type ClientAcc = {
   overCentMinutes: number | null;
   projectIds: string[];
   hourlyProjectIds: string[];
+  aiCostCents: number | null;
+  aiBillableCents: number;
+  aiRequests: number;
+  aiTokensIn: number;
+  aiTokensOut: number;
 };
 
 const CLIENT_TYPES: ProjectType[] = ["retainer", "fixed_fee", "hourly"];
@@ -125,6 +142,8 @@ export function buildEfficiencyReport(input: {
   billings?: BillingInfo[];
   /** Hourly projects' minutes x rate per month, so a billed month replaces its own amount. */
   hourlyMonths?: { projectId: string; month: string; billableCentMinutes: number | null }[];
+  /** AI usage per project and month in the range (usageMonths). */
+  usage?: UsageMonth[];
 }): EfficiencyReport {
   const from = input.fromMonth;
   const to = monthEndOf(input.toMonth);
@@ -150,6 +169,11 @@ export function buildEfficiencyReport(input: {
         overCentMinutes: input.costVisible ? 0 : null,
         projectIds: [],
         hourlyProjectIds: [],
+        aiCostCents: input.costVisible ? 0 : null,
+        aiBillableCents: 0,
+        aiRequests: 0,
+        aiTokensIn: 0,
+        aiTokensOut: 0,
       };
       clients.set(id, c);
     }
@@ -211,6 +235,24 @@ export function buildEfficiencyReport(input: {
     }
   }
 
+  // AI usage on client work. Internal and time off usage is not a client's.
+  for (const u of input.usage ?? []) {
+    if (u.month < from || u.month > input.toMonth) continue;
+    if (!CLIENT_TYPES.includes(u.projectType)) continue;
+    const c = client(u.clientId, u.clientName);
+    if (!c.projectIds.includes(u.projectId)) c.projectIds.push(u.projectId);
+    c.aiRequests += u.requests;
+    c.aiTokensIn += u.tokensIn;
+    c.aiTokensOut += u.tokensOut;
+    // A row without cost (the database returns none to anyone but an owner) leaves AI cost unknown.
+    if (c.aiCostCents !== null) c.aiCostCents = u.costCents === null ? null : c.aiCostCents + u.costCents;
+    // The revenue rule: a billable AI amount is a fee on an hourly month without a billed amount.
+    if (u.projectType === "hourly" && u.billableCents !== null && !billedHourly.has(billingKey(u.projectId, u.month))) {
+      c.aiBillableCents += Math.round(u.billableCents);
+      if (!c.hourlyProjectIds.includes(u.projectId)) c.hourlyProjectIds.push(u.projectId);
+    }
+  }
+
   for (const h of input.histories) {
     for (const m of h.months) {
       if (m.month < from || m.month > input.toMonth) continue;
@@ -232,11 +274,15 @@ export function buildEfficiencyReport(input: {
   }
 
   const rows: EfficiencyClientRow[] = [...clients.values()]
-    .filter((c) => c.minutes > 0 || c.retainerFeeCents > 0 || c.fixedFeeCents > 0 || c.hourlyBilledCents > 0)
+    .filter((c) => c.minutes > 0 || c.retainerFeeCents > 0 || c.fixedFeeCents > 0 || c.hourlyBilledCents > 0 || c.aiRequests > 0)
     .map((c) => {
-      const rateCents = centsFromCentMinutes(c.hourlyCentMinutes);
+      const rateCents = centsFromCentMinutes(c.hourlyCentMinutes) + c.aiBillableCents;
       const feeCentMinutes = (c.retainerFeeCents + c.hourlyBilledCents + c.fixedFeeCents + rateCents) * 60;
-      const marginCentMinutes = c.costCentMinutes === null ? null : feeCentMinutes - c.costCentMinutes;
+      // Without people cost (not an owner) AI cost is not shown either.
+      const aiCost = c.aiCostCents === null || c.costCentMinutes === null ? null : Math.round(c.aiCostCents);
+      const peopleCost = c.costCentMinutes === null ? null : centsFromCentMinutes(c.costCentMinutes);
+      const totalCostCentMinutes = c.costCentMinutes === null || aiCost === null ? null : c.costCentMinutes + aiCost * 60;
+      const marginCentMinutes = totalCostCentMinutes === null ? null : feeCentMinutes - totalCostCentMinutes;
       return {
         clientId: c.clientId,
         clientName: c.clientName,
@@ -247,7 +293,12 @@ export function buildEfficiencyReport(input: {
         fixedFeeCents: c.fixedFeeCents,
         feeCents: centsFromCentMinutes(feeCentMinutes),
         feeSources: { ...c.sources, rate: rateCents },
-        costCents: c.costCentMinutes === null ? null : centsFromCentMinutes(c.costCentMinutes),
+        costCents: totalCostCentMinutes === null ? null : centsFromCentMinutes(totalCostCentMinutes),
+        peopleCostCents: peopleCost,
+        aiCostCents: aiCost,
+        aiRequests: c.aiRequests,
+        aiTokensIn: c.aiTokensIn,
+        aiTokensOut: c.aiTokensOut,
         marginCents: marginCentMinutes === null ? null : centsFromCentMinutes(marginCentMinutes),
         marginPerHourCents: marginCentMinutes === null ? null : perHourFromCentMinutes(marginCentMinutes, c.minutes),
         effectiveHourlyRateCents: perHourFromCentMinutes(feeCentMinutes, c.minutes),
@@ -351,6 +402,11 @@ export function rollUpEfficiencyClients(
           rate: total((r) => r.feeSources.rate),
         },
         costCents,
+        peopleCostCents: sumNullable(members.map((r) => r.peopleCostCents)),
+        aiCostCents: sumNullable(members.map((r) => r.aiCostCents)),
+        aiRequests: total((r) => r.aiRequests),
+        aiTokensIn: total((r) => r.aiTokensIn),
+        aiTokensOut: total((r) => r.aiTokensOut),
         marginCents,
         marginPerHourCents: marginCents === null || minutes <= 0 ? null : Math.round((marginCents * 60) / minutes),
         effectiveHourlyRateCents: minutes <= 0 ? null : Math.round((feeCents * 60) / minutes),

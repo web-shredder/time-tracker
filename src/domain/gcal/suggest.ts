@@ -71,6 +71,9 @@ export type Suggestion = {
   minutes: number | null;
   /** The event's own length in minutes, before rounding. */
   eventMinutes: number;
+  /** The event's own start and end as stored (ISO 8601), so a log can name the exact event. */
+  startsAt: string;
+  endsAt: string;
   allDay: boolean;
   /** The person has not accepted the invitation (tentative or no answer). */
   tentative: boolean;
@@ -167,6 +170,8 @@ export function suggestionsFor(input: SuggestInput): Suggestion[] {
       end,
       minutes,
       eventMinutes: Math.round(eventMinutes),
+      startsAt: e.startsAt,
+      endsAt: e.endsAt,
       allDay: e.allDay,
       tentative: e.responseStatus !== "accepted",
       attendeeDomains: e.attendeeDomains,

@@ -6,6 +6,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { loadEntries, loadPeople, loadPicker, loadWorkspace } from "@/server/time-data";
 import { getCalendarData } from "@/server/calendar/actions";
 import { calendarEnabled } from "@/server/calendar/config";
+import { monthGrid } from "./format";
 import { TimeScreen, type View } from "./TimeScreen";
 
 export const metadata: Metadata = { title: "Time" };
@@ -23,7 +24,7 @@ export default async function TimePage({ params, searchParams }: PageProps<"/w/[
   const today = todayIn(workspace.timezone);
   const weekParam = typeof query.week === "string" ? query.week : "";
   const date = isIsoDate(weekParam) ? weekParam : today;
-  const view: View | null = query.view === "day" || query.view === "week" ? query.view : null;
+  const view: View | null = query.view === "day" || query.view === "week" || query.view === "month" ? query.view : null;
 
   const people = await loadPeople(supabase, workspace.id);
   const canPickPerson = membership.role !== "member";
@@ -31,13 +32,17 @@ export default async function TimePage({ params, searchParams }: PageProps<"/w/[
   const personId =
     canPickPerson && people.some((p) => p.id === personParam) ? personParam : membership.memberId;
 
-  const days = weekOf(date, workspace.weekStartsOn);
+  const days = view === "month" ? monthGrid(date, workspace.weekStartsOn) : weekOf(date, workspace.weekStartsOn);
   // The viewer's own cached calendar events for the week; the screen asks Google for changes after it loads.
   const [entries, picker, calendar] = await Promise.all([
-    loadEntries(supabase, workspace, personId, days[0], days[6]),
-    loadPicker(supabase, workspace.id, personId),
-    calendarEnabled() ? getCalendarData(slug, days[0], days[6], "none") : Promise.resolve(null),
+    loadEntries(supabase, workspace, personId, days[0], days[days.length - 1]),
+    loadPicker(supabase, workspace.id, personId, membership),
+    calendarEnabled() ? getCalendarData(slug, days[0], days[days.length - 1], "none") : Promise.resolve(null),
   ]);
+  // Holidays, for the month view: a workspace has a few a year.
+  const { data: holidayRows } = await supabase.from("workspace_holidays").select("holiday_on, name").eq("workspace_id", workspace.id);
+  const holidays: Record<string, string> = {};
+  for (const h of holidayRows ?? []) holidays[String(h.holiday_on).slice(0, 10)] = String(h.name);
 
   const visiblePeople = canPickPerson ? people : people.filter((p) => p.id === membership.memberId);
 
@@ -52,6 +57,7 @@ export default async function TimePage({ params, searchParams }: PageProps<"/w/[
       people={visiblePeople}
       canPickPerson={canPickPerson}
       initial={{ date, view, personId, entries, picker }}
+      holidays={holidays}
       calendar={calendar === null ? null : calendar.ok ? calendar.data : { status: "disconnected", email: null, lastSyncedAt: null, error: null, events: [], rules: [], prefs: { includeAllDay: false, includeFree: false, titleAsNote: true }, clientDomains: {} }}
     />
   );

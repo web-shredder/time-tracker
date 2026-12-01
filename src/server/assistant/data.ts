@@ -13,6 +13,9 @@ import { loadRetainersReport } from "@/server/reports/retainers";
 import { loadTimeEntries, loadTimeReport } from "@/server/reports/time";
 import { context } from "@/server/act";
 import { loadGroups } from "@/server/group-data";
+import { listUsage } from "@/server/usage/actions";
+import { loadAsanaTasks } from "@/server/asana/actions";
+import { loadForecast } from "@/server/reports/forecast";
 import type { AskData } from "./agents/ask";
 import type { LogData } from "./agents/log";
 
@@ -23,6 +26,10 @@ import type { LogData } from "./agents/log";
 
 export function logData(slug: string, memberId: string): LogData {
   return {
+    async asanaTasks(projectId) {
+      const r = await loadAsanaTasks(slug, projectId);
+      return r.ok ? { ok: true, value: { linked: r.linked, tasks: r.tasks } } : r;
+    },
     async projects() {
       const r = await pickerFor(slug, memberId);
       return r.ok ? { ok: true, value: { projects: r.projects, labels: r.labels } } : r;
@@ -102,6 +109,18 @@ export function askData(slug: string): AskData {
     async contracts() {
       const r = await loadRenewalsReport(slug);
       return r.ok ? { ok: true, value: r.report } : r;
+    },
+    async usage(from, to) {
+      const r = await listUsage(slug, { from, to });
+      return r.ok ? { ok: true, value: r.rows } : r;
+    },
+    async asanaTasks(projectId) {
+      const r = await loadAsanaTasks(slug, projectId);
+      return r.ok ? { ok: true, value: { linked: r.linked, tasks: r.tasks } } : r;
+    },
+    async forecast() {
+      const r = await loadForecast(slug);
+      return r.ok ? { ok: true, value: { status: r.result.status, forecast: r.result.forecast } } : r;
     },
     async groups() {
       const c = await context(slug);

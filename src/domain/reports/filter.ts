@@ -24,11 +24,20 @@ export type EntryFilter = {
   projectGroupIds?: string[];
   /** Task groups: their tasks. Turned into taskIds by expandGroups. */
   taskGroupIds?: string[];
+  /** Entries with an Asana task, or without one. */
+  asana?: "with" | "without";
+  /** Entries attached to these Asana tasks (gids). */
+  asanaTaskGids?: string[];
 };
+
+/** True when the filter needs the Asana columns, which the report functions do not read. */
+export function usesAsana(filter: EntryFilter): boolean {
+  return filter.asana !== undefined || Boolean(filter.asanaTaskGids?.length);
+}
 
 /**
  * The filter as URL search parameters for the Time report: from, to, client, project, task, person,
- * billable, type, team, pgroup (project group) and taskgroup. "group" is the Time report's group-by.
+ * billable, type, team, pgroup (project group), taskgroup, asana (with or without) and asanatask. "group" is the Time report's group-by.
  */
 export function filterToSearchParams(filter: EntryFilter): URLSearchParams {
   const params = new URLSearchParams();
@@ -43,6 +52,8 @@ export function filterToSearchParams(filter: EntryFilter): URLSearchParams {
   for (const id of filter.teamIds ?? []) params.append("team", id);
   for (const id of filter.projectGroupIds ?? []) params.append("pgroup", id);
   for (const id of filter.taskGroupIds ?? []) params.append("taskgroup", id);
+  if (filter.asana) params.set("asana", filter.asana);
+  for (const gid of filter.asanaTaskGids ?? []) params.append("asanatask", gid);
   return params;
 }
 
@@ -72,5 +83,9 @@ export function filterFromSearchParams(params: URLSearchParams): EntryFilter {
   if (teamIds) filter.teamIds = teamIds;
   if (projectGroupIds) filter.projectGroupIds = projectGroupIds;
   if (taskGroupIds) filter.taskGroupIds = taskGroupIds;
+  const asana = params.get("asana");
+  if (asana === "with" || asana === "without") filter.asana = asana;
+  const asanaTaskGids = list("asanatask");
+  if (asanaTaskGids) filter.asanaTaskGids = asanaTaskGids;
   return filter;
 }

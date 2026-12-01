@@ -6,12 +6,14 @@ import { matchWords } from "@/domain/search";
 import type { Role } from "@/lib/session";
 import type { TeamListRow } from "@/server/lists";
 import { formatHours, formatMoney, parseMoney } from "@/domain/money";
-import { archiveMember, inviteMember, updateMember } from "@/server/members";
+import { archiveMember, inviteMember, resendInvitation, updateMember } from "@/server/members";
+import { invitationNote, type InvitationOutcome } from "@/server/invitations/send";
 import { RemovePersonDialog } from "../_deletion/RemovePerson";
 import { addMemberRate } from "@/server/rates";
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
-import { IconEdit, IconInvite, IconNext, IconPrevious, IconRates, IconTime } from "@/ui/icons";
+import { IconCopy, IconEdit, IconInvite, IconLink, IconNext, IconPrevious, IconRates, IconResendInvite, IconTime } from "@/ui/icons";
+import { useToast } from "@/ui/Toast";
 import { IconButton } from "@/ui/IconButton";
 import Link from "next/link";
 import { addDays } from "@/domain/zoned";
@@ -45,6 +47,24 @@ const shortDate = (d: string, opts: Intl.DateTimeFormatOptions) => new Date(`${d
 
 export type TeamRate = { id: string; memberId: string; kind: "billable" | "cost"; cents: number; effectiveFrom: string };
 
+/** The newest invitation email to a person: when, and whether it reached the provider. */
+export type TeamInvitation = { at: string; sent: boolean };
+
+const sentDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+/** Copies text, with a toast either way. */
+function useCopy() {
+  const toast = useToast();
+  return async (text: string, done: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.show({ message: done });
+    } catch {
+      toast.show({ message: "Copying was refused. Select the link and copy it.", tone: "error" });
+    }
+  };
+}
+
 function today(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -75,7 +95,16 @@ export function TeamScreen({
   week,
   currentWeek,
   workspaceName = "",
+  invitations = {},
+  emailOn = false,
+  invitationLink = null,
 }: {
+  /** The newest invitation email per member id. */
+  invitations?: Record<string, TeamInvitation>;
+  /** The installation can send email. */
+  emailOn?: boolean;
+  /** The sign-in link for invited people; owner and admin only. */
+  invitationLink?: string | null;
   /** For the Remove person dialog. */
   workspaceName?: string;
   slug: string;
@@ -99,6 +128,9 @@ export function TeamScreen({
   const [removing, setRemoving] = useState<TeamRow | null>(null);
   const [rating, setRating] = useState<{ row: TeamRow; key: number } | null>(null);
   const canManage = role === "owner" || role === "admin";
+  const copy = useCopy();
+  const toast = useToast();
+  const resend = useRun();
 
   // "Invite person" in the command menu opens here with ?invite=1.
   useEffect(() => {
@@ -319,6 +351,16 @@ export function TeamScreen({
                   { kind: "button", label: "Rates", icon: <IconRates size={16} />, onSelect: () => setRating({ row: r, key: Date.now() }) },
                 );
               }
+              const invite = r.invited && !r.archived ? invitations[r.id] ?? null : null;
+              const sendAgain = () =>
+                resend.run(() => resendInvitation(slug, r.id), {
+                  onOk: () => toast.show({ message: `Invitation sent to ${r.email}.` }),
+                });
+              const copyLink = () => invitationLink && void copy(invitationLink, `Invitation link copied. Send it to ${r.email}.`);
+              if (canManage && r.invited && !r.archived) {
+                if (emailOn) items.push({ kind: "button", label: invite ? "Send invitation again" : "Send invitation", icon: <IconResendInvite size={16} />, onSelect: sendAgain });
+                if (invitationLink) items.push({ kind: "button", label: "Copy invitation link", icon: <IconLink size={16} />, onSelect: copyLink });
+              }
               return (
                 <tr
                   key={r.id}
@@ -342,7 +384,32 @@ export function TeamScreen({
                         </span>
                       </Tooltip>
                       {r.isMe ? <span className={styles.flag}>You</span> : null}
-                      {r.invited ? <span className={styles.flag}>Invited</span> : null}
+                      {r.invited ? (
+                        <span className={styles.flag}>
+                          {invite ? (
+                            <>
+                              <span className={styles.flagLong}>{invite.sent ? `Invitation sent ${sentDate(invite.at)}` : "Invitation not sent"}</span>
+                              <span className={styles.flagShort}>{invite.sent ? "Invited" : "Not sent"}</span>
+                            </>
+                          ) : (
+                            "Invited"
+                          )}
+                        </span>
+                      ) : null}
+                      {canManage && r.invited && !r.archived ? (
+                        <span className={styles.inviteActions} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                          {emailOn ? (
+                            <IconButton
+                              size="sm"
+                              label={invite ? "Send again" : "Send invitation"}
+                              icon={<IconResendInvite size={16} />}
+                              loading={resend.pending}
+                              onClick={sendAgain}
+                            />
+                          ) : null}
+                          {invitationLink ? <IconButton size="sm" label="Copy invitation link" icon={<IconLink size={16} />} onClick={copyLink} /> : null}
+                        </span>
+                      ) : null}
                     </span>
                   </td>
                   <td {...sizing.cell("role")}>
@@ -422,10 +489,44 @@ export function TeamScreen({
 
 function InviteDialog({ slug, role, onClose }: { slug: string; role: Role; onClose: () => void }) {
   const { run, pending } = useRun();
+  const toast = useToast();
+  const copy = useCopy();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [newRole, setNewRole] = useState<Role>("member");
   const [error, setError] = useState<string | null>(null);
+  // After the invite, when no email went out: the link to send by hand.
+  const [handOff, setHandOff] = useState<{ who: string; address: string; invitation: InvitationOutcome } | null>(null);
+
+  if (handOff) {
+    const inv = handOff.invitation;
+    return (
+      <Dialog
+        open
+        onClose={onClose}
+        title={inv.link ? "Send them this link" : "Invitation email not sent"}
+        description={`${handOff.who} is invited. ${invitationNote(inv)} They sign in with Google using ${handOff.address}.`}
+        footer={
+          <Button variant="primary" onClick={onClose}>
+            Done
+          </Button>
+        }
+      >
+        {inv.link ? (
+          <div className={manageStyles.form}>
+            <Field label="Invitation link">
+              <span className={styles.linkRow}>
+                <Input value={inv.link} readOnly onFocus={(e) => e.currentTarget.select()} data-autofocus />
+                <Button variant="secondary" icon={<IconCopy size={16} />} onClick={() => inv.link && void copy(inv.link, "Invitation link copied.")}>
+                  Copy
+                </Button>
+              </span>
+            </Field>
+          </div>
+        ) : null}
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog
@@ -450,9 +551,17 @@ function InviteDialog({ slug, role, onClose }: { slug: string; role: Role; onClo
         onSubmit={(e) => {
           e.preventDefault();
           setError(null);
+          const who = name.trim() || email.trim();
+          const address = email.trim().toLowerCase();
           run(() => inviteMember(slug, email, name, newRole), {
-            success: `Invited ${name.trim() || email.trim()}.`,
-            onOk: onClose,
+            onOk: (r) => {
+              if (r.invitation.status === "sent") {
+                toast.show({ message: `Invited ${who}. Invitation sent to ${address}.` });
+                onClose();
+              } else {
+                setHandOff({ who, address, invitation: r.invitation });
+              }
+            },
             onError: setError,
           });
         }}

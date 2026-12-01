@@ -1034,7 +1034,7 @@ function NextStepsList({ slug, next }: { slug: string; next: ImportPageData["nex
         </>
       ),
       links: [
-        { href: `/w/${slug}/reports/billing`, label: "Open Billing" },
+        { href: `/w/${slug}/reports/retainers/terms`, label: "Open Retainer terms" },
         { href: `/w/${slug}/reports/renewals`, label: "Open Renewals" },
       ],
     },

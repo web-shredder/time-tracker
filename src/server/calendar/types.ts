@@ -29,6 +29,11 @@ export type LogItem = {
   note: string;
   /** Save a remembered assignment for events with this name (and this recurring series). */
   remember?: boolean;
+  /**
+   * The event's start and end as the assistant was shown them (ISO 8601). When given and the
+   * cached event has moved since, the item is refused instead of logging other times.
+   */
+  expected?: { startsAt: string; endsAt: string };
 };
 
 export type RuleRow = {

@@ -16,6 +16,10 @@ export type Entry = {
   end: number | null;
   /** The Google Calendar event the entry was logged from, with the event's times then. */
   calendar?: EntryCalendarLink | null;
+  /** The Asana task the entry is attached to: its gid and the name stored when it was chosen. */
+  asana?: { gid: string; name: string } | null;
+  /** The entry's billable flag. */
+  billable?: boolean;
 };
 
 export type EntryCalendarLink = {
@@ -37,6 +41,10 @@ export type SaveEntryInput = {
   /** ISO instants. Both or neither. */
   startsAt?: string;
   endsAt?: string;
+  /** An Asana task gid from the picker; null or "" removes it; undefined keeps what is stored. */
+  asanaTaskGid?: string | null;
+  /** An explicit billable flag; kept only for an owner, an admin or the project's manager (migration 0048). Undefined follows the task. */
+  billable?: boolean;
 };
 
 export type PickerTask = {
@@ -51,6 +59,8 @@ export type PickerTask = {
   groupOrder?: number | null;
   /** The task's group is hidden on this project; it is listed under Recent only. */
   recentOnly?: boolean;
+  /** The billable flag an entry on this task gets by default. */
+  billable?: boolean;
 };
 
 /** A project the person may log to, with its allowed tasks. */
@@ -71,6 +81,8 @@ export type PickerProject = {
   recentTaskIds?: string[];
   /** The task of the person's latest entry on the project. */
   lastTaskId?: string | null;
+  /** The viewer may set an entry's billable flag on this project: owner, admin, or the project's manager. */
+  canSetBillable?: boolean;
 };
 
 /** Names for drawing entries, including projects and tasks the person can no longer log to. */

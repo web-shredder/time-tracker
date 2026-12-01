@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { pickerTasks } from "@/domain/tasks/picker";
 import { childClientName } from "@/domain/groups/rollup";
 import { utcToZoned } from "@/domain/zoned";
-import { getSession, type Membership } from "@/lib/session";
+import { getSession, type Membership, type Role } from "@/lib/session";
 import { assignProjectColors } from "@/ui/projectColors";
 import { logoUrl } from "./logos/url";
 import type { Entry, Labels, Person, PickerProject } from "./time-types";
@@ -63,6 +63,7 @@ type ProjectRow = {
   archived_at: string | null;
   client: { name: string; archived_at: string | null; logo_path: string | null; parent_id: string | null } | null;
   project_tasks: {
+    billable: boolean | null;
     task: {
       id: string;
       name: string;
@@ -72,9 +73,10 @@ type ProjectRow = {
       group_id: string | null;
       sort_order: number | null;
       group: { sort_order: number } | null;
+      billable_default: boolean | null;
     } | null;
   }[];
-  project_members: { member_id: string }[];
+  project_members: { member_id: string; is_manager: boolean }[];
   project_task_group_hides: { group_id: string }[];
 };
 
@@ -97,12 +99,14 @@ export async function loadPicker(
   supabase: SupabaseClient,
   workspaceId: string,
   memberId: string,
+  /** The signed-in person, when the picker feeds the entry dialog: marks the projects where they may set billable. */
+  viewer?: { memberId: string; role: Role },
 ): Promise<{ projects: PickerProject[]; labels: Labels }> {
   const [projectsResult, tasksResult, usageResult, parentsResult] = await Promise.all([
     supabase
       .from("projects")
       .select(
-        "id, name, type, created_at, open_to_all, archived_at, client:clients!inner(name, archived_at, logo_path, parent_id), project_tasks(task:tasks!inner(id, name, archived_at, description, task_group, group_id, sort_order, group:task_groups!tasks_group_fkey(sort_order))), project_members(member_id), project_task_group_hides(group_id)",
+        "id, name, type, created_at, open_to_all, archived_at, client:clients!inner(name, archived_at, logo_path, parent_id), project_tasks(billable, task:tasks!inner(id, name, archived_at, description, task_group, group_id, sort_order, billable_default, group:task_groups!tasks_group_fkey(sort_order))), project_members(member_id, is_manager), project_task_group_hides(group_id)",
       )
       .eq("workspace_id", workspaceId)
       .returns<ProjectRow[]>(),
@@ -164,8 +168,8 @@ export async function loadPicker(
     // A group the project hides drops out of its picker, except the person's Recent tasks.
     const { tasks, recentTaskIds: recent } = pickerTasks(
       p.project_tasks
-        .map((pt) => pt.task)
-        .filter((t): t is NonNullable<typeof t> => t !== null && t.archived_at === null)
+        .filter((pt) => pt.task !== null && pt.task.archived_at === null)
+        .map((pt) => ({ ...pt.task!, projectBillable: pt.billable }))
         .map((t) => ({
           id: t.id,
           name: t.name,
@@ -174,6 +178,8 @@ export async function loadPicker(
           groupId: t.group_id,
           groupOrder: t.group?.sort_order ?? null,
           sortOrder: t.sort_order,
+          // The billable setting an entry on this task takes (migration 0048, app.default_entry_fields).
+          billable: p.type === "internal" || p.type === "time_off" ? false : (t.projectBillable ?? t.billable_default ?? true),
         })),
       new Set((p.project_task_group_hides ?? []).map((h) => h.group_id)),
       [...(usage.get(p.id)?.values() ?? [])],
@@ -189,6 +195,14 @@ export async function loadPicker(
       type: p.type,
       recentTaskIds: recent,
       lastTaskId: lastTask.get(p.id) ?? null,
+      ...(viewer
+        ? {
+            canSetBillable:
+              viewer.role === "owner" ||
+              viewer.role === "admin" ||
+              (viewer.role === "manager" && p.project_members.some((pm) => pm.member_id === viewer.memberId && pm.is_manager)),
+          }
+        : {}),
     });
   }
   projects.sort((a, b) => a.clientName.localeCompare(b.clientName) || a.name.localeCompare(b.name));
@@ -196,7 +210,7 @@ export async function loadPicker(
 }
 
 export const ENTRY_COLUMNS =
-  "id, member_id, project_id, task_id, entry_date, minutes, note, starts_at, ends_at, calendar_id, calendar_event_id, calendar_starts_at, calendar_ends_at";
+  "id, member_id, project_id, task_id, entry_date, minutes, note, starts_at, ends_at, calendar_id, calendar_event_id, calendar_starts_at, calendar_ends_at, asana_task_gid, asana_task_name, billable";
 
 export type EntryRow = {
   id: string;
@@ -212,6 +226,9 @@ export type EntryRow = {
   calendar_event_id?: string | null;
   calendar_starts_at?: string | null;
   calendar_ends_at?: string | null;
+  asana_task_gid?: string | null;
+  asana_task_name?: string | null;
+  billable?: boolean;
 };
 
 /** Converts a database row to the calendar shape. Times that do not fall on the entry's date draw as untimed. */
@@ -237,6 +254,8 @@ export function toEntry(row: EntryRow, timezone: string): Entry {
     note: row.note,
     start,
     end,
+    asana: row.asana_task_gid ? { gid: row.asana_task_gid, name: row.asana_task_name ?? "" } : null,
+    ...(row.billable !== undefined ? { billable: row.billable } : {}),
     calendar:
       row.calendar_id && row.calendar_event_id
         ? {

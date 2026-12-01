@@ -259,6 +259,8 @@ Set in `.env.local` and production:
 
 Email is sent only when both `RESEND_API_KEY` and `BRAND_EMAIL_FROM` are set; there are no default addresses. Expected: Settings > Notices in the app shows "Email delivery: on." after the next deploy.
 
+The same settings send invitation emails: inviting a person from Team, creating a workspace for someone on the Installation page, and the assistant's invite each email the invited address once, with a sign-in link built from `APP_URL` (or Vercel's production domain; in production without either, no email with a link is sent). Invitation emails go out only when workspace creation is by invitation, when a workspace owner is on the allowed creators list, or from the Installation page; other workspaces get the link to send by hand. Limits, held in the database: one per invited person per 10 minutes, 20 per workspace, 30 per inviting person and `INVITATION_EMAILS_PER_DAY` (default 300) per installation in 24 hours. The Installation page lists the emails sent per workspace per day. Without email, the screen shows the link to send by hand. For browser checks on a development server with a real key, set `EMAIL_DRY_RUN=1` in `.env.local`: every email is written to the server log and nothing is sent.
+
 ## 11. Optional: the assistant
 
 The assistant calls Claude models through the Vercel AI Gateway (`src/server/assistant/models.ts`).

@@ -1,0 +1,241 @@
+/*
+  Month view: one solid card like the week calendar (radius 20), seven columns of equal width.
+  Cells are rows of the same height in a week; a day holds its date and total on one line, any
+  holiday or time off, up to three 20px entry lines and a 16px foot. Today is the lavender field
+  (--accent-soft), the selected day --accent-faint, weekends and holidays the sunken tint, days
+  outside the month in faint text.
+*/
+
+.month {
+  min-width: 0;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.headRow,
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.weekday {
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.day {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 2px;
+  min-width: 0;
+  min-height: 116px;
+  padding: var(--space-2) var(--space-2) 6px;
+  box-shadow: inset 1px 0 0 var(--line-grid), inset 0 1px 0 var(--line-grid);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease);
+}
+
+.week:first-of-type .day,
+.headRow + .week .day {
+  box-shadow: inset 1px 0 0 var(--line-grid);
+}
+
+.day:first-child {
+  box-shadow: inset 0 1px 0 var(--line-grid);
+}
+
+.headRow + .week .day:first-child {
+  box-shadow: none;
+}
+
+.day:hover {
+  background: var(--bg-hover);
+}
+
+.day[data-off] {
+  background: color-mix(in oklab, var(--bg-sunken) 60%, var(--surface));
+}
+
+.day[data-selected] {
+  background: var(--accent-faint);
+}
+
+.day[data-today] {
+  background: color-mix(in oklab, var(--accent-soft) 60%, var(--surface));
+}
+
+.day:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.dayHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 2px;
+}
+
+.date {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  margin-left: -2px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-heading);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.day[data-today] .date {
+  padding: 0 6px;
+  background: var(--accent);
+  color: var(--white);
+}
+
+.day[data-outside] .date,
+.day[data-outside] .total {
+  color: var(--text-faint);
+}
+
+.total {
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.capacity {
+  color: var(--text-faint);
+  font-weight: var(--weight-regular, 400);
+}
+
+.marks {
+  display: grid;
+  min-width: 0;
+  padding: 0 2px;
+}
+
+.mark {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent-text);
+  font-size: var(--text-2xs);
+  line-height: var(--text-2xs-lh, 14px);
+  font-weight: var(--weight-medium);
+}
+
+.lines {
+  display: grid;
+  align-content: start;
+  gap: 1px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 20px;
+  padding: 0 4px 0 2px;
+  border-radius: var(--radius-xs);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.project {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.minutes {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.day[data-outside] .project,
+.day[data-outside] .minutes {
+  color: var(--text-faint);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 16px;
+  padding: 0 4px 0 2px;
+}
+
+.more,
+.suggestions {
+  font-size: var(--text-2xs);
+  line-height: var(--text-2xs-lh, 14px);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.suggestions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* Phone: each day is its date and total. */
+@media (max-width: 767px) {
+  .weekday {
+    padding: var(--space-2) 0;
+    text-align: center;
+  }
+
+  .day {
+    grid-template-rows: auto;
+    min-height: 56px;
+    padding: 6px 2px;
+    place-items: start center;
+  }
+
+  .dayHead {
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 0;
+  }
+
+  .date {
+    margin-left: 0;
+  }
+
+  .capacity,
+  .marks,
+  .lines,
+  .foot {
+    display: none;
+  }
+
+  .total {
+    font-size: var(--text-2xs);
+  }
+}

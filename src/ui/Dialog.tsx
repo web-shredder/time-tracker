@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { IconButton } from "./IconButton";
 import { IconClose } from "./icons";
 import styles from "./Dialog.module.css";
@@ -17,6 +17,8 @@ export type DialogProps = {
   /**
    * For a long form: the dialog scrolls inside the window and the footer stays pinned at its
    * bottom. Lists that open from fields near the end open upward when there is no room below.
+   * A dialog without it switches to this layout by itself while it is taller than the window
+   * allows at its usual position (a short window, or a form that grew).
    */
   scroll?: boolean;
 };
@@ -26,8 +28,26 @@ const FOCUSABLE =
 
 export function Dialog({ open, onClose, title, description, children, footer, width = "md", scroll = false }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descId = useId();
+  const [tall, setTall] = useState(false);
+
+  // The usual position is 12% of the window from the top; a panel that would pass the bottom edge
+  // from there takes the scrolling layout instead, so its footer stays reachable.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!open || scroll || !panel) return;
+    const measure = () => setTall(panel.offsetHeight + window.innerHeight * 0.12 + 32 > window.innerHeight);
+    measure();
+    window.addEventListener("resize", measure);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(panel);
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
+  }, [open, scroll]);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -59,7 +79,7 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
   return (
     <dialog
       ref={ref}
-      className={`${styles.dialog} ${width === "sm" ? styles.sm : width === "lg" ? styles.lg : ""} ${scroll ? styles.scroll : ""} glass-menu`}
+      className={`${styles.dialog} ${width === "sm" ? styles.sm : width === "lg" ? styles.lg : ""} ${scroll || tall ? styles.scroll : ""} glass-menu`}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
       onCancel={(e) => {
@@ -72,7 +92,7 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
       onKeyDown={onKeyDown}
     >
       {open ? (
-        <div className={styles.panel}>
+        <div ref={panelRef} className={styles.panel}>
           <header className={styles.header}>
             <h2 id={titleId} className={styles.title}>
               {title}

@@ -262,3 +262,35 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* The Asana section of New project. */
+.asana {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 480px;
+}
+
+.asanaList {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.asanaList li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+}
+
+.asanaList li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,0 +1,257 @@
+/* Forecast. The report's shared table and section styles do most of the work; these add the
+   two-line week cells, the decision gaps row and the task list. Tokens only. */
+
+.basis {
+  display: grid;
+  gap: 2px;
+  max-width: 160ch;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-height);
+  padding: 0 var(--control-pad);
+  border-radius: var(--radius-pill);
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+  font-weight: var(--weight-medium);
+}
+
+.colName {
+  width: 220px;
+}
+
+.colWhen {
+  width: 132px;
+}
+
+.colFigure {
+  width: 96px;
+}
+
+.colFigureWide {
+  width: 168px;
+}
+
+.colWeek {
+  width: 88px;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.decisionTable {
+  min-width: 620px;
+}
+
+.weekTable {
+  min-width: calc(220px + 9 * 88px);
+}
+
+/* The name column stays in view when a week table scrolls sideways. */
+.weekTable th:first-child,
+.weekTable td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+
+.weekTable td.weekCell {
+  height: auto;
+  padding-block: var(--space-2);
+}
+
+.weekFigure {
+  display: grid;
+  justify-items: end;
+  line-height: var(--text-sm-lh);
+}
+
+.weekSub {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-variant-numeric: tabular-nums;
+}
+
+.gaps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gap {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+}
+
+.gapLink {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.gapLink:hover,
+.gapLink:focus-visible {
+  text-decoration-color: currentColor;
+}
+
+.gapCount {
+  font-family: var(--font-display);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.listHead {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.taskTable {
+  min-width: 900px;
+}
+
+.taskTable td:first-child {
+  height: auto;
+  padding-block: var(--space-2);
+}
+
+.colTask {
+  width: 300px;
+}
+
+.colProject {
+  width: 220px;
+}
+
+.colPerson {
+  width: 150px;
+}
+
+.colDue {
+  width: 80px;
+}
+
+.colHours {
+  width: 96px;
+}
+
+.colBasis {
+  width: 170px;
+}
+
+.taskCell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.taskName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.external {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+  border-radius: var(--radius-xs);
+}
+
+.external:hover {
+  color: var(--text);
+}
+
+.secondary {
+  display: block;
+  padding-left: 22px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+@media (max-width: 767px) {
+  .colName {
+    width: 150px;
+  }
+
+  .weekTable {
+    min-width: calc(150px + 9 * 80px);
+  }
+
+  .colWeek {
+    width: 80px;
+  }
+}
+
+/* Decisions: a table from 768px; below it, one stacked row per decision so every figure shows. */
+.decisionList {
+  display: none;
+  margin: 0;
+  padding: var(--space-1) var(--space-4);
+  list-style: none;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.decisionItem {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) 0;
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+}
+
+.decisionItem:last-child {
+  box-shadow: none;
+}
+
+.decisionName {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.decisionLine {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+  .decisionList {
+    display: block;
+  }
+
+  .decisionCard {
+    display: none;
+  }
+}

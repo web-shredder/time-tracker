@@ -7,8 +7,11 @@ import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
 import type { Suggestion } from "../../domain/gcal/suggest";
 import type { AssistantMessage } from "../../domain/assistant/messages";
+import { resolveEntries, type ResolveEnv } from "../../domain/assistant/resolve";
+import { calendarEventRef, proposeEntriesInput } from "../../domain/assistant/schemas";
+import { applyProposal } from "../../app/w/[slug]/assistant/apply";
 import type { AskData } from "./agents/ask";
-import { logTools, type LogData } from "./agents/log";
+import { logInstructions, logTools, type LogData } from "./agents/log";
 import type { AssistantContext } from "./agents/shared";
 import { runAssistant } from "./run";
 
@@ -43,6 +46,8 @@ function suggestion(patch: Partial<Suggestion>): Suggestion {
     end: 630,
     minutes: 30,
     eventMinutes: 30,
+    startsAt: "2026-11-30T16:00:00Z",
+    endsAt: "2026-11-30T16:30:00Z",
     allDay: false,
     tentative: false,
     attendeeDomains: [],
@@ -167,5 +172,57 @@ describe("calendar_suggestions", () => {
     expect(await tool.execute!({ from: "2026-11-30", to: "2026-11-30" }, OPTS)).toMatchObject({ status: "disconnected" });
     const off = logTools(ctx, { projects: data().projects, entries: data().entries }).calendar_suggestions;
     expect(await off.execute!({ from: "2026-11-30", to: "2026-11-30" }, OPTS)).toMatchObject({ status: "off" });
+  });
+
+  it("carries the event's calendar, id, start and end through the proposal to the confirm step, which links the entry", async () => {
+    const tool = logTools(ctx, data()).calendar_suggestions;
+    const out = (await tool.execute!({ from: "2026-11-30", to: "2026-11-30" }, OPTS)) as {
+      events: { calendar_event: { calendar_id: string; event_id: string; starts_at: string; ends_at: string } }[];
+    };
+    const ref = out.events[0].calendar_event;
+    expect(ref).toEqual({ calendar_id: "primary", event_id: "ev1", starts_at: "2026-11-30T16:00:00Z", ends_at: "2026-11-30T16:30:00Z" });
+
+    // The model copies calendar_event into propose_entries, next to an entry typed by hand.
+    const input = proposeEntriesInput.parse({
+      entries: [
+        { date: "2026-11-30", project: PROJECT, task: TASK, duration: "0:30", note: "Example Client A weekly sync", calendar_event: ref },
+        { date: "2026-11-30", project: PROJECT, task: TASK, duration: "1:00", note: "Keyword review" },
+      ],
+    });
+    const env: ResolveEnv = { today: ctx.today, weekStartsOn: 1, notesRequired: true, projects, labels };
+    const resolved = resolveEntries(input, env);
+    if (!resolved.ok) throw new Error("The proposal did not resolve.");
+
+    const logged: unknown[] = [];
+    const saved: unknown[] = [];
+    const entry = { id: "44444444-4444-4444-8444-444444444444", memberId: ME, projectId: PROJECT, taskId: TASK, entryDate: "2026-11-30", minutes: 30, note: "", start: null, end: null };
+    const applied = await applyProposal(resolved.value, ME, {
+      save: async (i) => {
+        saved.push(i);
+        return { ok: true, entry };
+      },
+      remove: async () => ({ ok: true }),
+      copy: async () => ({ ok: true, entries: [], copied: 0, skipped: 0 }),
+      logCalendar: async (i) => {
+        logged.push(i);
+        return { ok: true, entry };
+      },
+    });
+    expect(applied.outcome.status).toBe("done");
+    expect(logged).toEqual([
+      {
+        link: { calendarId: "primary", eventId: "ev1", startsAt: "2026-11-30T16:00:00Z", endsAt: "2026-11-30T16:30:00Z" },
+        projectId: PROJECT,
+        taskId: TASK,
+        minutes: 30,
+        note: "Example Client A weekly sync",
+      },
+    ]);
+    expect(saved).toEqual([expect.objectContaining({ minutes: 60, note: "Keyword review" })]);
+  });
+
+  it("tells the model to copy calendar_event into the proposal", () => {
+    expect(calendarEventRef.description).toMatch(/calendar_event, copied exactly/);
+    expect(logInstructions(ctx)).toMatch(/calendar_event copied exactly/);
   });
 });

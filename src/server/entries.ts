@@ -65,7 +65,7 @@ export async function pickerFor(
   const ctx = await context(slug);
   if (!ctx) return { ok: false, error: NO_ACCESS };
   try {
-    return { ok: true, ...(await loadPicker(ctx.supabase, ctx.membership.workspaceId, memberId)) };
+    return { ok: true, ...(await loadPicker(ctx.supabase, ctx.membership.workspaceId, memberId, ctx.membership)) };
   } catch {
     return { ok: false, error: "Projects could not be loaded. Try again." };
   }

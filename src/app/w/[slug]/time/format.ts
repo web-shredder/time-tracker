@@ -79,3 +79,34 @@ export function parseTimeInput(value: string): number | null {
   if (h > 23 || min > 59) return null;
   return h * 60 + min;
 }
+
+/** "December 2026". */
+export function monthTitle(date: string): string {
+  const p = parts(date);
+  return `${MONTHS[p.m - 1]} ${p.y}`;
+}
+
+/** The first day of the month of `date` moved by `n` months ("2026-12-15", 1 is "2027-01-01"). */
+export function addMonthsTo(date: string, n: number): string {
+  const p = parts(date);
+  const d = new Date(Date.UTC(p.y, p.m - 1 + n, 1));
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * The days of a month view: whole weeks from the week that holds the 1st to the week that holds
+ * the last day, starting on the workspace's week start (28 to 42 days).
+ */
+export function monthGrid(date: string, weekStartsOn: 0 | 1): string[] {
+  const first = addMonthsTo(date, 0);
+  const last = new Date(Date.parse(`${addMonthsTo(date, 1)}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const back = (parts(first).dow - weekStartsOn + 7) % 7;
+  const start = Date.parse(`${first}T00:00:00Z`) - back * 86_400_000;
+  const out: string[] = [];
+  for (let t = start; ; t += 86_400_000) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    out.push(d);
+    if (d >= last && out.length % 7 === 0) break;
+  }
+  return out;
+}

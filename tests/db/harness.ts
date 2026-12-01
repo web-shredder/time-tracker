@@ -15,6 +15,8 @@ export type TestDb = {
    * any extra claims (such as amr, the sign-in time). Rolls back if fn throws.
    */
   asUser<T>(userId: string, fn: (sql: Sql) => Promise<T>, claims?: Record<string, unknown>): Promise<T>;
+  /** Runs fn in a transaction as the service role (no claims), as the server's service client does. */
+  asService<T>(fn: (sql: Sql) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 };
 
@@ -77,6 +79,12 @@ export async function makeDb(options: MakeDbOptions = {}): Promise<TestDb> {
           JSON.stringify({ ...claims, sub: userId, role: "authenticated" }),
         ]);
         await tx.exec("set local role authenticated");
+        return fn(runner(tx));
+      });
+    },
+    asService(fn) {
+      return pg.transaction(async (tx) => {
+        await tx.exec("set local role service_role");
         return fn(runner(tx));
       });
     },

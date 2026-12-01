@@ -19,9 +19,24 @@ const duration = z.string().min(1).max(20).describe('Hours and minutes, like "1:
 const note = z.string().max(2000).describe("The entry's note, in the person's words.");
 const entryId = z.string().uuid().describe("An entry id from find_entries.");
 
+/** The calendar event an entry is logged from, copied from calendar_suggestions. */
+export const calendarEventRef = z
+  .object({
+    calendar_id: z.string().min(1).max(300),
+    event_id: z.string().min(1).max(300),
+    starts_at: z.string().min(1).max(40),
+    ends_at: z.string().min(1).max(40),
+  })
+  .describe("Only for an entry logged from a calendar_suggestions event: that event's calendar_event, copied exactly.");
+
+/** An Asana task to attach to a new entry, copied from asana_tasks. The server checks it is linked to the project. */
+export const asanaTaskRef = z
+  .object({ gid: z.string().regex(/^[0-9]{1,30}$/), name: z.string().min(1).max(1000) })
+  .describe("Only when the person names an Asana task: that task's gid and name from asana_tasks, copied exactly.");
+
 export const proposeEntriesInput = z.object({
   entries: z
-    .array(z.object({ date: day, project, task, duration, note: note.optional() }))
+    .array(z.object({ date: day, project, task, duration, note: note.optional(), calendar_event: calendarEventRef.optional(), asana_task: asanaTaskRef.optional() }))
     .min(1)
     .max(20),
 });

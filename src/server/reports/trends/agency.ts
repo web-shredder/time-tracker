@@ -11,6 +11,7 @@ import { todayIn } from "@/domain/week";
 import { compareGroups, type GroupSeries } from "@/domain/trends/compare";
 import { atLeast, isId, type Result } from "../../act";
 import { loadGroups } from "../../group-data";
+import { loadUsageMonths } from "../usage";
 import { loadBillings, loadCapacityAdjustments, reportContext, rpcRows } from "../shared";
 import { billingLookup } from "@/domain/reports/revenue";
 import { rowsByYear, timed, TREND_ROLLOVER_HISTORY } from "./shared";
@@ -60,7 +61,7 @@ export async function loadAgencyTrends(
   extended.complete = extended.months.slice(0, -1);
   const team = atLeast(role, "admin");
   try {
-    const [allProjectMonths, allRetainers, allCapacity, groups, adjustments, allBillings] = await timed(
+    const [allProjectMonths, allRetainers, allCapacity, groups, adjustments, allBillings, allUsage] = await timed(
       `agency ${rangeKey}`,
       Promise.all([
         rowsByYear<ProjectMonthSql>(db, "trend_project_months", ws.id, extendedFrom, today, {}, null, 24),
@@ -69,6 +70,7 @@ export async function loadAgencyTrends(
         loadGroups(db, ws.id),
         team ? loadCapacityAdjustments(db, ws.id, extendedFrom, today) : Promise.resolve(undefined),
         loadBillings(db, ws.id, addMonths(extendedFrom, -TREND_ROLLOVER_HISTORY), monthEndOf(current)),
+        loadUsageMonths(db, ws.id, extendedFrom, today),
       ]),
     );
     const inGroup = projectGroup ? new Set(groups.projectGroups.find((g) => g.id === projectGroup)?.projectIds ?? []) : null;
@@ -77,6 +79,7 @@ export async function loadAgencyTrends(
     const capacity = inGroup ? null : allCapacity;
     const billings = inGroup ? allBillings.filter((b) => inGroup.has(b.projectId)) : allBillings;
     const billed = billingLookup(allBillings);
+    const usage = inGroup ? allUsage.filter((u) => inGroup.has(u.projectId)) : allUsage;
     const full = buildAgencyHealth({
       range: extended,
       today,
@@ -87,6 +90,7 @@ export async function loadAgencyTrends(
       billings,
       targetPct: ws.billableTargetPct,
       costVisible: costVisibleTo(role),
+      usage,
     });
     const changes = whatChanged(full);
     // The screen shows the chosen range only.

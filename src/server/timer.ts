@@ -8,6 +8,7 @@
 import { timerEntry } from "@/domain/timer";
 import { zonedToUtc } from "@/domain/zoned";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { checkAsanaTask } from "./asana/attach";
 import { friendlyDbError, isUuid, NOTE_MAX } from "./entry-rules";
 import { writeEntry, type EntryContext } from "./entry-write";
 import { logoUrl } from "./logos/url";
@@ -33,10 +34,12 @@ type TimerRow = {
   started_at: string;
   project: { name: string; client: { name: string; logo_path: string | null } | null } | null;
   task: { name: string } | null;
+  asana_task_gid: string | null;
+  asana_task_name: string | null;
 };
 
 const TIMER_COLUMNS =
-  "project_id, task_id, note, started_at, project:projects!inner(name, client:clients!inner(name, logo_path)), task:tasks!inner(name)";
+  "project_id, task_id, note, started_at, asana_task_gid, asana_task_name, project:projects!inner(name, client:clients!inner(name, logo_path)), task:tasks!inner(name)";
 
 async function readTimer(ctx: EntryContext): Promise<{ ok: true; timer: RunningTimer | null } | { ok: false }> {
   const { data, error } = await ctx.supabase
@@ -61,6 +64,7 @@ async function readTimer(ctx: EntryContext): Promise<{ ok: true; timer: RunningT
       clientName: data.project?.client?.name ?? "",
       clientLogoUrl: logoUrl(data.project?.client?.logo_path),
       taskName: data.task?.name ?? "Task",
+      asana: data.asana_task_gid ? { gid: data.asana_task_gid, name: data.asana_task_name ?? "" } : null,
     },
   };
 }
@@ -100,6 +104,7 @@ async function stopRunning(
       note: trimmed,
       startsAt: run.start !== null ? zonedToUtc(run.entryDate, run.start, tz) : undefined,
       endsAt: run.start !== null ? zonedToUtc(run.entryDate, run.start + run.minutes, tz) : undefined,
+      asanaTaskGid: timer.asana?.gid ?? undefined,
     },
     "timer",
   );
@@ -127,7 +132,7 @@ function cleanNote(value: unknown): string | null {
  */
 export async function startTimer(
   slug: string,
-  input: { projectId: string; taskId: string; note?: string },
+  input: { projectId: string; taskId: string; note?: string; asanaTaskGid?: string | null },
 ): Promise<TimerResult<TimerState & { stopped: Entry | null }>> {
   if (!input || !isUuid(input.projectId)) return { ok: false, error: "Choose a project." };
   if (!isUuid(input.taskId)) return { ok: false, error: "Choose a task." };
@@ -145,6 +150,8 @@ export async function startTimer(
     .maybeSingle();
   if (taskError) return { ok: false, error: "The timer could not be started. Try again." };
   if (!allowed) return { ok: false, error: "Choose a task that belongs to this project." };
+  const asana = await checkAsanaTask(ctx.supabase, ctx.membership.workspaceId, input.projectId, input.asanaTaskGid);
+  if (!asana.ok) return asana;
 
   let stopped: Entry | null = null;
   const current = await readTimer(ctx);
@@ -170,6 +177,8 @@ export async function startTimer(
       task_id: input.taskId,
       note,
       started_at: new Date().toISOString(),
+      asana_task_gid: asana.task?.gid ?? null,
+      asana_task_name: asana.task?.name ?? null,
     },
     { onConflict: "member_id" },
   );
@@ -205,7 +214,7 @@ export async function stopTimer(slug: string, opts?: { note?: string }): Promise
  */
 export async function updateTimer(
   slug: string,
-  input: { projectId: string; taskId: string; note?: string },
+  input: { projectId: string; taskId: string; note?: string; asanaTaskGid?: string | null },
 ): Promise<TimerResult<TimerState>> {
   if (!input || !isUuid(input.projectId)) return { ok: false, error: "Choose a project." };
   if (!isUuid(input.taskId)) return { ok: false, error: "Choose a task." };
@@ -223,6 +232,8 @@ export async function updateTimer(
     .maybeSingle();
   if (taskError) return { ok: false, error: "The timer could not be changed. Try again." };
   if (!allowed) return { ok: false, error: "Choose a task that belongs to this project." };
+  const asana = input.asanaTaskGid === undefined ? null : await checkAsanaTask(ctx.supabase, ctx.membership.workspaceId, input.projectId, input.asanaTaskGid);
+  if (asana && !asana.ok) return asana;
 
   const current = await readTimer(ctx);
   if (!current.ok) return { ok: false, error: "The timer could not be changed. Try again." };
@@ -231,7 +242,12 @@ export async function updateTimer(
   // Only the timer that was read: a timer restarted meanwhile in another tab is not changed.
   const { data, error } = await ctx.supabase
     .from("timers")
-    .update({ project_id: input.projectId, task_id: input.taskId, note })
+    .update({
+      project_id: input.projectId,
+      task_id: input.taskId,
+      note,
+      ...(asana ? { asana_task_gid: asana.task?.gid ?? null, asana_task_name: asana.task?.name ?? null } : {}),
+    })
     .eq("workspace_id", ctx.membership.workspaceId)
     .eq("member_id", ctx.membership.memberId)
     .eq("started_at", current.timer.startedAt)

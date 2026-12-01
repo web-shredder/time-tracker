@@ -58,10 +58,20 @@ describe("time entries", () => {
   it("exports CSV with money only when visible", () => {
     const rows = [toTimeEntryRow(entry())];
     expect(timeEntriesCsv(rows, true)).toBe(
-      "Date,Client,Project,Task,Person,Notes,Hours,Minutes,Billable,Billable rate,Billable amount\r\n" +
-        '2026-10-05,"Acme, Inc.",Retainer,Work,Olive,"\'=HYPERLINK(""x"")",1.50,90,Yes,150.01,225.02\r\n',
+      "Date,Client,Project,Task,Task group,Person,Notes,Asana task,Hours,Minutes,Billable,Billable rate,Billable amount\r\n" +
+        '2026-10-05,"Acme, Inc.",Retainer,Work,,Olive,"\'=HYPERLINK(""x"")",,1.50,90,Yes,150.01,225.02\r\n',
     );
-    expect(timeEntriesCsv(rows, false).split("\r\n")[0]).toBe("Date,Client,Project,Task,Person,Notes,Hours,Minutes,Billable");
+    expect(timeEntriesCsv(rows, false).split("\r\n")[0]).toBe("Date,Client,Project,Task,Task group,Person,Notes,Asana task,Hours,Minutes,Billable");
+  });
+
+  it("exports the task group and the Asana task of each entry", () => {
+    const rows = [
+      toTimeEntryRow(entry({ asana_task_gid: "1205", asana_task_name: "Draft, then review" })),
+      toTimeEntryRow(entry({ id: "e2", task_id: "other", asana_task_gid: null, asana_task_name: null })),
+    ];
+    const lines = timeEntriesCsv(rows, false, (taskId) => (taskId === "t" ? "Create" : null)).split("\r\n");
+    expect(lines[1]).toBe('2026-10-05,"Acme, Inc.",Retainer,Work,Create,Olive,"\'=HYPERLINK(""x"")","Draft, then review",1.50,90,Yes');
+    expect(lines[2]).toBe('2026-10-05,"Acme, Inc.",Retainer,Work,,Olive,"\'=HYPERLINK(""x"")",,1.50,90,Yes');
   });
 });
 

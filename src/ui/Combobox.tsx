@@ -54,6 +54,9 @@ export type ComboboxProps = {
 
 const ACTION_VALUE = "\u0000action";
 
+/** Fields narrower than this (px) show the selected label without its group name. */
+const NARROW_FIELD = 280;
+
 /** Case-insensitive substring match on the label, or on the group name. */
 export function filterOptions(options: ComboboxOption[], query: string): ComboboxOption[] {
   const q = query.trim().toLowerCase();
@@ -144,6 +147,13 @@ export function Combobox({
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const groupRef = useRef<HTMLSpanElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // The selected option's group name is drawn at the input's right end. Its natural width becomes
+  // the input's right padding (capped at 35% in CSS), so the label ends before the group name. In
+  // a field narrower than NARROW_FIELD the group name is left out and the label takes the width.
+  const [groupWidth, setGroupWidth] = useState(0);
+  const [narrow, setNarrow] = useState(false);
   // Moves the open list inside the viewport: left when it would pass the right edge, above the
   // field when it does not fit below and there is more room above.
   const [place, setPlace] = useState<{ shift: number; up: boolean; listMax: number | null }>({
@@ -185,6 +195,23 @@ export function Combobox({
     const listMax = height > space ? Math.max(120, Math.floor(space - chrome)) : null;
     setPlace((p) => (p.shift === shift && p.up === up && p.listMax === listMax ? p : { shift, up, listMax }));
   }, [open, sections.length]);
+
+  const wantsGroup = Boolean(selected?.group) && !open && showGroup;
+  const groupText = wantsGroup && !narrow ? (selected?.group ?? "") : "";
+  useLayoutEffect(() => {
+    const w = groupText ? Math.ceil(groupRef.current?.scrollWidth ?? 0) : 0;
+    setGroupWidth((x) => (x === w ? x : w));
+  }, [groupText]);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!wantsGroup || !root) return;
+    const measure = () => setNarrow(root.offsetWidth < NARROW_FIELD);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [wantsGroup]);
 
   function openList(nextQuery: string) {
     setQuery(nextQuery);
@@ -314,7 +341,13 @@ export function Combobox({
   }
 
   return (
-    <div className={styles.root} data-leading={selected?.leading && !open ? "" : undefined}>
+    <div
+      ref={rootRef}
+      className={styles.root}
+      data-leading={selected?.leading && !open ? "" : undefined}
+      data-group={groupText ? "" : undefined}
+      style={groupText ? ({ "--group-w": `${groupWidth}px` } as CSSProperties) : undefined}
+    >
       {selected?.leading && !open ? <span className={styles.leading}>{selected.leading}</span> : null}
       <input
         id={inputId}
@@ -337,7 +370,11 @@ export function Combobox({
         onClick={() => (open ? close() : openList(""))}
         onBlur={close}
       />
-      {selected && !open && showGroup ? <span className={styles.group}>{selected.group}</span> : null}
+      {groupText ? (
+        <span ref={groupRef} className={styles.group}>
+          {groupText}
+        </span>
+      ) : null}
       <IconChevronsUpDown className={styles.chevron} />
       <div
         ref={panelRef}

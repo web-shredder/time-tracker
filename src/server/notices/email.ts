@@ -1,5 +1,5 @@
-// Email for notices, sent through Resend's HTTP API (POST https://api.resend.com/emails) with
-// fetch, no SDK. Configuration comes from the environment:
+// Email for notices, sent through Resend's HTTP API with fetch (src/server/email/send.ts, which
+// also holds the EMAIL_DRY_RUN switch). Configuration comes from the environment:
 //   RESEND_API_KEY    a sending-only key
 //   BRAND_EMAIL_FROM  the sender, such as "Agency time tracker <notices@example.com>" (older name: NOTICE_FROM)
 //   BRAND_REPLY_TO    optional reply-to address (older name: NOTICE_REPLY_TO)
@@ -14,8 +14,10 @@
 //
 // This module has no "server-only" import so the notices script can run it under plain tsx.
 
-import { emailSender } from "@/brand/config";
 import { longDate } from "@/domain/contracts";
+import { emailConfig, escapeHtml, sendEmail, type EmailConfig, type SendResult } from "@/server/email/send";
+
+export { emailConfig, emailProviderConfigured, RESEND_URL, type EmailConfig, type SendResult } from "@/server/email/send";
 
 export type NoticeKind = "contract_notice_deadline" | "contract_ending" | "contract_expired" | "contract_auto_renewed";
 
@@ -33,28 +35,6 @@ export type NoticeEmailInput = {
 };
 
 export type NoticeRecipient = { memberId: string; name: string; email: string };
-
-export type SendResult =
-  | { sent: true; messageId: string }
-  | {
-      sent: false;
-      reason: "no_provider" | "no_address" | "rate_limited" | "quota" | "failed";
-      /** True when the next daily run should try again. */
-      retry: boolean;
-      detail?: string;
-    };
-
-export type EmailConfig = { apiKey: string; from: string; replyTo: string | null };
-
-export const RESEND_URL = "https://api.resend.com/emails";
-
-/** The provider settings, or null when RESEND_API_KEY or the sender (BRAND_EMAIL_FROM) is not set. */
-export function emailConfig(env: Record<string, string | undefined> = process.env): EmailConfig | null {
-  const apiKey = env.RESEND_API_KEY?.trim();
-  const { from, replyTo } = emailSender(env);
-  if (!apiKey || !from) return null;
-  return { apiKey, from, replyTo };
-}
 
 /** The idempotency key for one notice and one recipient. */
 export function idempotencyKey(noticeId: string, memberId: string): string {
@@ -111,10 +91,6 @@ export function noticeEmail(n: NoticeEmailInput): { subject: string; text: strin
   return { subject, text: [...lines, "", `Open the contract: ${n.link}`, ""].join("\n") };
 }
 
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
 /** A plain HTML version of the text: one paragraph per line and the link as a link. No images. */
 export function noticeHtml(n: NoticeEmailInput): string {
   const { text } = noticeEmail(n);
@@ -126,11 +102,6 @@ export function noticeHtml(n: NoticeEmailInput): string {
   return `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#1f201b">${paragraphs}<p style="margin:16px 0 0"><a href="${escapeHtml(n.link)}" style="color:#1f201b">Open the contract</a></p></body></html>`;
 }
 
-/** True when an email provider is configured. */
-export function emailProviderConfigured(env: Record<string, string | undefined> = process.env): boolean {
-  return emailConfig(env) !== null;
-}
-
 /** Sends one notice email to one workspace member. Without a provider it sends nothing. */
 export async function sendNoticeEmail(
   recipient: NoticeRecipient,
@@ -138,45 +109,11 @@ export async function sendNoticeEmail(
   opts: { noticeId: string; config?: EmailConfig | null; fetch?: typeof fetch } ,
 ): Promise<SendResult> {
   const config = opts.config === undefined ? emailConfig() : opts.config;
-  if (!config) return { sent: false, reason: "no_provider", retry: false };
-  if (!recipient.email || !recipient.email.includes("@")) return { sent: false, reason: "no_address", retry: false };
   const { subject, text } = noticeEmail(notice);
-  const doFetch = opts.fetch ?? fetch;
-  let res: Response;
-  try {
-    res = await doFetch(RESEND_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": idempotencyKey(opts.noticeId, recipient.memberId),
-      },
-      body: JSON.stringify({
-        from: config.from,
-        to: [recipient.email],
-        ...(config.replyTo ? { reply_to: config.replyTo } : {}),
-        subject,
-        text,
-        html: noticeHtml(notice),
-      }),
-    });
-  } catch (e) {
-    return { sent: false, reason: "failed", retry: true, detail: `Network error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300) };
-  }
-  let body: { id?: string; name?: string; message?: string } = {};
-  try {
-    body = (await res.json()) as typeof body;
-  } catch {
-    body = {};
-  }
-  if (res.ok && body.id) return { sent: true, messageId: body.id };
-  const detail = `${res.status} ${body.name ?? ""} ${body.message ?? ""}`.trim().slice(0, 300);
-  if (res.status === 429) {
-    const quota = body.name === "daily_quota_exceeded" || body.name === "monthly_quota_exceeded";
-    return { sent: false, reason: quota ? "quota" : "rate_limited", retry: true, detail };
-  }
-  // A server error at the provider may pass; anything else (bad request, bad key) will not.
-  return { sent: false, reason: "failed", retry: res.status >= 500, detail };
+  return sendEmail(
+    { to: recipient.email, subject, text, html: noticeHtml(notice), idempotencyKey: idempotencyKey(opts.noticeId, recipient.memberId) },
+    { config, fetch: opts.fetch },
+  );
 }
 
 /** Days a delivery may stay pending before it is recorded as failed. */

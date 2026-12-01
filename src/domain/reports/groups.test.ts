@@ -63,6 +63,11 @@ describe("mergeTaskGroupRows", () => {
 const client = (id: string, name: string, minutes: number, fee: number, cost: number | null, over = 0): EfficiencyClientRow => ({
   clientId: id,
   clientName: name,
+  peopleCostCents: cost,
+  aiCostCents: cost === null ? null : 0,
+  aiRequests: 0,
+  aiTokensIn: 0,
+  aiTokensOut: 0,
   minutes,
   billableMinutes: minutes,
   retainerFeeCents: fee,

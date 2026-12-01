@@ -9,6 +9,8 @@ export type RunningTimer = {
   clientName: string;
   clientLogoUrl: string | null;
   taskName: string;
+  /** The Asana task the timer's entry will be attached to. */
+  asana?: { gid: string; name: string } | null;
 };
 
 export type TimerState = {

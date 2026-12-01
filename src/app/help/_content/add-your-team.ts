@@ -46,14 +46,17 @@ export const addYourTeam: Guide = {
         },
         {
           do: "Press **Invite person**.",
-          see: "The person is listed with the word Invited beside their name.",
-          image: { src: "add-your-team/03-invited.webp", alt: "The People list with a new person marked Invited." },
+          see: "The person is listed with Invited, or with Invitation sent and the date, beside their name.",
+          image: { src: "add-your-team/03-invited.webp", alt: "The People list with new people marked Invitation sent and the date." },
         },
         {
-          do: "Send the person the web address of the time tracker, with a note to sign in with Google using the address you entered.",
+          do: "If the screen shows **Send them this link**, press **Copy** and send the link to the person, with a note to sign in with Google using the address you entered.",
         },
       ],
-      after: ["Note: The time tracker does not email the invitation. The person joins the first time they sign in with that address."],
+      after: [
+        "Note: If your time tracker is set up to send email, it emails the invitation with the link, and the person's row shows the date it was sent. If it is not, the screen shows the link for you to send.",
+        "The person joins the first time they sign in with that address. To send the email again, or to copy the link later, point at the person's row on the Team screen and press **Send again** or **Copy invitation link**.",
+      ],
     },
     {
       id: "domain",

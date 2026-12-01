@@ -58,3 +58,33 @@ describe("WeekCalendar entries over 24 hours", () => {
     expect(screen.getByRole("button", { name: /9:00 AM to 10:00 AM/ })).toBeTruthy();
   });
 });
+
+describe("WeekCalendar Asana task link", () => {
+  const withTask = (start: number | null): Entry => ({ ...entry("a", 60, start), asana: { gid: "1205", name: "Draft the brief" } });
+
+  it("links the entry's Asana task in a new tab, for timed and untimed entries", () => {
+    draw([withTask(540), { ...withTask(null), id: "b" }]);
+    const links = screen.getAllByRole("link", { name: "Open Asana task Draft the brief" });
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link.getAttribute("href")).toBe("https://app.asana.com/0/0/1205");
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toContain("noopener");
+    }
+  });
+
+  it("does not start a drag or open the entry from the link, and the entry opens with Enter", () => {
+    const { onOpen, onChange } = draw([withTask(540)]);
+    const link = screen.getByRole("link", { name: "Open Asana task Draft the brief" });
+    fireEvent.pointerDown(link, { button: 0, pointerId: 1, pointerType: "mouse", clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 60, clientY: 90 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 60, clientY: 90 });
+    fireEvent.keyDown(link, { key: "Enter" });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
+    const block = screen.getByRole("button", { name: /9:00 AM to 10:00 AM/ });
+    expect(block.tabIndex).toBe(0);
+    fireEvent.keyDown(block, { key: "Enter" });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+});

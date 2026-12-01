@@ -12,6 +12,9 @@ import { Button } from "@/ui/Button";
 import { IconButton } from "@/ui/IconButton";
 import { IconAdd, IconCopy, IconFetch, IconMarkAllRead, IconNext, IconPrevious } from "@/ui/icons";
 import { buttonClass } from "@/ui/Button";
+import Link from "next/link";
+import { IconAiUsage } from "@/ui/icons";
+import { Tooltip } from "@/ui/Tooltip";
 import type { Suggestion } from "@/domain/gcal/suggest";
 import { applyCalendarChange, dismissCalendarEvent, hideCalendarTitle, logCalendarEvents } from "@/server/calendar/actions";
 import type { CalendarData, LogItem } from "@/server/calendar/types";
@@ -32,10 +35,11 @@ import { EntryDialog, type DialogState, type EntryValues } from "./EntryDialog";
 import { QuickEntry } from "./QuickEntry";
 import { taskForProject } from "./TaskPicker";
 import { WeekCalendar, type EntryPatch } from "./WeekCalendar";
-import { dayTitle, weekTitle } from "./format";
+import { addMonthsTo, dayTitle, monthGrid, monthTitle, weekTitle } from "./format";
+import { MonthCalendar } from "./MonthCalendar";
 import styles from "./time.module.css";
 
-export type View = "day" | "week";
+export type View = "day" | "week" | "month";
 
 type Picker = { projects: PickerProject[]; labels: Labels };
 
@@ -49,6 +53,8 @@ type Props = {
   people: Person[];
   canPickPerson: boolean;
   initial: { date: string; view: View | null; personId: string; entries: Entry[]; picker: Picker };
+  /** The workspace's holidays by date, for the month view. */
+  holidays?: Record<string, string>;
   /** The person's Google Calendar data for the first week, or null when the feature is off. */
   calendar: CalendarData | null;
 };
@@ -61,6 +67,7 @@ const CALENDAR_MESSAGES: Record<string, { message: string; tone?: "error" }> = {
 };
 
 const PHONE = "(max-width: 767px)";
+const EMPTY_HOLIDAYS: Record<string, string> = {};
 
 function subscribePhone(cb: () => void) {
   const mq = window.matchMedia(PHONE);
@@ -120,7 +127,9 @@ export function TimeScreen(props: Props) {
 
   const view: View = viewParam ?? (isPhone ? "day" : "week");
   const days = useMemo(() => weekOf(date, weekStartsOn), [date, weekStartsOn]);
-  const weekKey = `${days[0]}|${personId}`;
+  // The days whose entries are loaded: the week, or in month view the month's whole weeks.
+  const range = useMemo(() => (view === "month" ? monthGrid(date, weekStartsOn) : days), [view, date, weekStartsOn, days]);
+  const weekKey = `${range[0]}|${range[range.length - 1]}|${personId}`;
   const loadedWeek = useRef(weekKey);
   const loadedPerson = useRef(personId);
   const request = useRef(0);
@@ -135,16 +144,22 @@ export function TimeScreen(props: Props) {
     return t;
   }, [entries]);
   const weekEntries = entries.filter((e) => e.entryDate >= days[0] && e.entryDate <= days[6]);
-  const weekTotal = weekEntries.reduce((s, e) => s + e.minutes, 0);
-  const weekCapacity = capacities.reduce((s, c) => s + c, 0);
+  const monthKey = date.slice(0, 7);
+  const monthEntries = view === "month" ? entries.filter((e) => e.entryDate.startsWith(monthKey)) : weekEntries;
+  const holidays = props.holidays ?? EMPTY_HOLIDAYS;
+  const weekTotal = (view === "month" ? monthEntries : weekEntries).reduce((s, e) => s + e.minutes, 0);
+  const weekCapacity =
+    view === "month"
+      ? range.filter((d) => d.startsWith(monthKey) && !holidays[d]).reduce((s, d) => s + capacityOn(d, weekly), 0)
+      : capacities.reduce((s, c) => s + c, 0);
   const dayTotal = totals[date] ?? 0;
 
   // ---- Google Calendar suggestions: the viewer's own events, on their own screen only.
   const ownScreen = personId === viewerId;
   const cal = useCalendar({
     slug,
-    from: days[0],
-    to: days[6],
+    from: range[0],
+    to: range[range.length - 1],
     active: ownScreen && props.calendar !== null,
     timezone,
     entries,
@@ -214,7 +229,7 @@ export function TimeScreen(props: Props) {
       const v = q.get("view");
       const p = q.get("person");
       setDate(w && isIsoDate(w) ? w : props.today);
-      setViewParam(v === "day" || v === "week" ? v : null);
+      setViewParam(v === "day" || v === "week" || v === "month" ? v : null);
       setPersonId(p && people.some((x) => x.id === p) ? p : viewerId);
     }
     window.addEventListener("popstate", onPop);
@@ -228,7 +243,7 @@ export function TimeScreen(props: Props) {
     const personChanged = loadedPerson.current !== personId;
     setLoading(true);
     Promise.all([
-      listEntries(slug, personId, days[0], days[6]),
+      listEntries(slug, personId, range[0], range[range.length - 1]),
       personChanged ? pickerFor(slug, personId) : Promise.resolve(null),
     ]).then(([list, nextPicker]) => {
       if (id !== request.current) return;
@@ -248,7 +263,7 @@ export function TimeScreen(props: Props) {
         } else toast.show({ message: nextPicker.error, tone: "error" });
       }
     });
-  }, [weekKey, personId, days, slug, toast]);
+  }, [weekKey, personId, range, slug, toast]);
 
   // A stopped timer (this tab or another) adds its entry when it belongs to the shown person.
   useEffect(() => {
@@ -290,6 +305,8 @@ export function TimeScreen(props: Props) {
       note: values.note,
       startsAt: values.start !== null ? zonedToUtc(values.entryDate, values.start, timezone) : undefined,
       endsAt: values.start !== null && values.end !== null ? zonedToUtc(values.entryDate, values.end, timezone) : undefined,
+      ...(values.asana !== undefined ? { asanaTaskGid: values.asana?.gid ?? null } : {}),
+      ...(values.billable !== undefined ? { billable: values.billable } : {}),
     }),
     [personId, timezone],
   );
@@ -579,6 +596,7 @@ export function TimeScreen(props: Props) {
   const step = useCallback(
     (direction: 1 | -1) => {
       if (view === "day") go({ date: addDays(date, direction) });
+      else if (view === "month") go({ date: addMonthsTo(date, direction) });
       else go({ date: addDays(date, 7 * direction) });
     },
     [view, date, go],
@@ -603,6 +621,8 @@ export function TimeScreen(props: Props) {
         go({ view: "day" }, "replace");
       } else if (key === "w") {
         go({ view: "week" }, "replace");
+      } else if (key === "m") {
+        go({ view: "month" }, "replace");
       }
     }
     window.addEventListener("keydown", onKey);
@@ -669,14 +689,17 @@ export function TimeScreen(props: Props) {
     }
   }
 
-  const stepLabel = view === "day" ? "day" : "week";
+  const stepLabel = view;
+  const timeOffProjects = new Set(picker.projects.filter((p) => p.type === "time_off").map((p) => p.id));
+  const suggestionCounts: Record<string, number> = {};
+  for (const x of cal.suggestions) suggestionCounts[x.date] = (suggestionCounts[x.date] ?? 0) + 1;
   const isAuto = viewParam === null;
 
   return (
     <section className={styles.screen} aria-busy={loading || undefined}>
       <header className={styles.toolbar}>
         <div className={styles.heading}>
-          <h1 className={styles.title}>{view === "day" ? dayTitle(date) : weekTitle(days)}</h1>
+          <h1 className={styles.title}>{view === "day" ? dayTitle(date) : view === "month" ? monthTitle(date) : weekTitle(days)}</h1>
           {canPickPerson ? (
             <div className={styles.sub}>
               <Select
@@ -699,7 +722,7 @@ export function TimeScreen(props: Props) {
             <span style={{ width: `${weekCapacity ? Math.min(100, Math.round((weekTotal / weekCapacity) * 100)) : 0}%` }} />
           </span>
           <span className={styles.figureLabel}>
-            of <span className="tabular">{formatDuration(weekCapacity)}</span> logged this week
+            of <span className="tabular">{formatDuration(weekCapacity)}</span> logged this {view === "month" ? "month" : "week"}
           </span>
         </p>
         <div className={styles.controls}>
@@ -719,9 +742,15 @@ export function TimeScreen(props: Props) {
               items={[
                 { value: "day", label: "Day" },
                 { value: "week", label: "Week" },
+                { value: "month", label: "Month" },
               ]}
             />
           </div>
+          <Tooltip label="AI usage">
+            <Link href={`/w/${slug}/time/usage`} className={buttonClass("secondary", "sm", true)} aria-label="AI usage">
+              <IconAiUsage size={16} />
+            </Link>
+          </Tooltip>
           <span className={styles.spacer} />
           {calStatus === "disconnected" && ownScreen ? (
             <a href={`/api/google/calendar/start?w=${encodeURIComponent(slug)}`} className={buttonClass("secondary", "sm")}>
@@ -731,7 +760,7 @@ export function TimeScreen(props: Props) {
           ) : null}
           {calStatus === "connected" && ownScreen ? (
             <>
-              {rememberedCount >= 2 ? (
+              {rememberedCount >= 2 && view !== "month" ? (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -754,7 +783,7 @@ export function TimeScreen(props: Props) {
               />
             </>
           ) : null}
-          <IconButton
+          {view === "month" ? null : <IconButton
             size="sm"
             variant="secondary"
             icon={<IconCopy size={16} />}
@@ -770,7 +799,7 @@ export function TimeScreen(props: Props) {
             }}
             loading={copying}
             aria-disabled={targetHasEntries || loading || undefined}
-          />
+          />}
           <Button
             variant={timerRunning ? "secondary" : "highlight"}
             size="sm"
@@ -814,13 +843,33 @@ export function TimeScreen(props: Props) {
             setQuickTask(p ? taskForProject(p, null) : null);
           }}
         />
-        {weekEntries.length === 0 && !loading ? (
+        {view === "month" ? (
+          monthEntries.length === 0 && !loading ? (
+            <p className={styles.hint}>No entries this month. Choose a day, then enter a duration above and press Enter.</p>
+          ) : null
+        ) : weekEntries.length === 0 && !loading ? (
           <p className={styles.hint}>
             No entries this week. Enter a duration above and press Enter, or drag on the calendar to add a timed entry.
           </p>
         ) : null}
       </div>
 
+      {view === "month" ? (
+        <MonthCalendar
+          days={range}
+          month={monthKey}
+          today={today}
+          selected={date}
+          entries={entries}
+          labels={picker.labels}
+          capacityOf={(d) => (holidays[d] ? 0 : capacityOn(d, weekly))}
+          holidays={holidays}
+          timeOffProjects={timeOffProjects}
+          suggestionCounts={calStatus === "connected" && ownScreen ? suggestionCounts : null}
+          onSelect={(d) => go({ date: d }, "replace")}
+          onOpen={(d) => go({ date: d, view: "day" })}
+        />
+      ) : null}
       {view === "week" || isAuto ? (
         <div className={isAuto ? styles.autoWeek : undefined} data-view="week">
           <WeekCalendar

@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { syncInstallAdmins } from "@/server/install/admins";
+import { installationLimit } from "@/server/invitations/send";
 import { InstallScreen, type InstallWorkspace } from "./InstallScreen";
 
 export const metadata: Metadata = { title: "Installation" };
@@ -24,7 +25,7 @@ export default async function InstallPage() {
   const { data: isAdmin } = await db.rpc("is_install_admin");
   if (isAdmin !== true) notFound();
 
-  const [overview, workspaces] = await Promise.all([db.rpc("install_overview"), db.rpc("install_workspaces")]);
+  const [overview, workspaces, invitations] = await Promise.all([db.rpc("install_overview"), db.rpc("install_workspaces"), db.rpc("install_invitation_counts")]);
   if (overview.error) throw new Error(`Could not read the installation settings: ${overview.error.message}`);
   if (workspaces.error) throw new Error(`Could not read the workspaces: ${workspaces.error.message}`);
   const o = overview.data as { mode: "open" | "invite"; creators: { email: string; added_at: string }[] };
@@ -35,6 +36,13 @@ export default async function InstallPage() {
       home={session.memberships[0] ? `/w/${session.memberships[0].slug}/time` : "/start"}
       mode={o.mode}
       creators={o.creators.map((c) => c.email)}
+      invitationLimit={installationLimit()}
+      invitationDays={((invitations.data ?? []) as Record<string, unknown>[]).map((r) => ({
+        workspaceId: String(r.workspace_id),
+        workspaceName: String(r.workspace_name),
+        day: String(r.day).slice(0, 10),
+        emails: Number(r.emails),
+      }))}
       workspaces={(workspaces.data as Record<string, unknown>[]).map(
         (w): InstallWorkspace => ({
           id: String(w.id),

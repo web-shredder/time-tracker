@@ -17,6 +17,7 @@ import { updateAssistantLimit } from "@/server/assistant/settings";
 import { updateNoticeSettings } from "@/server/notices/settings";
 import type { HolidayRow } from "@/server/holidays";
 import { Holidays } from "./Holidays";
+import { ReminderSettings, type ReminderSettingsValue } from "./ReminderSettings";
 import { HelpButton } from "@/app/help/HelpLink";
 import { DeleteWorkspace, type PendingDeletion } from "../_deletion/DeleteWorkspace";
 import deletionStyles from "../_deletion/deletion.module.css";
@@ -24,7 +25,8 @@ import { DEADLINE_MILESTONES, END_MILESTONES, type NoticeSettings } from "@/doma
 import { Switch } from "@/ui/Switch";
 import { Button } from "@/ui/Button";
 import { IconButton } from "@/ui/IconButton";
-import { IconClose, IconDelete, IconFetch, IconExport, IconImport, IconLock, IconUnlock, IconUploadImage } from "@/ui/icons";
+import { IconAiUsage, IconApiToken, IconClose, IconDelete, IconFetch, IconExport, IconImport, IconLock, IconUnlock, IconUploadImage } from "@/ui/icons";
+import { AsanaMark } from "@/ui/AsanaMark";
 import { Logo } from "@/ui/Logo";
 import { Dialog } from "@/ui/Dialog";
 import { Field, Input } from "@/ui/Field";
@@ -64,7 +66,10 @@ export function SettingsScreen({
   unconfirmedEmails = 0,
   holidays = [],
   thisYear,
+  reminders,
 }: {
+  /** Timesheet reminder settings. */
+  reminders?: ReminderSettingsValue;
   /** The workspace's holidays, every year. */
   holidays?: HolidayRow[];
   /** The current year in the workspace's time zone. */
@@ -128,12 +133,35 @@ export function SettingsScreen({
         >
           <NoticesForm slug={slug} canEdit={canEdit} settings={notices} noticeTeamId={noticeTeamId} teams={teams} emailFrom={emailFrom} unconfirmed={unconfirmedEmails} />
         </Section>
+        {reminders ? (
+          <Section title="Timesheet reminder" note="A weekly email to each person who logged less than their capacity for the week.">
+            <ReminderSettings slug={slug} canEdit={canEdit} value={reminders} emailOn={emailFrom !== null} timezone={workspace.timezone} />
+          </Section>
+        ) : null}
         {assistant ? (
           <Section
             title="Assistant"
             note="The assistant stops answering for the rest of the calendar month when its spend reaches this limit."
           >
             <AssistantLimit slug={slug} assistant={assistant} />
+          </Section>
+        ) : null}
+        {canEdit ? (
+          <Section title="Integrations and AI usage" note="Asana tasks on entries and in the forecast, the prices of AI models, and tokens for posting AI usage.">
+            <div className={styles.stack}>
+              <Link href={`/w/${slug}/settings/integrations`} className={styles.actionLink}>
+                <AsanaMark size={16} />
+                Asana
+              </Link>
+              <Link href={`/w/${slug}/settings/ai-models`} className={styles.actionLink}>
+                <IconAiUsage size={16} />
+                AI models
+              </Link>
+              <Link href={`/w/${slug}/settings/api-tokens`} className={styles.actionLink}>
+                <IconApiToken size={16} />
+                API tokens
+              </Link>
+            </div>
           </Section>
         ) : null}
         {canImport ? (

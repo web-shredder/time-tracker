@@ -34,9 +34,10 @@ export default async function TimeReportPage({ params, searchParams }: PageProps
   const sort = (TIME_SORTS as string[]).includes(param(query.sort)) ? (param(query.sort) as TimeSort) : "date";
   const desc = param(query.dir) !== "asc";
   const page = Math.max(1, Math.floor(Number(param(query.page)) || 1));
+  const withUsage = param(query.usage) === "1";
 
   const [result, options] = await Promise.all([
-    loadTimeReport(slug, { filter, groupBy, thenBy, sort, desc, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
+    loadTimeReport(slug, { filter, groupBy, thenBy, sort, desc, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE, usage: withUsage && view === "groups" }),
     loadReportOptions(slug),
   ]);
   if (!result.ok) return <ReportError title="Time" message={result.error} />;
@@ -52,6 +53,7 @@ export default async function TimeReportPage({ params, searchParams }: PageProps
       page={page}
       pageSize={PAGE_SIZE}
       rollup={rollup}
+      withUsage={withUsage}
     />
   );
 }

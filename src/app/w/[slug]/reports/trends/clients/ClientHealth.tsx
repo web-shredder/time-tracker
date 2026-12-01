@@ -22,6 +22,8 @@ import { useQueryNav } from "../../_parts/controls";
 import { Switch } from "@/ui/Switch";
 import styles from "../../reports.module.css";
 import own from "../trends.module.css";
+import { Tooltip } from "@/ui/Tooltip";
+import { aiMoney, usageHref } from "../../../_usage/format";
 
 const FLAG_ICON: Record<ClientFlagKind, ReactNode> = {
   over: <IconOver size={16} />,
@@ -44,6 +46,7 @@ const COLUMNS: ColumnSpec[] = [
   { key: "fee", width: 124, hide: "narrow" },
   { key: "over", width: 104, hide: "desktop" },
   { key: "share", width: 88, hide: "wide" },
+  { key: "ai", width: 116, hide: "wide" },
   { key: "last", width: 104, hide: "tablet" },
   { key: "contract", width: 128, hide: "wide" },
 ];
@@ -137,6 +140,9 @@ function Clients({ slug, role, trends }: { slug: string; role: Role; trends: Cli
                 </HeadCell>
                 <HeadCell sizing={sizing} col="share" label="Share of hours" className={styles.num}>
                   Share
+                </HeadCell>
+                <HeadCell sizing={sizing} col="ai" label="AI share of work" className={styles.num}>
+                  AI share of work
                 </HeadCell>
                 <HeadCell sizing={sizing} col="last" label="Days since last entry" className={styles.num}>
                   Last entry
@@ -260,6 +266,21 @@ function ClientRow({
         </td>
         <td {...td("over", styles.num)}>{row.monthsWithAllotment > 0 ? `${row.monthsOver} of ${row.monthsWithAllotment}` : null}</td>
         <td {...td("share", styles.num)}>{row.agencyShare !== null && row.agencyShare > 0 ? percent(row.agencyShare) : null}</td>
+        <td {...td("ai", styles.num)}>
+          {row.ai.requests > 0 ? (
+            <Tooltip
+              label={
+                row.ai.costCents !== null
+                  ? `${aiMoney(row.ai.costCents)} of AI cost, ${row.ai.share !== null ? percent(row.ai.share) : "none"} of the client's cost`
+                  : `${row.ai.requests.toLocaleString("en-US")} AI requests in the range`
+              }
+            >
+              <Link className={styles.figureLink} href={usageHref(slug, { from: row.filter.from, to: row.filter.to, client: child || !subRows?.length ? row.clientId : null })}>
+                {row.ai.share !== null ? percent(row.ai.share) : `${row.ai.requests.toLocaleString("en-US")} requests`}
+              </Link>
+            </Tooltip>
+          ) : null}
+        </td>
         <td {...td("last", styles.num)}>
           {row.daysSinceLastEntry !== null ? (
             <span title={row.lastEntryOn ? formatDate(row.lastEntryOn) : undefined}>

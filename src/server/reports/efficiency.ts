@@ -9,6 +9,7 @@ import { groupLookup, loadGroups } from "../group-data";
 import { loadBillings, reportContext, rpcRows } from "./shared";
 import { billingLookup } from "@/domain/reports/revenue";
 import { parseProjectMonths, type ProjectMonthSql } from "@/domain/trends/sql";
+import { loadUsageMonths } from "./usage";
 
 export type { EfficiencyClientRow, EfficiencyReport, InternalProjectRow } from "@/domain/reports/efficiency";
 export type { EntryFilter } from "@/domain/reports/filter";
@@ -37,10 +38,11 @@ export async function loadEfficiencyReport(
   if (!c.ok) return c;
   const { db, ws, role } = c.ctx;
   try {
-    let [projects, retainers, billings] = await Promise.all([
+    let [projects, retainers, billings, usage] = await Promise.all([
       rpcRows<EfficiencyProjectSql>(db, "report_efficiency_projects", { p_ws: ws.id, p_from: from, p_to: monthEndOf(to) }),
       rpcRows<RetainerMonthSql>(db, "report_retainer_months", { p_ws: ws.id, p_from: historyStart(from), p_to: monthEndOf(to) }),
       loadBillings(db, ws.id, historyStart(from), monthEndOf(to)),
+      loadUsageMonths(db, ws.id, from, monthEndOf(to)),
     ]);
     // A billed month of an hourly project replaces its amount at rate, so those months' amounts
     // are read per month (only when such a month exists).
@@ -56,6 +58,7 @@ export async function loadEfficiencyReport(
       projects = projects.filter((p) => inGroups(p.project_id, groupIds, map));
       retainers = retainers.filter((r) => inGroups(r.project_id, groupIds, map));
       billings = billings.filter((b) => inGroups(b.projectId, groupIds, map));
+      usage = usage.filter((u) => inGroups(u.projectId, groupIds, map));
     }
     const report = buildEfficiencyReport({
       fromMonth: from,
@@ -64,6 +67,7 @@ export async function loadEfficiencyReport(
       histories: retainerHistories(retainers, billingLookup(billings)),
       billings,
       hourlyMonths,
+      usage,
       costVisible: costVisibleTo(role),
       allProjects: atLeast(role, "admin"),
     });

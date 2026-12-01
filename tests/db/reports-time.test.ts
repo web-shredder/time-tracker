@@ -140,10 +140,10 @@ describe("Time report", () => {
     const rows = await entries(f.users.owner, { ...range, projectIds: [f.projects.acmeSite] }, "date", false);
     expect(timeEntriesCsv(rows.map(toTimeEntryRow), true)).toBe(
       [
-        "Date,Client,Project,Task,Person,Notes,Hours,Minutes,Billable,Billable rate,Billable amount",
-        "2026-08-06,Acme,Acme site build,Work,Arlo,Work,4.00,240,Yes,100.00,400.00",
-        "2026-09-11,Acme,Acme site build,Work,Mia,\"'-1 hour, fixed\",2.00,120,Yes,100.00,200.00",
-        "2026-10-08,Acme,Acme site build,Work,Olive,'=1+1,1.00,60,Yes,150.00,150.00",
+        "Date,Client,Project,Task,Task group,Person,Notes,Asana task,Hours,Minutes,Billable,Billable rate,Billable amount",
+        "2026-08-06,Acme,Acme site build,Work,,Arlo,Work,,4.00,240,Yes,100.00,400.00",
+        "2026-09-11,Acme,Acme site build,Work,,Mia,\"'-1 hour, fixed\",,2.00,120,Yes,100.00,200.00",
+        "2026-10-08,Acme,Acme site build,Work,,Olive,'=1+1,,1.00,60,Yes,150.00,150.00",
         "",
       ].join("\r\n"),
     );

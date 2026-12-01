@@ -10,6 +10,8 @@ import { ProjectScreen, type ProjectData } from "./ProjectScreen";
 import { loadGroups } from "@/server/group-data";
 import { monthStart } from "@/server/act";
 import { loadProjectBillings } from "@/server/billings";
+import { loadProjectAsana } from "@/server/asana/project";
+import { loadProjectUsage } from "@/server/usage/project";
 
 export const metadata: Metadata = { title: "Project" };
 
@@ -137,6 +139,10 @@ export default async function ProjectPage({
   // Billed amounts: owner and admin, and a manager of the project, on client work.
   const billingVisible = BILLABLE.includes(p.type as string) && (atLeast(m.role, "admin") || managesItEarly);
   const billing = billingVisible ? await loadProjectBillings(slug, id) : null;
+  const [asana, usage] = await Promise.all([
+    loadProjectAsana(slug, db, ws, id, { from: monthFrom, to: nextMonth }, atLeast(m.role, "admin")),
+    loadProjectUsage(slug, db, m, id, monthFrom, today),
+  ]);
   const taskRows = (tasks.data ?? []) as { id: string; name: string; billable_default: boolean; archived_at: string | null }[];
 
   const data: ProjectData = {
@@ -199,6 +205,7 @@ export default async function ProjectPage({
       renewedFrom: (c.renewed_from as string | null) ?? null,
     })),
     billing: billing && billing.ok ? { months: billing.months, currentMonth: billing.currentMonth, canEdit: atLeast(m.role, "admin") } : null,
+    asana,
     contractPeople: memberRows.map((r) => ({ id: r.id, name: r.name || r.email, avatarUrl: r.avatar_url, archived: r.archived_at !== null })),
     today,
   };
@@ -212,6 +219,7 @@ export default async function ProjectPage({
       seesMoney={seesMoney}
       showContract={contractsVisible && canEdit}
       initialTab={typeof tab === "string" ? tab : undefined}
+      usage={usage}
     />
   );
 }

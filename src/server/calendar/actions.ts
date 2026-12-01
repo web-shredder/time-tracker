@@ -267,13 +267,29 @@ async function saveRule(ctx: Ctx, kind: "title" | "recurring", value: string, pr
   }
 }
 
+/** True when two ISO 8601 strings name the same instant (or are the same all-day date). */
+function sameInstant(a: unknown, b: string): boolean {
+  if (typeof a !== "string") return false;
+  if (a === b) return true;
+  const x = Date.parse(a);
+  const y = Date.parse(b);
+  return Number.isFinite(x) && x === y;
+}
+
 /**
  * Logs calendar events as the person's entries, each with source "calendar" and a link to its
  * event, so the event is not suggested again. The date and start come from the cached event;
  * the duration is the event's length rounded to 5 minutes unless the person changed it. Each item
  * succeeds or fails on its own (a closed month or an archived project refuses that item only).
+ * The assistant's confirm step calls this too, with source "assistant", so its entries are
+ * linked to their events in the same way.
  */
-export async function logCalendarEvents(slug: string, items: LogItem[]): Promise<Result<{ results: ItemResult[] }>> {
+export async function logCalendarEvents(
+  slug: string,
+  items: LogItem[],
+  opts: { source?: "calendar" | "assistant" } = {},
+): Promise<Result<{ results: ItemResult[] }>> {
+  const source = opts.source === "assistant" ? "assistant" : "calendar";
   if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ITEMS) return { ok: false, error: "Choose the events to log." };
   const ctx = await context(slug);
   if (!ctx) return { ok: false, error: NO_ACCESS };
@@ -300,6 +316,10 @@ export async function logCalendarEvents(slug: string, items: LogItem[]): Promise
       continue;
     }
     const event = toEvent(row);
+    if (item.expected && !(sameInstant(item.expected.startsAt, event.startsAt) && sameInstant(item.expected.endsAt, event.endsAt))) {
+      refuse("This calendar event has moved since it was suggested. Ask again for the new time.");
+      continue;
+    }
     const note = typeof item.note === "string" ? item.note.trim().slice(0, NOTE_MAX) : "";
     const length = (Date.parse(event.endsAt) - Date.parse(event.startsAt)) / 60_000;
 
@@ -338,7 +358,7 @@ export async function logCalendarEvents(slug: string, items: LogItem[]): Promise
     const res = await writeEntry(
       ctx,
       { memberId: me, projectId: item.projectId, taskId: item.taskId, entryDate, minutes, note, startsAt, endsAt },
-      "calendar",
+      source,
       { calendarId: event.calendarId, eventId: event.googleEventId, startsAt: event.startsAt, endsAt: event.endsAt },
     );
     if (!res.ok) {

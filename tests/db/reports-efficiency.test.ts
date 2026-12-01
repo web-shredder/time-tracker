@@ -81,14 +81,14 @@ describe("Efficiency report", () => {
     const admin = await report(f.users.admin, false, true);
     expect(admin.totals).toEqual(owner.totals);
     expect(admin.internal).toEqual(owner.internal);
-    const hidden = { costCents: null, marginCents: null, marginPerHourCents: null, overAllotmentCostCents: null };
+    const hidden = { costCents: null, peopleCostCents: null, aiCostCents: null, marginCents: null, marginPerHourCents: null, overAllotmentCostCents: null };
     const byFeePerHour = owner.clients
       .map((c) => ({ ...c, ...hidden }))
       .sort((a, b) => (a.effectiveHourlyRateCents ?? Infinity) - (b.effectiveHourlyRateCents ?? Infinity));
     expect(admin.clients).toEqual(byFeePerHour);
     // Asking for cost does not produce it: the database returns none to an admin.
     for (const c of (await report(f.users.admin, true)).clients) {
-      expect([c.costCents, c.marginCents, c.marginPerHourCents, c.overAllotmentCostCents]).toEqual([null, null, null, null]);
+      expect([c.costCents, c.peopleCostCents, c.aiCostCents, c.marginCents, c.marginPerHourCents, c.overAllotmentCostCents]).toEqual([null, null, null, null, null, null]);
     }
   });
 

@@ -19,6 +19,10 @@ const NO_PERMISSION = /permission|Only an owner|Only an installation/;
  */
 const WORKSPACE_TABLES = [
   "app.task_standardization_runs",
+  "public.api_tokens",
+  "public.asana_connections",
+  "public.asana_project_syncs",
+  "public.asana_tasks",
   "public.assistant_usage",
   "public.audit_log",
   "public.calendar_connections",
@@ -26,11 +30,14 @@ const WORKSPACE_TABLES = [
   "public.calendar_rules",
   "public.clients",
   "public.import_runs",
+  "public.invitation_sends",
   "public.member_rates",
   "public.members",
+  "public.model_prices",
   "public.month_locks",
   "public.notice_reads",
   "public.notices",
+  "public.project_asana_links",
   "public.project_billings",
   "public.project_contracts",
   "public.project_group_links",
@@ -42,6 +49,7 @@ const WORKSPACE_TABLES = [
   "public.project_tasks",
   "public.project_teams",
   "public.projects",
+  "public.reminder_sends",
   "public.retainer_terms",
   "public.task_groups",
   "public.tasks",
@@ -51,6 +59,9 @@ const WORKSPACE_TABLES = [
   "public.time_entry_costs",
   "public.time_entry_money",
   "public.timers",
+  "public.usage_entries",
+  "public.usage_entry_billable",
+  "public.usage_entry_costs",
   "public.workspace_domains",
   "public.workspace_holidays",
 ];
@@ -126,6 +137,20 @@ async function seedEveryTable(db: TestDb, f: Fixture) {
       select r.id, $2, $4 from app.task_standardization_runs r where r.workspace_id = $1;
     insert into public.member_prefs (member_id) values ($2);
     insert into public.member_table_prefs (member_id, table_key) values ($2, 'time');
+    insert into public.invitation_sends (workspace_id, member_id, email, status, idempotency_key) values ($1, $2, 'b@example.com', 'sent', 'invite-b');
+    insert into public.reminder_sends (workspace_id, member_id, week_start, status, idempotency_key, logged_minutes, capacity_minutes)
+      values ($1, $2, '2026-11-30', 'sent', 'reminder-b', 0, 2400);
+    insert into public.asana_connections (workspace_id, asana_workspace_gid, asana_workspace_name, token_ciphertext, connected_by)
+      values ($1, '111', 'B Asana', 'v1.iv.ct.tag', $2);
+    insert into public.project_asana_links (project_id, asana_project_gid, workspace_id, name) values ($3, '201', $1, 'B board');
+    insert into public.asana_tasks (workspace_id, asana_project_gid, asana_task_gid, name) values ($1, '201', '301', 'B task');
+    insert into public.asana_project_syncs (workspace_id, asana_project_gid, synced_at) values ($1, '201', now());
+    insert into public.model_prices (workspace_id, model, input_per_million_cents, output_per_million_cents, effective_from)
+      values ($1, 'b-model', 100, 200, '2026-01-01');
+    insert into public.usage_entries (workspace_id, project_id, task_id, entry_date, model, input_tokens, member_id)
+      values ($1, $3, $4, '2026-03-05', 'b-model', 1000, $2);
+    insert into public.api_tokens (workspace_id, name, token_hash, created_by)
+      values ($1, 'B token', '${"0".repeat(64)}', $2);
     `.replace(/\$1/g, `'${b.workspaceId}'`).replace(/\$2/g, `'${b.memberId}'`).replace(/\$3/g, `'${b.projectId}'`).replace(/\$4/g, `'${b.taskId}'`),
   );
   // An entry in B's closed month (December 2025), written before the month was closed.

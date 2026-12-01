@@ -1,5 +1,6 @@
 "use client";
 
+import { AsanaTaskLink } from "./AsanaTaskPicker";
 import { formatDuration } from "@/domain/duration";
 import type { Entry, Labels } from "@/server/time-types";
 import { Logo } from "@/ui/Logo";
@@ -78,7 +79,7 @@ export function DayList({
         const label = labels.projects[e.projectId];
         const task = labels.tasks[e.taskId] ?? "";
         return (
-          <li key={e.id}>
+          <li key={e.id} style={e.asana ? { position: "relative" } : undefined}>
             <button
               type="button"
               className={styles.dayRow}
@@ -106,6 +107,7 @@ export function DayList({
               </span>
               <span className={styles.dayRowDuration}>{formatDuration(e.minutes)}</span>
             </button>
+            {e.asana ? <AsanaTaskLink task={e.asana} size={14} placement="dayRow" /> : null}
           </li>
         );
       })}

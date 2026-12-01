@@ -17,7 +17,9 @@ import { IconNoticeSoon } from "@/ui/icons";
 import type { EventChange } from "./calendar/useCalendar";
 import { clock, parseTimeInput, timeInputValue, weekdayShort } from "./format";
 import { projectOptions } from "./projectOptions";
+import { AsanaTaskPicker, type AsanaChoice } from "./AsanaTaskPicker";
 import { TaskPicker, taskForProject } from "./TaskPicker";
+import { Check } from "../_manage/shared";
 import styles from "./time.module.css";
 
 export type EntryValues = Omit<Entry, "id" | "memberId">;
@@ -76,6 +78,12 @@ function EntryForm({ state, projects, projectLabel, notesRequired, onClose, onSa
   const [duration, setDuration] = useState(state.minutes ? formatDuration(state.minutes) : "");
   const [start, setStart] = useState(state.start !== null ? timeInputValue(state.start) : "");
   const [note, setNote] = useState(state.note);
+  // The Asana task; sent to the server only when the person changed it here.
+  const [asana, setAsana] = useState<AsanaChoice>(state.entry?.asana ?? null);
+  const [asanaTouched, setAsanaTouched] = useState(false);
+  // The billable flag, for an owner, an admin or the project's manager. Until it is changed here it
+  // follows the task (and is not sent), as the database does for everyone else.
+  const [billable, setBillable] = useState<boolean | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Keep a project the person can no longer log to selectable for this one entry.
@@ -98,6 +106,10 @@ function EntryForm({ state, projects, projectLabel, notesRequired, onClose, onSa
     });
   }
   const tasks = project?.tasks ?? [];
+  const taskBillable = tasks.find((t) => t.id === taskId)?.billable;
+  const sameTask = state.entry !== null && state.entry.projectId === projectId && state.entry.taskId === taskId;
+  const shownBillable = billable ?? (sameTask && state.entry?.billable !== undefined ? state.entry.billable : (taskBillable ?? true));
+  const canSetBillable = project?.canSetBillable === true;
   // An imported entry over 24 hours keeps its real duration and may be edited up to one week.
   const long = state.entry !== null && isLongEntry(state.entry.minutes);
   const maxMinutes = maxMinutesFor(state.entry?.minutes);
@@ -133,6 +145,8 @@ function EntryForm({ state, projects, projectLabel, notesRequired, onClose, onSa
       note: note.trim(),
       start: startMinutes,
       end: startMinutes !== null ? startMinutes + parsed.minutes : null,
+      ...(asanaTouched ? { asana } : {}),
+      ...(canSetBillable && billable !== null ? { billable } : {}),
     };
   }
 
@@ -201,9 +215,11 @@ function EntryForm({ state, projects, projectLabel, notesRequired, onClose, onSa
           <Input type="time" step={900} value={start} onChange={(e) => setStart(e.target.value)} />
         </Field>
       </div>
+      <AsanaTaskPicker projectId={projectId} value={asana} onChange={(t) => (setAsana(t), setAsanaTouched(true))} note={note} onNote={setNote} />
       <Field label="Note" error={errors.note}>
         <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
+      {canSetBillable ? <Check label="Billable" checked={shownBillable} onChange={setBillable} /> : null}
       <div className={styles.dialogFooter}>
         {state.entry ? (
           <div className={styles.dialogSecondary}>

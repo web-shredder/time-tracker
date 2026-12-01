@@ -11,6 +11,8 @@ import { loadRenewalsReport } from "../renewals";
 import { loadBillings, reportContext, rpcRows } from "../shared";
 import { billingLookup } from "@/domain/reports/revenue";
 import { rowsByYear, timed, TREND_ROLLOVER_HISTORY } from "./shared";
+import { costVisibleTo } from "@/domain/reports/cost";
+import { loadUsageMonths } from "../usage";
 
 export type { ClientHealth, ClientHealthRow } from "@/domain/trends/clients";
 import type { ClientHealthRow } from "@/domain/trends/clients";
@@ -39,7 +41,7 @@ export type ClientTrends = {
 export async function loadClientTrends(slug: string, rangeKey: RangeKey, rollup = false): Promise<Result<{ trends: ClientTrends }>> {
   const c = await reportContext(slug, "manager");
   if (!c.ok) return c;
-  const { db, ws } = c.ctx;
+  const { db, ws, role } = c.ctx;
   const today = todayIn(ws.timezone);
   const range = monthRange(rangeKey, today);
   const prior = priorRange(range);
@@ -47,7 +49,7 @@ export async function loadClientTrends(slug: string, rangeKey: RangeKey, rollup 
   // for "months over", may reach before the prior period.
   const sumsFrom = [prior.from, addMonths(range.current, -7)].sort()[0];
   try {
-    const [projectMonths, retainers, last, options, renewals, billings] = await timed(
+    const [projectMonths, retainers, last, options, renewals, billings, usage] = await timed(
       `clients ${rangeKey}`,
       Promise.all([
         rowsByYear<ProjectMonthSql>(db, "trend_project_months", ws.id, sumsFrom, today, {}, null, 24),
@@ -56,6 +58,7 @@ export async function loadClientTrends(slug: string, rangeKey: RangeKey, rollup 
         loadReportOptions(slug),
         loadRenewalsReport(slug),
         loadBillings(db, ws.id, addMonths(sumsFrom, -TREND_ROLLOVER_HISTORY), monthEndOf(range.current)),
+        loadUsageMonths(db, ws.id, range.from, today),
       ]),
     );
     const input = {
@@ -70,6 +73,8 @@ export async function loadClientTrends(slug: string, rangeKey: RangeKey, rollup 
       clients: options.clients.map((x) => ({ id: x.id, name: x.name, inactive: x.inactive })),
       projects: options.projects.map((p) => ({ id: p.id, clientId: p.clientId, name: p.name, type: p.type, archived: p.archived })),
       contracts: renewals.ok ? renewals.report.rows : [],
+      usage,
+      costVisible: costVisibleTo(role),
     };
     const own = buildClientHealth(input);
     const parentOf = new Map(Object.entries(options.groups.clientParents));
@@ -92,6 +97,7 @@ export async function loadClientTrends(slug: string, rangeKey: RangeKey, rollup 
         clients: input.clients.filter((x) => !parentOf.has(x.id)),
         projects: input.projects.map((p) => ({ ...p, clientId: up(p.clientId) })),
         contracts: input.contracts.map((c) => ({ ...c, clientId: up(c.clientId) })),
+        usage: input.usage.map((u) => ({ ...u, clientId: up(u.clientId) })),
       });
       children = {};
       for (const row of health.rows) {

@@ -16,6 +16,8 @@ import { ColumnChart, FigureRow, Legend, LineChart, Sparkline, type Column } fro
 import { TrendsHead } from "../_parts/TrendsHead";
 import styles from "../../reports.module.css";
 import own from "../trends.module.css";
+import { monthEndOf } from "@/domain/reports/dates";
+import { aiMoney, formatTokens, usageHref } from "../../../_usage/format";
 
 export function AgencyHealth(props: { slug: string; role: Role; trends: AgencyTrends; view: "health" | "compare" }) {
   return (
@@ -89,6 +91,7 @@ function Agency({ slug, role, trends, view }: { slug: string; role: Role; trends
             <FeesPanel slug={slug} months={months} lastComplete={lastComplete} costVisible={health.costVisible} />
             {health.teamVisible ? <UtilizationPanel slug={slug} months={months} lastComplete={lastComplete} targetPct={health.targetPct} /> : null}
             <ConcentrationPanel slug={slug} trends={trends} />
+            {months.some((m) => m.aiRequests > 0) ? <AiUsagePanel slug={slug} months={months} lastComplete={lastComplete} costVisible={health.costVisible} /> : null}
             <InternalPanel slug={slug} trends={trends} />
           </div>
         </>
@@ -279,6 +282,54 @@ function FeesPanel({ slug, months, lastComplete, costVisible }: { slug: string; 
           { label: "Hourly billable amount", swatch: "other" },
         ]}
       />
+    </Panel>
+  );
+}
+
+/** AI usage by month beside the hours: cost and its share of cost for an owner; requests and tokens for others. */
+function AiUsagePanel({ slug, months, lastComplete, costVisible }: { slug: string; months: AgencyMonth[]; lastComplete: AgencyMonth | null; costVisible: boolean }) {
+  const href = (m: AgencyMonth) => usageHref(slug, { from: m.month, to: monthEndOf(m.month) });
+  const value = (m: AgencyMonth) => (costVisible ? (m.aiCostCents ?? 0) : m.aiRequests);
+  const text = (m: AgencyMonth) => (costVisible ? aiMoney(m.aiCostCents ?? 0) : `${m.aiRequests.toLocaleString("en-US")} requests`);
+  const columns = months.map((m, i) =>
+    monthColumn(slug, m, i, href(m), `${text(m)} of AI usage`, [
+      costVisible ? `${aiMoney(m.aiCostCents ?? 0)} AI cost` : `${m.aiRequests.toLocaleString("en-US")} requests`,
+      ...(costVisible && m.aiCostShare !== null ? [`${percent(m.aiCostShare)} of cost on client work`] : []),
+      `${formatTokens(m.aiTokensIn)} tokens in, ${formatTokens(m.aiTokensOut)} out`,
+    ]),
+  );
+  return (
+    <Panel
+      title={costVisible ? "AI cost by month" : "AI requests by month"}
+      figure={
+        lastComplete ? (
+          <>
+            {monthName(lastComplete.month)}:{" "}
+            <Link className={styles.figureLink} href={href(lastComplete)}>
+              <strong>{text(lastComplete)}</strong>
+            </Link>
+            {costVisible && lastComplete.aiCostShare !== null ? (
+              <>
+                , <strong>{percent(lastComplete.aiCostShare)}</strong> of the cost of client work
+              </>
+            ) : null}
+            .
+          </>
+        ) : null
+      }
+    >
+      <ColumnChart
+        label={costVisible ? "AI cost by month" : "AI requests by month"}
+        columns={columns}
+        stacks={months.map((m) => [{ value: value(m), tone: "other" }])}
+        tops={months.map((m) => (value(m) > 0 ? (costVisible ? moneyShort(m.aiCostCents ?? 0) : m.aiRequests.toLocaleString("en-US")) : null))}
+        height={96}
+      />
+      {costVisible ? (
+        <FigureRow label="Share of cost" values={months.map((m) => (m.aiCostShare === null || m.aiRequests === 0 ? null : percent(m.aiCostShare)))} />
+      ) : (
+        <FigureRow label="Tokens in" values={months.map((m) => (m.aiTokensIn > 0 ? formatTokens(m.aiTokensIn) : null))} />
+      )}
     </Panel>
   );
 }

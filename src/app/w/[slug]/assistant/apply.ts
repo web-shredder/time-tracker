@@ -4,7 +4,7 @@
 // "This month is closed.", goes back to the model as the tool's result.
 
 import { formatDuration } from "@/domain/duration";
-import type { Proposal } from "@/domain/assistant/resolve";
+import type { CalendarLink, Proposal } from "@/domain/assistant/resolve";
 import type { WriteOutcome } from "@/domain/assistant/schemas";
 import type { Entry, Result, SaveEntryInput } from "@/server/time-types";
 
@@ -12,6 +12,11 @@ export type WriteActions = {
   save(input: SaveEntryInput): Promise<Result<{ entry: Entry }>>;
   remove(id: string): Promise<Result>;
   copy(fromDates: string[], toDates: string[]): Promise<Result<{ entries: Entry[]; copied: number; skipped: number }>>;
+  /**
+   * Logs a new entry from a calendar event, linked to it as the Time screen's one-click log links
+   * it (logCalendarEvents), so the event is not suggested again.
+   */
+  logCalendar(item: { link: CalendarLink; projectId: string; taskId: string; minutes: number; note: string }): Promise<Result<{ entry: Entry }>>;
 };
 
 export type Applied = { outcome: WriteOutcome; saved: Entry[]; deletedIds: string[] };
@@ -24,14 +29,17 @@ export async function applyProposal(proposal: Proposal, memberId: string, action
 
   if (proposal.kind === "create") {
     for (const [i, r] of proposal.rows.entries()) {
-      const res = await actions.save({
-        memberId,
-        projectId: r.projectId,
-        taskId: r.taskId,
-        entryDate: r.date,
-        minutes: r.minutes,
-        note: r.note,
-      });
+      const res = r.calendar
+        ? await actions.logCalendar({ link: r.calendar, projectId: r.projectId, taskId: r.taskId, minutes: r.minutes, note: r.note })
+        : await actions.save({
+            memberId,
+            projectId: r.projectId,
+            taskId: r.taskId,
+            entryDate: r.date,
+            minutes: r.minutes,
+            note: r.note,
+            ...(r.asana ? { asanaTaskGid: r.asana.gid } : {}),
+          });
       if (!res.ok) {
         const error = i === 0 ? res.error : `Added ${plural(i, "entry", "entries")} of ${proposal.rows.length}. The next one was refused: ${res.error}`;
         return { outcome: { status: "refused", error }, saved, deletedIds };

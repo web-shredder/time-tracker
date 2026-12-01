@@ -20,7 +20,9 @@
  * installation limits workspace creation to invited addresses), creates the workspace "Example
  * Agency" (web addresses help-example and help-harvest), and at the end deletes them and removes the
  * creator row again if this run added it. People are invited at example.com addresses and never
- * sign in, so no account is created for them. The sign-in state file is kept in the system's
+ * sign in, so no account is created for them. Inviting sends an invitation email when the dev
+ * server can send email, so the script refuses to run when .env.local has RESEND_API_KEY without
+ * EMAIL_DRY_RUN=1 (src/server/email/send.ts): no email leaves during a run. The sign-in state file is kept in the system's
  * temporary folder, outside the repository.
  *
  * Pictures: 1280 by 900 CSS pixels at 2x, light theme, cropped to the part of the screen a step is
@@ -247,7 +249,10 @@ async function invite(page: Page, p: { email: string; name: string; role: string
   await d.getByLabel("Role").selectOption(p.role);
   if (file) await capture(page, file.dialog, d, { pad: 0 });
   await d.getByRole("button", { name: "Invite person" }).click();
-  await toast(page, `Invited ${p.name}.`);
+  // Without email the dialog shows the link to send by hand; with email a toast says it went.
+  const handOff = page.getByRole("heading", { name: "Send them this link" });
+  await handOff.or(page.getByText(`Invited ${p.name}.`)).first().waitFor({ state: "attached", timeout: 20_000 });
+  if (await handOff.isVisible()) await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   await d.waitFor({ state: "detached" });
   await settle(page);
 }
@@ -612,6 +617,9 @@ async function moveFromHarvest(page: Page) {
 }
 
 async function main() {
+  if (process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_DRY_RUN?.trim() !== "1") {
+    throw new Error("Set EMAIL_DRY_RUN=1 in .env.local (the dev server reads it too), or remove RESEND_API_KEY: inviting would email example.com addresses.");
+  }
   const sql = postgres(need("DATABASE_URL"), { max: 1 });
   const email = need("E2E_EMAIL");
   need("E2E_PASSWORD");

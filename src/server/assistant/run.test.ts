@@ -174,6 +174,7 @@ describe("assistant agent loop", () => {
       },
       remove: async () => ({ ok: true }),
       copy: async () => ({ ok: true, entries: [], copied: 0, skipped: 0 }),
+      logCalendar: async () => ({ ok: false, error: "Not a calendar event." }),
     });
     expect(writes).toEqual([
       { memberId: ME, projectId: PROJECT, taskId: TASK, entryDate: "2026-11-29", minutes: 120, note: "keyword review" },
@@ -196,6 +197,7 @@ describe("assistant agent loop", () => {
       save: async () => ({ ok: false, error: "This month is closed." }),
       remove: async () => ({ ok: true }),
       copy: async () => ({ ok: true, entries: [], copied: 0, skipped: 0 }),
+      logCalendar: async () => ({ ok: false, error: "Not a calendar event." }),
     });
     const part = refused.parts.find((p) => p.type === "tool-propose_entries");
     expect(part && "output" in part ? part.output : null).toEqual({ status: "refused", error: "This month is closed." });

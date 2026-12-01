@@ -7,7 +7,7 @@ import type { RetainerReportRow, RetainersReport as Report, RetainerStatus } fro
 import { retainerBreakdown, type BreakdownLine } from "@/server/reports/actions";
 import type { ReportOptions } from "@/server/reports/options";
 import { costVisibleTo } from "@/domain/reports/cost";
-import { Button } from "@/ui/Button";
+import { Button, buttonClass } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
 import { IconButton } from "@/ui/IconButton";
 import { IconChevronDown, IconNext, IconNoHours, IconOnTrack, IconOver, IconProjectedOver, IconRates, IconUnder } from "@/ui/icons";
@@ -22,6 +22,7 @@ import { SplitBar, TrailingStrip, UseBar, type StripCell } from "../_parts/chart
 import { GroupFilters, MonthStepper, ReportQuery, useQueryNav } from "../_parts/controls";
 import { entriesHref, hours, hoursShort, money, monthName } from "../_parts/format";
 import styles from "../reports.module.css";
+import { aiMoney, formatTokens, usageHref } from "../../_usage/format";
 
 export type StatusFilter = RetainerStatus;
 /** soon: notice due within 30 days or overdue; 90: a renewal decision within 90 days. */
@@ -141,6 +142,9 @@ function Retainers({ slug, report, options, status, contracts, contractFilter, s
           ) : null}
           <GroupFilters projectGroups={options.groups.projectGroups} value={{ pgroup: projectGroup }} />
           <MonthStepper month={report.month} today={report.today} />
+          <Link href={`/w/${slug}/reports/retainers/terms`} className={buttonClass("secondary", "sm")}>
+            Retainer terms
+          </Link>
         </div>
       </header>
 
@@ -606,6 +610,16 @@ function Breakdown({
           Entries for {row.projectName} in {monthName(month)}
         </Link>
       </p>
+      {row.ai.requests > 0 ? (
+        <p className={styles.detailsLead}>
+          AI usage:{" "}
+          <Link className={styles.figureLink} href={usageHref(slug, { from: month, to: row.filters.used.to, project: row.projectId })}>
+            {row.ai.requests.toLocaleString("en-US")} {row.ai.requests === 1 ? "request" : "requests"}
+          </Link>
+          , {formatTokens(row.ai.tokensIn)} tokens in and {formatTokens(row.ai.tokensOut)} out
+          {seesCost && row.ai.costCents !== null ? `, ${aiMoney(row.ai.costCents)} cost, included in the margin` : ""}.
+        </p>
+      ) : null}
       {/* The row's figures whose columns the card is too narrow to show (columns.module.css tiers). */}
       <dl className={`${styles.detailFigures} ${styles.narrowFigures}`}>
         <div className={styles.belowDesktop}>

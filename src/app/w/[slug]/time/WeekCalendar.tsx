@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { formatDuration, isLongEntry } from "@/domain/duration";
 import { layoutDay } from "@/domain/layout";
 import type { Suggestion } from "@/domain/gcal/suggest";
@@ -10,6 +10,7 @@ import { Tooltip } from "@/ui/Tooltip";
 import { projectColorStyle } from "@/ui/projectColors";
 import { clock, dayOfMonth, hourLabel, weekdayShort } from "./format";
 import styles from "./time.module.css";
+import { AsanaTaskLink } from "./AsanaTaskLink";
 import { SuggestionBlock, SuggestionChip, type SuggestionActions } from "./calendar/SuggestionBlock";
 import { IconNoticeSoon } from "@/ui/icons";
 
@@ -321,6 +322,13 @@ export function WeekCalendar(props: Props) {
     if (ev.pointerType !== "touch") ev.preventDefault();
   }
 
+  // Enter or Space on the entry itself opens it; keys on the Asana link inside it do not.
+  function openOnKey(ev: ReactKeyboardEvent<HTMLElement>, entry: Entry) {
+    if (ev.target !== ev.currentTarget || (ev.key !== "Enter" && ev.key !== " ")) return;
+    ev.preventDefault();
+    propsRef.current.onOpen(entry);
+  }
+
   function onEntryPointerDown(ev: ReactPointerEvent<HTMLElement>, entry: Entry) {
     if (entry.id.startsWith("tmp-")) return;
     // An entry over 24 hours does not fit a day column: a tap opens it, and it never drags.
@@ -437,9 +445,10 @@ export function WeekCalendar(props: Props) {
                   const label = labels.projects[e.projectId];
                   const long = isLongEntry(e.minutes);
                   const chip = (
-                    <button
+                    <div
                       key={e.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       className={styles.chip}
                       style={projectColorStyle(label?.color ?? 10)}
                       data-dragging={e.id === draggingId ? "" : undefined}
@@ -448,13 +457,12 @@ export function WeekCalendar(props: Props) {
                       title={long ? undefined : `${label?.name ?? "Project"}, ${labels.tasks[e.taskId] ?? "Task"}${e.note ? `: ${e.note}` : ""}${taskTip(labels, e.taskId)}`}
                       aria-label={`${label?.name ?? "Project"}, ${labels.tasks[e.taskId] ?? "Task"}, ${formatDuration(e.minutes)}, no start time${long ? ", over 24 hours" : ""}`}
                       onPointerDown={(ev) => onEntryPointerDown(ev, e)}
-                      onClick={(ev) => {
-                        if (ev.detail === 0) props.onOpen(e);
-                      }}
+                      onKeyDown={(ev) => openOnKey(ev, e)}
                     >
                       <span className={styles.blockProject}>{label?.name ?? "Project"}</span>
+                      {e.asana ? <AsanaTaskLink task={e.asana} size={12} /> : null}
                       <span className={styles.blockDuration}>{formatDuration(e.minutes)}</span>
-                    </button>
+                    </div>
                   );
                   return long ? (
                     <Tooltip key={e.id} label={LONG_ENTRY_TIP} side="bottom" wrap>
@@ -517,9 +525,10 @@ export function WeekCalendar(props: Props) {
                   const short = p.end - p.start < SLOT;
                   const name = `${label?.name ?? "Project"}, ${labels.tasks[e.taskId] ?? "Task"}`;
                   return (
-                    <button
+                    <div
                       key={e.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       className={styles.block}
                       data-size={short ? "tiny" : height < 20 ? "xs" : height < 36 ? "sm" : height < 52 ? "md" : undefined}
                       data-dragging={e.id === draggingId ? "" : undefined}
@@ -536,9 +545,7 @@ export function WeekCalendar(props: Props) {
                       title={`${short ? `${name}, ${formatDuration(e.minutes)}` : name}${e.note ? `: ${e.note}` : ""}${taskTip(labels, e.taskId)}`}
                       aria-label={`${name}, ${clock(p.start)} to ${clock(p.end)}, ${formatDuration(e.minutes)}`}
                       onPointerDown={(ev) => onEntryPointerDown(ev, e)}
-                      onClick={(ev) => {
-                        if (ev.detail === 0) props.onOpen(e);
-                      }}
+                      onKeyDown={(ev) => openOnKey(ev, e)}
                     >
                       <span className={styles.blockTop}>
                         <span className={styles.blockProject}>{label?.name ?? "Project"}</span>
@@ -553,10 +560,11 @@ export function WeekCalendar(props: Props) {
                           {label?.clientName ? `${label.clientName}, ` : ""}
                           {labels.tasks[e.taskId] ?? ""}
                         </span>
+                        {e.asana ? <AsanaTaskLink task={e.asana} size={12} /> : null}
                       </span>
                       {e.note ? <span className={styles.blockNote}>{e.note}</span> : null}
                       <span className={styles.handle} data-handle="resize" aria-hidden="true" />
-                    </button>
+                    </div>
                   );
                 })}
                 {ghost ? (

@@ -10,9 +10,10 @@ import { Input } from "@/ui/Field";
 import { dayTitle } from "./format";
 import { projectOptions } from "./projectOptions";
 import { TaskPicker, taskForProject } from "./TaskPicker";
+import { AsanaTaskPicker, type AsanaChoice } from "./AsanaTaskPicker";
 import styles from "./time.module.css";
 
-export type QuickValues = { projectId: string; taskId: string; minutes: number; note: string };
+export type QuickValues = { projectId: string; taskId: string; minutes: number; note: string; asana?: AsanaChoice };
 
 type Props = {
   date: string;
@@ -46,6 +47,7 @@ export function QuickEntry({
   const create = useCreate();
   const [duration, setDuration] = useState("");
   const [note, setNote] = useState("");
+  const [asana, setAsana] = useState<AsanaChoice>(null);
   const [errors, setErrors] = useState<{ project?: string; duration?: string; note?: string }>({});
   const durationRef = useRef<HTMLInputElement>(null);
   const project = projects.find((p) => p.id === projectId) ?? null;
@@ -64,10 +66,11 @@ export function QuickEntry({
       if (next.duration) durationRef.current?.focus();
       return;
     }
-    const accepted = onSubmit({ projectId: project.id, taskId, minutes: parsed.minutes, note: note.trim() });
+    const accepted = onSubmit({ projectId: project.id, taskId, minutes: parsed.minutes, note: note.trim(), ...(asana ? { asana } : {}) });
     if (accepted) {
       setDuration("");
       setNote("");
+      setAsana(null);
       durationRef.current?.focus();
     }
   }
@@ -86,6 +89,7 @@ export function QuickEntry({
             aria-invalid={errors.project ? true : undefined}
             onChange={(id) => {
               onProjectChange(id, taskForProject(projects.find((x) => x.id === id), taskId));
+              if (id !== projectId) setAsana(null);
               setErrors((x) => ({ ...x, project: undefined }));
             }}
             action={
@@ -139,6 +143,7 @@ export function QuickEntry({
           Add to {dayTitle(date).split(",")[0]}
         </Button>
       </div>
+      <AsanaTaskPicker compact projectId={projectId} value={asana} onChange={setAsana} note={note} onNote={setNote} />
       {error ? (
         <p id="quick-error" className={styles.quickError} role="alert">
           {error}

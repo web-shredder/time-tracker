@@ -270,6 +270,23 @@
   overflow-wrap: anywhere;
 }
 
+/* The Asana task attached to a proposed entry: a secondary line under the note. */
+.rowAsana {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  overflow-wrap: anywhere;
+}
+
+.row[data-struck] .rowAsana {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklab, currentColor 60%, transparent);
+}
+
 .rowLabel {
   padding-top: var(--space-3);
   color: var(--text-muted);

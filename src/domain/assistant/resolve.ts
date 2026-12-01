@@ -34,6 +34,8 @@ export type ExistingEntry = {
   entryDate: string;
   minutes: number;
   note: string;
+  /** The Asana task stored on the entry, shown on the proposal card. */
+  asana?: { gid: string; name: string } | null;
 };
 
 export type ResolveEnv = {
@@ -52,7 +54,14 @@ export type ResolveEnv = {
 };
 
 /** One row of a proposal, with the names and logo the panel draws. */
+/** The calendar event a new entry is logged from (calendar_suggestions, then propose_entries). */
+export type CalendarLink = { calendarId: string; eventId: string; startsAt: string; endsAt: string };
+
 export type DraftRow = {
+  /** Set when the entry is logged from a calendar event: the confirm step links it to that event. */
+  calendar?: CalendarLink;
+  /** The Asana task the person named, attached when the entry is saved. */
+  asana?: { gid: string; name: string };
   date: string;
   projectId: string;
   projectName: string;
@@ -186,10 +195,15 @@ export function resolveEntries(input: ProposeEntriesInput, env: ResolveEnv): Res
     if (!date.ok) return date;
     const minutes = resolveMinutes(e.duration);
     if (!minutes.ok) return minutes;
-    const note = (e.note ?? "").trim();
+    // An empty note takes the Asana task's name, as on the Time screen; a typed note stays.
+    const note = (e.note ?? "").trim() || (e.asana_task?.name.trim().slice(0, 2000) ?? "");
     const missing = checkNote(note, env);
     if (missing) return { ok: false, clarify: missing };
-    rows.push(row(project.value, task.value, date.value, minutes.value, note));
+    const r = row(project.value, task.value, date.value, minutes.value, note);
+    if (e.asana_task) r.asana = { gid: e.asana_task.gid, name: e.asana_task.name };
+    const c = e.calendar_event;
+    if (c) r.calendar = { calendarId: c.calendar_id, eventId: c.event_id, startsAt: c.starts_at, endsAt: c.ends_at };
+    rows.push(r);
   }
   return { ok: true, value: { kind: "create", timeOff: false, rows } };
 }
@@ -243,7 +257,8 @@ function labelled(entry: ExistingEntry, env: ResolveEnv): DraftRow {
     clientLogoUrl: label?.clientLogoUrl ?? null,
   };
   const taskName = live?.tasks.find((t) => t.id === entry.taskId)?.name ?? env.labels?.tasks[entry.taskId] ?? "Task";
-  return row(project, { id: entry.taskId, name: taskName }, entry.entryDate, entry.minutes, entry.note);
+  const r = row(project, { id: entry.taskId, name: taskName }, entry.entryDate, entry.minutes, entry.note);
+  return entry.asana ? { ...r, asana: { gid: entry.asana.gid, name: entry.asana.name } } : r;
 }
 
 /** A change to one entry. `entry` is the entry as the database returns it to the person. */
@@ -256,7 +271,8 @@ export function resolveChange(input: ProposeChangeInput, entry: ExistingEntry | 
     if (!project.ok) return project;
     const task = resolveTask(input.task, project.value);
     if (!task.ok) return task;
-    after = { ...row(project.value, task.value, after.date, after.minutes, after.note) };
+    // The stored Asana task stays on the entry (a change does not send it), so the card keeps showing it.
+    after = { ...row(project.value, task.value, after.date, after.minutes, after.note), ...(before.asana ? { asana: before.asana } : {}) };
   } else if (input.task !== undefined) {
     const project = env.projects.find((p) => p.id === entry.projectId);
     if (!project) return ask("You can no longer log to this entry's project. Which project should it move to?");
