@@ -6,7 +6,8 @@ import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
 /**
  * Paths that need a signed-in person. Workspace membership is checked by each page. Every other
  * path is reachable signed out, including the public home (/), /privacy and /terms, which Google
- * requires to be public for the OAuth consent screen.
+ * requires to be public for the OAuth consent screen, and the help guides under /help, which a
+ * person reads before they have an account.
  */
 export function needsSession(pathname: string): boolean {
   return (

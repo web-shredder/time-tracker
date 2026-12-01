@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { kindOfProjectType, type TaskKind } from "@/domain/tasks/standard";
+import { matchTemplate } from "@/domain/tasks/templates";
 import { atLeast } from "@/server/act";
 import { pageAccess, readFailed } from "../_manage/access";
 import { TasksScreen, type OffListProject, type TaskGroupRow, type TaskRow } from "./TasksScreen";
@@ -28,6 +29,7 @@ type TaskData = {
   is_standard: boolean;
   archived_at: string | null;
   merged_into: string | null;
+  harvest_id: number | null;
   project_tasks: { project_id: string }[];
 };
 
@@ -48,7 +50,7 @@ export default async function TasksPage({ params }: { params: Promise<{ slug: st
     db
       .from("tasks")
       .select(
-        "id, name, description, task_group, group_id, sort_order, billable_default, is_standard, archived_at, merged_into, project_tasks(project_id)",
+        "id, name, description, task_group, group_id, sort_order, billable_default, is_standard, archived_at, merged_into, harvest_id, project_tasks(project_id)",
       )
       .eq("workspace_id", m.workspaceId)
       .returns<TaskData[]>(),
@@ -127,5 +129,36 @@ export default async function TasksPage({ params }: { params: Promise<{ slug: st
   }
   offList.sort((a, b) => a.clientName.localeCompare(b.clientName) || a.name.localeCompare(b.name));
 
-  return <TasksScreen slug={slug} rows={rows} groups={groups} offList={offList} canManageGroups={atLeast(m.role, "admin")} />;
+  // Imported Harvest tasks not yet on the standard list or merged into it (Settings > Import, step 4).
+  const unmapped = all.filter((t) => t.harvest_id !== null && !t.is_standard && t.merged_into === null && t.archived_at === null).length;
+
+  // On this screen the client work list can be swapped for a named list only while the workspace
+  // has no time entries and no running timer. (The database allows it while no entry uses the list
+  // being replaced, which the import screen uses before imported tasks are mapped.) Owners only.
+  const clientIds = all.filter((t) => t.is_standard && t.archived_at === null && kindOfGroupId(t.group_id) === "client").map((t) => t.id);
+  let template: { current: string | null; canSwap: boolean } | null = null;
+  if (m.role === "owner" && clientIds.length > 0) {
+    const [used, timers] = await Promise.all([
+      db.from("time_entries").select("id", { count: "exact", head: true }).eq("workspace_id", m.workspaceId),
+      db.from("timers").select("member_id", { count: "exact", head: true }).eq("workspace_id", m.workspaceId),
+    ]);
+    if (used.error) readFailed("entries", used.error.message);
+    template = {
+      current: matchTemplate(all.filter((t) => clientIds.includes(t.id)).map((t) => t.name))?.key ?? null,
+      canSwap: (used.count ?? 0) === 0 && (timers.count ?? 0) === 0,
+    };
+  }
+
+  return (
+    <TasksScreen
+      slug={slug}
+      rows={rows}
+      groups={groups}
+      offList={offList}
+      canManageGroups={atLeast(m.role, "admin")}
+      unmappedImported={unmapped}
+      isOwner={m.role === "owner"}
+      template={template}
+    />
+  );
 }

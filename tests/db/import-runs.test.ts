@@ -59,7 +59,7 @@ describe("import run tracker scope", () => {
     const { claimRun, createRun, updateRun } = await import("../../src/server/harvest/run-tracker");
     const q = { query: (sql: string, params: unknown[]) => db.sql(sql, params) };
     const runId = randomUUID();
-    await createRun(q, { workspaceId: f.b.workspaceId, memberId: f.b.memberId }, runId, true);
+    await createRun(q, { workspaceId: f.b.workspaceId, memberId: f.b.memberId }, runId, {});
 
     // Workspace A's owner sends workspace B's run id: nothing is claimed or changed.
     const intruder = { runId, workspaceId: f.a.workspaceId, memberId: f.a.members.owner };

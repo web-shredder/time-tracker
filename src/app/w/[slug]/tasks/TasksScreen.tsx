@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { sortTasks } from "@/domain/tasks/picker";
 import type { TaskKind } from "@/domain/tasks/standard";
-import { applyStandardList, archiveTask, createTask, moveTask, updateTask } from "@/server/tasks";
+import Link from "next/link";
+import { TASK_TEMPLATES } from "@/domain/tasks/templates";
+import { applyStandardList, archiveTask, chooseTaskTemplate, createTask, moveTask, updateTask } from "@/server/tasks";
 import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { EmptyState } from "@/ui/EmptyState";
@@ -63,6 +65,9 @@ export function TasksScreen({
   groups,
   offList,
   canManageGroups,
+  unmappedImported = 0,
+  isOwner = false,
+  template = null,
 }: {
   slug: string;
   rows: TaskRow[];
@@ -70,7 +75,13 @@ export function TasksScreen({
   offList: OffListProject[];
   /** Owners and admins add, rename, reorder and delete groups and move tasks between them. */
   canManageGroups: boolean;
+  /** Imported Harvest tasks not yet mapped onto the standard list. */
+  unmappedImported?: number;
+  isOwner?: boolean;
+  /** For an owner: the named list the client work tasks match, and whether it can be swapped now. */
+  template?: { current: string | null; canSwap: boolean } | null;
 }) {
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [tab, setTab] = useState("standard");
   const [groupDialog, setGroupDialog] = useState<{ key: number; group: TaskGroupRow | null } | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
@@ -147,6 +158,9 @@ export function TasksScreen({
           </p>
         </div>
         <div className={manage.actions}>
+          {template?.canSwap ? (
+            <Button onClick={() => setTemplateOpen(true)}>Use a different standard list</Button>
+          ) : null}
           {canManageGroups ? (
             <Button icon={<IconAdd />} onClick={() => setGroupDialog({ key: Date.now(), group: null })}>
               Add group
@@ -157,6 +171,28 @@ export function TasksScreen({
           </Button>
         </div>
       </div>
+
+      {unmappedImported > 0 ? (
+        <section className={styles.notice} aria-labelledby="unmapped-title">
+          <div className={styles.noticeHead}>
+            <div>
+              <h2 id="unmapped-title" className={styles.noticeTitle}>
+                {unmappedImported === 1 ? "1 task from Harvest is not on the standard list" : `${unmappedImported} tasks from Harvest are not on the standard list`}
+              </h2>
+              <p className={styles.noticeText}>
+                {isOwner
+                  ? "Map them to standard tasks so reports group the same work the same way. Entries keep their hours, billable flags and rates."
+                  : "An owner can map them to standard tasks in Settings, Import from Harvest."}
+              </p>
+            </div>
+            {isOwner ? (
+              <Link href={`/w/${slug}/settings/import#step-4`} className={manage.actionLink}>
+                Map imported tasks
+              </Link>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       {offList.length > 0 ? <OffListNotice slug={slug} projects={offList} /> : null}
 
@@ -312,6 +348,9 @@ export function TasksScreen({
         groups={ordered}
         onClose={editing.close}
       />
+      {templateOpen && template ? (
+        <TemplateDialog slug={slug} current={template.current} onClose={() => setTemplateOpen(false)} />
+      ) : null}
       {groupDialog ? <GroupDialog key={groupDialog.key} slug={slug} group={groupDialog.group} onClose={() => setGroupDialog(null)} /> : null}
     </div>
   );
@@ -601,6 +640,59 @@ function TaskDialog({
         />
         <FormError error={error} />
       </form>
+    </Dialog>
+  );
+}
+
+/** Replaces the client work standard tasks with a named list. Shown while no time uses the current list. */
+function TemplateDialog({ slug, current, onClose }: { slug: string; current: string | null; onClose: () => void }) {
+  const { run, pending } = useRun();
+  const [choice, setChoice] = useState<string>(TASK_TEMPLATES.find((t) => t.key !== current)?.key ?? TASK_TEMPLATES[0].key);
+  const [error, setError] = useState<string | null>(null);
+  const chosen = TASK_TEMPLATES.find((t) => t.key === choice)!;
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      width="sm"
+      title="Use a different standard list"
+      description="Replaces the client work tasks while no time is logged to them. Internal and time off tasks stay the same."
+      footer={
+        <>
+          <Button variant="quiet" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            loading={pending}
+            disabled={choice === current}
+            onClick={() =>
+              run(() => chooseTaskTemplate(slug, choice), { success: `Standard list changed to ${chosen.name}.`, onOk: onClose, onError: setError })
+            }
+          >
+            Use {chosen.name}
+          </Button>
+        </>
+      }
+    >
+      <div className={manage.form}>
+        <Field label="List">
+          <Select
+            value={choice}
+            onChange={(e) => setChoice(e.target.value)}
+            options={TASK_TEMPLATES.map((t) => ({ value: t.key, label: t.key === current ? `${t.name} (current)` : t.name }))}
+          />
+        </Field>
+        <p className={manage.note}>{chosen.summary}</p>
+        <ul className={`${manage.note} ${styles.templateList}`}>
+          {chosen.tasks.map((t) => (
+            <li key={t.key}>
+              {t.name} ({t.group})
+            </li>
+          ))}
+        </ul>
+        <FormError error={error} />
+      </div>
     </Dialog>
   );
 }

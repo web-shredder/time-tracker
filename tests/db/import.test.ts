@@ -259,8 +259,9 @@ describe("runImport", () => {
     // each instead of 1, and 7 project tasks, 8 project members and 6 member rates take 2 each
     // instead of 1.
     expect(small.statements - result.statements).toBe(2 + 2 + 2 + 1 + 1 + 1);
-    // 42 before the read of merged tasks (migration 0021) was added.
-    expect(result.statements).toBeLessThan(43);
+    // 42 before the read of merged tasks (migration 0021) was added; one more for the workspace
+    // import lock (migration 0041).
+    expect(result.statements).toBeLessThan(44);
     expect(small.tables.time_entries.inserted).toBe(12);
     expect(small.tables.time_entry_money.inserted).toBe(12);
     expect(small.tables.time_entry_costs.inserted).toBe(12);

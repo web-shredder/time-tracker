@@ -18,6 +18,7 @@ import { addDays } from "@/domain/zoned";
 import type { MissingTimeRow } from "@/server/reports/capacity";
 import { Dialog } from "@/ui/Dialog";
 import { EmptyState } from "@/ui/EmptyState";
+import { HelpButton, HelpTextLink } from "@/app/help/HelpLink";
 import { Field, Input } from "@/ui/Field";
 import { Select } from "@/ui/Select";
 import { Switch } from "@/ui/Switch";
@@ -234,6 +235,7 @@ export function TeamScreen({
                 Invite person
               </Button>
             ) : null}
+            <HelpButton topic="team" />
           </div>
         </div>
         <Tabs
@@ -372,7 +374,11 @@ export function TeamScreen({
       ) : inTeam ? (
         <EmptyState title={`No people on ${inTeam.name}`} description="Add people to the team on the Teams tab." />
       ) : view.status === "active" ? (
-        <EmptyState title="No people" description="Invite people by email. Each person joins when they sign in with Google using that address." />
+        <EmptyState
+          title="No people"
+          description="Invite people by email. Each person joins when they sign in with Google using that address."
+          footnote={<HelpTextLink topic="team" />}
+        />
       ) : (
         <EmptyState title="No archived people" description="People you archive are listed here and can be restored." />
       )}

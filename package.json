@@ -30,7 +30,9 @@
     "seed-calendar-dev": "tsx --conditions=react-server scripts/seed-calendar-dev.ts",
     "harvest:import": "tsx scripts/harvest-import.ts",
     "harvest:reconcile": "tsx scripts/harvest-reconcile.ts",
+    "fake-harvest": "tsx scripts/fake-harvest.ts",
     "standardize-tasks": "tsx scripts/standardize-tasks.ts",
+    "help-screenshots": "tsx scripts/help-screenshots.ts",
     "backfill-logos": "tsx --conditions=react-server scripts/backfill-logos.ts",
     "check:private-data": "node scripts/check-private-data.mjs"
   },

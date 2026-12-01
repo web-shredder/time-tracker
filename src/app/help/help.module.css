@@ -1,0 +1,245 @@
+/*
+  Help pages. They sit on the public frame's .doc measure (68 characters) and raise its body text
+  to 16px for these pages only. Screenshots are taken at 2x and shown at half their pixel size.
+*/
+
+.guide {
+  font-size: 16px;
+  line-height: 26px;
+}
+
+.crumb {
+  font-size: var(--text-md);
+  line-height: var(--text-md-lh);
+  color: var(--text-muted);
+}
+
+.guide .crumb a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.guide .crumb a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.guide h1 {
+  margin-top: var(--space-2);
+}
+
+.lead {
+  color: var(--text);
+}
+
+.section > * + * {
+  margin-top: var(--space-4);
+}
+
+.guide .section {
+  margin-top: var(--space-10);
+}
+
+.guide .section h2 {
+  margin-top: 0;
+}
+
+.guide h3 {
+  margin-top: 0;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 26px;
+  font-weight: var(--weight-strong);
+  letter-spacing: 0;
+}
+
+/* Steps: the number in the margin, the action, what the reader sees, then the screenshot. */
+.steps {
+  padding-left: 1.75em;
+}
+
+.step + .step {
+  margin-top: var(--space-6);
+}
+
+.step::marker {
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.step > * + * {
+  margin-top: var(--space-2);
+}
+
+.see {
+  color: var(--text-muted);
+}
+
+.shot {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-top: var(--space-4);
+  border-radius: var(--radius-card);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* Roles, reports and problems: a term in bold over its one line. */
+.terms,
+.trouble {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.terms dt,
+.trouble dt {
+  font-weight: var(--weight-strong);
+}
+
+.terms dd,
+.trouble dd {
+  margin: 0;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-8);
+}
+
+.columns ul {
+  margin-top: var(--space-2);
+}
+
+.columns li + li {
+  margin-top: var(--space-2);
+}
+
+.toc {
+  margin-top: var(--space-8);
+  padding: var(--space-5) 0;
+  box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line);
+}
+
+.guide .tocTitle {
+  margin-top: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: var(--text-md-lh);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0;
+}
+
+.toc ol {
+  margin-top: var(--space-3);
+  padding-left: 1.75em;
+  font-size: var(--text-md);
+  line-height: 22px;
+}
+
+.toc li + li {
+  margin-top: var(--space-1);
+}
+
+.guide .toc a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.guide .toc a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.pager {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-6);
+  margin-top: var(--space-12);
+  padding-top: var(--space-5);
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+.guide .pagerLink {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.guide .pagerLink:hover {
+  text-decoration: underline;
+}
+
+.pagerNext {
+  text-align: right;
+}
+
+.pagerLabel {
+  font-size: var(--text-md);
+  line-height: var(--text-md-lh);
+  font-weight: var(--weight-regular);
+  color: var(--text-muted);
+}
+
+/* The index of guides. */
+.index {
+  display: grid;
+  gap: var(--space-6);
+  padding: 0;
+  list-style: none;
+}
+
+.guide .index li + li {
+  margin-top: 0;
+}
+
+.indexTitle {
+  font-weight: var(--weight-strong);
+}
+
+.indexText {
+  color: var(--text-muted);
+}
+
+@media (max-width: 767px) {
+  .columns {
+    grid-template-columns: 1fr;
+    gap: var(--space-5);
+  }
+
+  .pager {
+    flex-direction: column;
+  }
+
+  .pagerNext {
+    text-align: left;
+  }
+}
+
+@media print {
+  .guide {
+    font-size: 11pt;
+    line-height: 1.45;
+  }
+
+  .crumb,
+  .toc,
+  .pager {
+    display: none;
+  }
+
+  .step {
+    break-inside: avoid;
+  }
+
+  .shot {
+    max-width: 70%;
+    box-shadow: none;
+    border: 0.5pt solid #999;
+  }
+
+  .see {
+    color: #000;
+  }
+}

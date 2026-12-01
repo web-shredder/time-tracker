@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { IconDeleteAccount, IconInstallation, IconRemovePerson } from "@/ui/icons";
+import { IconDeleteAccount, IconHelp, IconInstallation, IconRemovePerson } from "@/ui/icons";
 import { RemovePersonDialog } from "./_deletion/RemovePerson";
 import { DeleteAccountDialog } from "./_deletion/DeleteAccount";
 import { GoogleMark } from "./time/calendar/GoogleMark";
@@ -93,6 +93,10 @@ export function WorkspaceFrame({
             </Link>
           ) : null}
           <TimerWindowSetting className={className} />
+          <a href="/help" target="_blank" rel="noopener" role="menuitem" className={className}>
+            <IconHelp size={16} />
+            <span>Help</span>
+          </a>
           {installAdmin ? (
             <Link href="/install" role="menuitem" className={className}>
               <IconInstallation size={16} />

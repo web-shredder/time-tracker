@@ -13,7 +13,7 @@ Agency time tracker is one Next.js App Router application backed by one Supabase
 | `src/brand/` | The product name, mark, icons and email sender, from environment variables. |
 | `supabase/migrations/` | The schema, policies and SQL functions, applied in filename order by `pnpm migrate`. |
 | `tests/db/` | Database tests: every migration applied to PGlite (Postgres in WebAssembly) with a small shim for Supabase's `auth` schema and roles (`tests/db/shim.sql`). |
-| `scripts/` | Command-line tools: migrations, the Harvest import, the notices job, development users and seed data, the private-data check. |
+| `scripts/` | Command-line tools: migrations, the Harvest import, a fake Harvest API for tests (`fake-harvest.ts`), the notices job, development users and seed data, the private-data check. |
 
 ## Data model
 

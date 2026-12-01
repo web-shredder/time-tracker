@@ -97,6 +97,8 @@ export type ImportResult = {
   skippedInvalid: number;
   /** Every skipped record, with its Harvest id and reason. */
   skipped: SkippedRecord[];
+  /** Records the owner's choices left out (ImportSelection). */
+  excluded: Excluded;
   /** Entries over 24 hours, imported under the limit in migration 0011. */
   overOneDay: number;
   /** SQL statements sent, including begin and commit. */
@@ -116,7 +118,75 @@ export type ImportOptions = {
   onProgress?: (line: string) => void;
   /** Called after each phase with its name and counts, for the import screen's progress. */
   onPhase?: (p: ImportPhase) => void | Promise<void>;
+  /** What to import; the default imports everything and adds people as invited members. */
+  select?: ImportSelection;
 };
+
+/**
+ * The owner's choices on the import screen.
+ * - activeOnly: leave out archived Harvest clients and projects, and everything on them.
+ * - from: leave out time entries dated before this day (YYYY-MM-DD).
+ * - people: "invite" adds new people as members who can sign in with Google using that email;
+ *   "placeholder" adds them archived, so they carry their history and cannot sign in. People
+ *   already in the workspace keep their state either way.
+ */
+export type ImportSelection = { activeOnly?: boolean; from?: string | null; people?: "invite" | "placeholder" };
+
+export type Excluded = { clients: number; projects: number; entriesArchived: number; entriesBeforeFrom: number };
+
+/**
+ * The Harvest records an import with these choices reads: archived clients and projects and the
+ * records on them are left out when activeOnly; entries before from are left out. Pure.
+ */
+export function selectData(data: HarvestData, select: ImportSelection = {}): { data: HarvestData; excluded: Excluded } {
+  const excluded: Excluded = { clients: 0, projects: 0, entriesArchived: 0, entriesBeforeFrom: 0 };
+  let { clients, projects } = data;
+  if (select.activeOnly) {
+    const activeClients = new Set(data.clients.filter((c) => c.is_active).map((c) => c.id));
+    clients = data.clients.filter((c) => activeClients.has(c.id));
+    projects = data.projects.filter((p) => p.is_active && activeClients.has(p.client.id));
+    excluded.clients = data.clients.length - clients.length;
+    excluded.projects = data.projects.length - projects.length;
+  }
+  const kept = new Set(projects.map((p) => p.id));
+  const from = select.from && /^\d{4}-\d{2}-\d{2}$/.test(select.from) ? select.from : null;
+  const timeEntries = data.timeEntries.filter((e) => {
+    if (select.activeOnly && !kept.has(e.project.id)) {
+      excluded.entriesArchived++;
+      return false;
+    }
+    if (from && e.spent_date < from) {
+      excluded.entriesBeforeFrom++;
+      return false;
+    }
+    return true;
+  });
+  return {
+    data: {
+      ...data,
+      clients,
+      projects,
+      taskAssignments: select.activeOnly ? data.taskAssignments.filter((a) => kept.has(a.project.id)) : data.taskAssignments,
+      userAssignments: select.activeOnly ? data.userAssignments.filter((a) => kept.has(a.project.id)) : data.userAssignments,
+      timeEntries,
+    },
+    excluded,
+  };
+}
+
+/** Thrown when another import holds the workspace's import lock. */
+export class ImportBusyError extends Error {
+  constructor() {
+    super("An import is already running in this workspace.");
+  }
+}
+
+/** Thrown when the workspace is scheduled for deletion. */
+export class WorkspacePendingDeletionError extends Error {
+  constructor() {
+    super("This workspace is scheduled for deletion and is read-only.");
+  }
+}
 
 /** Harvest lists read first, then tables written, in this order. */
 export const READ_PHASES = ["clients", "tasks", "users", "projects", "taskAssignments", "userAssignments", "timeEntries"] as const;
@@ -199,6 +269,7 @@ export async function runImport(
     skippedRunning: 0,
     skippedInvalid: 0,
     skipped: [],
+    excluded: { clients: 0, projects: 0, entriesArchived: 0, entriesBeforeFrom: 0 },
     overOneDay: 0,
     statements: 0,
     seconds: 0,
@@ -206,12 +277,17 @@ export async function runImport(
   const readsHarvest = !isData(source);
   const steps = importSteps({ readsHarvest, reconcile: opts.reconcile });
   let step = 0;
-  const data = isData(source)
+  const read = isData(source)
     ? source
     : await loadHarvest(source, progress, async (name, records, n) => {
         step = n;
         await opts.onPhase?.({ kind: "read", name, records, step, steps });
       });
+  const selected = selectData(read, opts.select);
+  const data = selected.data;
+  result.excluded = selected.excluded;
+  const placeholders = opts.select?.people === "placeholder";
+  const importedAt = new Date().toISOString();
   const ws = workspaceId;
   const q = (sql: string, params: unknown[] = []) => {
     result.statements++;
@@ -281,8 +357,12 @@ export async function runImport(
     await q("select set_config('app.importing', 'on', true)");
     const [first] = await q("select pg_backend_pid()::int as pid");
     backendPid = first?.pid;
-    const found = await q("select 1 from public.workspaces where id = $1", [ws]);
+    const found = await q("select deletion_requested_at is not null as pending from public.workspaces where id = $1", [ws]);
     if (found.length === 0) throw new Error(`Workspace ${ws} not found`);
+    if (found[0].pending === true || found[0].pending === "t") throw new WorkspacePendingDeletionError();
+    // One import per workspace at a time, held until this transaction ends.
+    const [lock] = await q("select pg_try_advisory_xact_lock(hashtext('harvest-import:' || $1::text)) as got", [ws]);
+    if (!(lock?.got === true || lock?.got === "t")) throw new ImportBusyError();
     phaseStarted = Date.now();
 
     // Clients.
@@ -337,7 +417,8 @@ export async function runImport(
     // their name, role and capacity; only the Harvest id is set on them. People without an
     // email, or sharing one, get a placeholder address (see assignEmails).
     const memberRows = await q(
-      "select id, lower(email::text) as email, harvest_id::text as h, user_id from public.members where workspace_id = $1",
+      `select id, lower(email::text) as email, harvest_id::text as h, user_id, archived_at
+       from public.members where workspace_id = $1 and removed_at is null`,
       [ws],
     );
     const byHarvest = new Map(memberRows.filter((m) => m.h).map((m) => [m.h as string, m]));
@@ -362,6 +443,8 @@ export async function runImport(
         );
       } else if (existing) {
         memberId = existing.id as string;
+        // With placeholders, a person Harvest lists as active keeps the archive state they have.
+        const archived = placeholders && r.archived_at === null ? toIso(existing.archived_at) : r.archived_at;
         count(
           "members",
           await q(
@@ -369,7 +452,7 @@ export async function runImport(
              where id = $1 and ${GUARD} and (harvest_id, name, weekly_capacity_minutes, archived_at)
                is distinct from ($2::bigint, $3::text, $4::int, $5::timestamptz)
              returning id, false as inserted`,
-            [memberId, r.harvest_id, r.name, r.weekly_capacity_minutes, r.archived_at],
+            [memberId, r.harvest_id, r.name, r.weekly_capacity_minutes, archived],
           ),
         );
       } else {
@@ -377,7 +460,7 @@ export async function runImport(
           `insert into public.members (workspace_id, email, name, role, weekly_capacity_minutes, archived_at, harvest_id)
            select $1, $2, $3, 'member', $4, $5, $6 where ${GUARD}
            returning id, ${INSERTED}`,
-          [ws, r.email, r.name, r.weekly_capacity_minutes, r.archived_at, r.harvest_id],
+          [ws, r.email, r.name, r.weekly_capacity_minutes, r.archived_at ?? (placeholders ? importedAt : null), r.harvest_id],
         );
         if (!rows[0]) throw new Error("Import aborted: a member insert ran outside the import transaction.");
         count("members", rows);
@@ -689,6 +772,11 @@ export async function runImport(
     await db.query("rollback").catch(() => {});
     throw error;
   }
+}
+
+function toIso(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  return value instanceof Date ? value.toISOString() : String(value);
 }
 
 function isData(source: HarvestSource | HarvestData): source is HarvestData {

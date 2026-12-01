@@ -1,0 +1,14 @@
+/* The guide link under an empty state: small, muted, underlined only on hover. */
+.text {
+  display: inline-block;
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+  color: var(--text-muted);
+}
+
+.text:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

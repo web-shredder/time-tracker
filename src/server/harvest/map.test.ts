@@ -125,6 +125,13 @@ describe("mapProject", () => {
     expect(row.retainer).toBeNull();
   });
 
+  it("maps a non-billable project named for time off to time off", () => {
+    expect(mapProject(variant({ name: "Time Off", is_billable: false })).type).toBe("time_off");
+    expect(mapProject(variant({ name: "Holiday party", is_billable: false })).type).toBe("internal");
+    expect(mapProject(variant({ name: "Leaves Campaign", is_billable: true, budget_is_monthly: false })).type).not.toBe("time_off");
+    expect(mapProject(variant({ name: "Internal Operations", is_billable: false })).type).toBe("internal");
+  });
+
   it("maps the project named PTO ONLY to time off", () => {
     expect(mapProject(variant({ name: "PTO ONLY", is_billable: false, budget_is_monthly: false })).type).toBe(
       "time_off",

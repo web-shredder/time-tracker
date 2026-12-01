@@ -254,8 +254,14 @@ export type ProjectRow = {
   retainer: { effective_from: string; monthly_minutes: number; monthly_fee_cents: number | null } | null;
 };
 
+/**
+ * A non-billable project whose whole name is one of these is the time off project, such as
+ * "PTO", "PTO ONLY" or "Time Off". Whole names only, so "Holiday party" stays internal.
+ */
+const TIME_OFF_NAME = /^\s*(pto|paid time off|time off|vacation|holidays?|leave|pto and holidays)( only)?\s*$/i;
+
 export function projectType(p: HarvestProject): ProjectType {
-  if (p.name.trim() === "PTO ONLY") return "time_off";
+  if (!p.is_billable && TIME_OFF_NAME.test(p.name)) return "time_off";
   if (!p.is_billable) return "internal";
   if (p.budget_is_monthly) return "retainer";
   if (p.is_fixed_fee) return "fixed_fee";

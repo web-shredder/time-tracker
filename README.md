@@ -15,13 +15,13 @@ It runs on Next.js and Supabase. Each agency is a workspace; people sign in with
 - Time: a day and week calendar where a mouse drag across hours creates an entry, a running timer, and a small timer window that stays on top of other windows.
 - Projects of five types: retainer, fixed fee, hourly, internal and time off, with budgets, billable rates per person or per project, and monthly retainer terms with rollover.
 - Clients with parent clients, logos fetched from their website, and an active or inactive state.
-- A standard task list in groups, per kind of project.
+- A standard task list in groups, per kind of project, with named lists to start from (search and content, paid media).
 - Team: roles (owner, admin, manager, member), weekly capacity, teams of people, invitations and joining by email domain.
 - Reports: Retainers, Renewals, Time, Capacity, Efficiency, and Trends (agency, client and team health over months).
 - Contracts with renewal terms and notice periods, and a daily job that creates notices in the app and, optionally, by email.
 - Cost rates that only owners can read.
 - An optional assistant with three agents: Log (writes your entries and timer after you confirm), Ask (answers questions, writes nothing) and Manage (creates and changes clients, projects and people after you confirm).
-- Import from Harvest, from the settings screen or the command line.
+- Import from Harvest: a guided screen an owner runs alone (connect, preview, import with a comparison, map tasks onto the standard list with undo), or the command line.
 - Month locks, company holidays, a command menu, and saved column widths.
 
 ## About Momentic

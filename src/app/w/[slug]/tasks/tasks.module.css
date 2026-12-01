@@ -332,3 +332,16 @@
 .row[draggable="true"] {
   cursor: grab;
 }
+
+/* The tasks of a named list in the "Use a different standard list" dialog. */
+.templateList {
+  padding-left: 18px;
+  columns: 2;
+  column-gap: var(--space-5);
+}
+
+@media (max-width: 479px) {
+  .templateList {
+    columns: 1;
+  }
+}

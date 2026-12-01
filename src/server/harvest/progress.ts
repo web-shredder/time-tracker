@@ -3,6 +3,7 @@
 // through GET /api/w/[slug]/import-runs/[id] and shows it with progressText.
 
 import type { ImportPhase } from "./import";
+import { STALE_MINUTES } from "./limits";
 
 export type ImportRunRow = {
   status: "running" | "finished" | "failed";
@@ -61,6 +62,11 @@ const WRITE_LABELS: Record<string, string> = {
   reconcile: "Comparison with Harvest",
 };
 
+/** The plain name of a write phase, such as "Projects", for messages. */
+export function phaseLabel(phase: string): string {
+  return WRITE_LABELS[phase] ?? READ_LABELS[phase] ?? phase;
+}
+
 const n = (v: number | null) => (v ?? 0).toLocaleString("en-US");
 
 /**
@@ -77,3 +83,24 @@ export function progressText(row: ImportRunRow | null): string | null {
   if (row.inserted === null) return `${step} ${label} done.`;
   return `${step} ${label}: ${n(row.inserted)} new, ${n(row.updated)} updated, ${n(row.skipped)} skipped.`;
 }
+
+const STALE_MS = STALE_MINUTES * 60_000;
+
+export type RunRecord = ImportRunRow & {
+  id: string;
+  started_at: string;
+  updated_at: string;
+  finished_at: string | null;
+  error: string | null;
+  summary: unknown;
+};
+
+/** The run's state for the screen: a running row that stopped changing has stopped. */
+export function runState(row: Pick<RunRecord, "status" | "updated_at">, now = Date.now()): "running" | "finished" | "failed" | "stopped" {
+  if (row.status === "running" && now - new Date(row.updated_at).getTime() > STALE_MS) return "stopped";
+  return row.status;
+}
+
+/** The columns the screen and the progress route read. */
+export const RUN_COLUMNS =
+  "id, status, dry_run, phase_kind, phase, step, steps, records, inserted, updated, skipped, started_at, updated_at, finished_at, error, summary";

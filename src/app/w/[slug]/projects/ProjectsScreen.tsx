@@ -15,6 +15,7 @@ import type { ProjectListItem } from "@/server/lists";
 import { archiveProject } from "@/server/projects";
 import { Button } from "@/ui/Button";
 import { EmptyState } from "@/ui/EmptyState";
+import { HelpTextLink } from "@/app/help/HelpLink";
 import { IconAdd, IconArchive, IconChevronDown, IconEdit, IconOpenToAll, IconProjects, IconRestore, IconTime } from "@/ui/icons";
 import { Logo } from "@/ui/Logo";
 import { Select } from "@/ui/Select";
@@ -448,6 +449,7 @@ export function ProjectsScreen({
               </Button>
             ) : undefined
           }
+          footnote={canCreate ? <HelpTextLink topic="setUp" /> : undefined}
         />
       ) : (
         <EmptyState

@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { templateByKey, templateSortOrder } from "@/domain/tasks/templates";
 import { cleanName, context, dbMessage, fail, isId, NO_PERMISSION, type Result } from "./act";
 
 /** groupId is a task group of the workspace (migration 0029); the database names the group on the task. */
@@ -143,4 +144,26 @@ export async function applyStandardList(slug: string, projectIds: string[] | nul
   if (error) return fail(error.message === "not_allowed" ? NO_PERMISSION : dbMessage(error));
   refresh();
   return { ok: true, changed: Number(data ?? 0) };
+}
+
+/**
+ * Replaces the workspace's client work standard tasks with a named list (templates.ts). Owner
+ * only. The database refuses once time is logged to the current list (migration 0041).
+ */
+export async function chooseTaskTemplate(slug: string, key: string): Promise<Result<{ added: number }>> {
+  const c = await context(slug, "owner");
+  if (!c.ok) return c;
+  const template = typeof key === "string" ? templateByKey(key) : undefined;
+  if (!template) return fail("Choose a task list.");
+  const tasks = template.tasks.map((t) => ({
+    name: t.name,
+    description: t.description,
+    group: t.group,
+    sort_order: templateSortOrder(template, t),
+    billable: t.billable,
+  }));
+  const { data, error } = await c.ctx.db.rpc("use_task_template", { ws: c.ctx.m.workspaceId, template_tasks: tasks });
+  if (error) return fail(dbMessage(error));
+  refresh();
+  return { ok: true, added: Number((data as { tasks_added: number }).tasks_added) };
 }

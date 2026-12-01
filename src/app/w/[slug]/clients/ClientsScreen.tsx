@@ -21,6 +21,7 @@ import { IconAdd, IconArchive, IconDelete, IconEdit, IconProjects, IconRestore, 
 import { Logo } from "@/ui/Logo";
 import { Dialog } from "@/ui/Dialog";
 import { EmptyState } from "@/ui/EmptyState";
+import { HelpTextLink } from "@/app/help/HelpLink";
 import { Field, Input } from "@/ui/Field";
 import { Tabs } from "@/ui/Tabs";
 import { useToast } from "@/ui/Toast";
@@ -302,6 +303,7 @@ export function ClientsScreen({ slug, rows, today, seesFees, role }: { slug: str
         <EmptyState
           title="No clients"
           description="Add a client, then create its projects."
+          footnote={<HelpTextLink topic="setUp" />}
           action={
             <Button variant="primary" size="sm" onClick={() => create?.openClient()}>
               New client

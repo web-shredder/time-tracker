@@ -6,14 +6,33 @@
 export type TrackerDb = { query: (sql: string, params: unknown[]) => Promise<Record<string, unknown>[]> };
 export type RunScope = { runId: string; workspaceId: string; memberId: string };
 
-const COLUMNS = ["status", "phase_kind", "phase", "step", "steps", "records", "inserted", "updated", "skipped", "finished_at"] as const;
+const COLUMNS = [
+  "status",
+  "phase_kind",
+  "phase",
+  "step",
+  "steps",
+  "records",
+  "inserted",
+  "updated",
+  "skipped",
+  "finished_at",
+  "error",
+  "summary",
+] as const;
 
-/** Creates the run row for the caller and returns its server-made id. */
-export async function createRun(db: TrackerDb, scope: Omit<RunScope, "runId">, runId: string, dryRun: boolean): Promise<string> {
-  await db.query(
-    `insert into public.import_runs (id, workspace_id, member_id, dry_run) values ($1, $2, $3, $4)`,
-    [runId, scope.workspaceId, scope.memberId, dryRun],
-  );
+/**
+ * Creates the caller's running import row with its options and returns its server-made id.
+ * app.claim_import_run (migration 0041) first marks a stopped run failed, and raises
+ * import_running when another import runs in the workspace (a unique index allows one).
+ */
+export async function createRun(db: TrackerDb, scope: Omit<RunScope, "runId">, runId: string, options: object = {}): Promise<string> {
+  await db.query("select app.claim_import_run($1, $2, $3, $4::text::jsonb)", [
+    runId,
+    scope.workspaceId,
+    scope.memberId,
+    JSON.stringify(options),
+  ]);
   return runId;
 }
 
@@ -35,11 +54,11 @@ export async function claimRun(db: TrackerDb, scope: RunScope): Promise<boolean>
 export async function updateRun(db: TrackerDb, scope: RunScope, columns: Partial<Record<(typeof COLUMNS)[number], unknown>>): Promise<number> {
   const keys = COLUMNS.filter((k) => k in columns);
   if (!keys.length) return 0;
-  const sets = keys.map((k, i) => `${k} = $${i + 4}`).join(", ");
+  const sets = keys.map((k, i) => (k === "summary" ? `${k} = $${i + 4}::text::jsonb` : `${k} = $${i + 4}`)).join(", ");
   const rows = await db.query(
     `update public.import_runs set ${sets}, updated_at = now()
      where id = $1 and workspace_id = $2 and member_id = $3 returning id`,
-    [scope.runId, scope.workspaceId, scope.memberId, ...keys.map((k) => columns[k] ?? null)],
+    [scope.runId, scope.workspaceId, scope.memberId, ...keys.map((k) => (k === "summary" && columns[k] ? JSON.stringify(columns[k]) : (columns[k] ?? null)))],
   );
   return rows.length;
 }

@@ -17,6 +17,7 @@ import {
   ChartColumn,
   CircleAlert,
   CircleCheck,
+  CircleQuestionMark,
   Download,
   TrendingDown,
   TrendingUp,
@@ -82,6 +83,7 @@ function make(Glyph: LucideIcon, defaultSize = 16) {
 }
 
 export const IconAdd = make(Plus);
+export const IconHelp = make(CircleQuestionMark);
 export const IconEdit = make(Pencil);
 export const IconDelete = make(Trash2);
 export const IconDuplicate = make(CopyPlus);

@@ -17,6 +17,7 @@ import { updateAssistantLimit } from "@/server/assistant/settings";
 import { updateNoticeSettings } from "@/server/notices/settings";
 import type { HolidayRow } from "@/server/holidays";
 import { Holidays } from "./Holidays";
+import { HelpButton } from "@/app/help/HelpLink";
 import { DeleteWorkspace, type PendingDeletion } from "../_deletion/DeleteWorkspace";
 import deletionStyles from "../_deletion/deletion.module.css";
 import { DEADLINE_MILESTONES, END_MILESTONES, type NoticeSettings } from "@/domain/contracts";
@@ -100,6 +101,7 @@ export function SettingsScreen({
           <h1 className={styles.title}>Settings</h1>
           {canEdit ? null : <p className={styles.subtitle}>Only an owner or admin can change these settings.</p>}
         </div>
+        <HelpButton topic="setUp" />
       </div>
       <div className={styles.sections}>
         <Section title="Workspace">

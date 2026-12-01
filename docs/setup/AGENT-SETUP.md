@@ -272,7 +272,7 @@ Expected: in the app, open the assistant panel and ask "How many hours did I log
 
 ## 12. Optional: import from Harvest
 
-An owner can import a Harvest account into a workspace: Settings > Import from Harvest, with the Harvest account ID and a personal access token (Harvest > Developers). Check first, which reads everything and saves nothing; then Import. The token is used for that request only and is not stored.
+An owner can import a Harvest account into a workspace: Settings > Import from Harvest, a guided page in five steps (connect, preview, import, map tasks, next steps). The token is used for each request only and is not stored. Details, the size limit and the fake Harvest API for testing: docs/setup/IMPORT.md.
 
 From the command line, with `HARVEST_ACCOUNT_ID`, `HARVEST_TOKEN` and `DATABASE_URL` in `.env.local`:
 
