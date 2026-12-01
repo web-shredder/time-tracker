@@ -1,0 +1,61 @@
+.anchor {
+  display: contents;
+}
+
+/* Solid, small and short-lived, as on the website: tooltips are not glass. */
+.tooltip {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  pointer-events: none;
+  translate: -50% calc(-100% - 8px);
+  animation: in var(--duration-fast) var(--ease);
+}
+
+.tooltip[data-wrap] {
+  /* Its own width, not the room left of the window's edge, so it can be measured and moved in. */
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
+  white-space: normal;
+  border-radius: var(--radius-ui);
+}
+
+.tooltip[data-side="bottom"] {
+  translate: -50% 8px;
+}
+
+.kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, currentColor 18%, transparent);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  line-height: 1;
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .tooltip {
+    border: 1px solid CanvasText;
+  }
+}

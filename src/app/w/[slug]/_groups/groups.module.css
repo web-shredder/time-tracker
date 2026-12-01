@@ -1,0 +1,372 @@
+/* Group pickers, the Teams tab and group management. Tokens only; 13px base, 12px captions. */
+
+.checkPopover {
+  width: 280px;
+  max-width: calc(100vw - 2 * var(--space-5));
+}
+
+.checkList {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.checkItems {
+  display: grid;
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checkItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--row-height-compact);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+  cursor: pointer;
+}
+
+.checkItem:hover {
+  background: var(--bg-hover);
+}
+
+.checkItem[data-disabled] {
+  cursor: not-allowed;
+  color: var(--text-faint);
+}
+
+.checkItem input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--warm-black);
+}
+
+.checkLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.checkMeta {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+.checkEmpty {
+  margin: 0;
+  padding: var(--space-3) var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+.checkFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.colorButton {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+
+.colorButton:hover {
+  background: var(--bg-hover);
+}
+
+.colorButton[aria-checked="true"] {
+  border-color: var(--text);
+}
+
+.colorButton:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Teams tab: the list of teams beside the chosen team. */
+
+.teams {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.teamList {
+  display: grid;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.teamItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--row-height);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-ui);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.teamItem:hover {
+  background: var(--bg-hover);
+}
+
+.teamItem[aria-current="true"] {
+  background: var(--bg-active);
+  font-weight: var(--weight-medium);
+}
+
+.teamItem[data-archived] {
+  color: var(--text-faint);
+}
+
+.teamItem:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.teamName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.teamCount {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.listHeading {
+  margin: var(--space-3) var(--space-3) var(--space-2);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text-faint);
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+  padding: var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.panelTitle {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-tight);
+}
+
+.panelActions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+  flex: none;
+}
+
+.panelSection {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-height-sm);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+}
+
+.sectionTitle .figure {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+  font-weight: var(--weight-regular);
+}
+
+.sectionAction {
+  margin-left: auto;
+}
+
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--row-height);
+  padding: 0 var(--space-2);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+  min-width: 0;
+}
+
+.rows > .row:first-child {
+  border-top: 0;
+}
+
+.rowName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta {
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+.rowEnd {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: none;
+}
+
+.note {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-faint);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-5);
+}
+
+@media (max-width: 760px) {
+  .teams {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panel {
+    padding: var(--space-5);
+  }
+}
+
+.inlineChecks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+
+.inlineCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.inlineCheck input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--warm-black);
+}
+
+.inlineCheck .checkMeta {
+  margin-left: 0;
+}
+
+.nameButton {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nameButton:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.nameButton:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}

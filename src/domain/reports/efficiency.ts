@@ -1,0 +1,316 @@
+// The Efficiency report: billable share, non-billable time on internal projects, and fees, cost
+// and margin per client for a range of months.
+
+import { monthEndOf } from "./dates";
+import { WORK_TYPES, type EntryFilter, type ProjectType } from "./filter";
+import { centsFromCentMinutes, int, intOrNull, perHourFromCentMinutes, share } from "./numbers";
+import { activeInMonth, overageCostCentMinutes, type RetainerHistory } from "./retainers";
+
+/** A row of public.report_efficiency_projects, as PostgREST returns it. */
+export type EfficiencyProjectSql = {
+  project_id: string;
+  project_name: string;
+  project_type: ProjectType;
+  client_id: string;
+  client_name: string;
+  minutes: number;
+  billable_minutes: number;
+  billable_cent_minutes: number | null;
+  cost_cent_minutes: number | null;
+};
+
+export type InternalProjectRow = {
+  projectId: string;
+  projectName: string;
+  clientName: string;
+  minutes: number;
+  nonBillableMinutes: number;
+  filter: EntryFilter;
+};
+
+export type EfficiencyClientRow = {
+  clientId: string;
+  clientName: string;
+  /** Minutes on the client's retainer, fixed-fee and hourly projects. */
+  minutes: number;
+  billableMinutes: number;
+  /** Monthly fees of the client's retainers for the months in range. */
+  retainerFeeCents: number;
+  /** Billable amount on the client's hourly projects: round(minutes x billable rate / 60). */
+  hourlyBillableCents: number;
+  /** Retainer fees plus hourly billable amount. */
+  feeCents: number;
+  /** Owner only; null for everyone else. */
+  costCents: number | null;
+  marginCents: number | null;
+  /** round((fees - cost) x 60 / minutes). */
+  marginPerHourCents: number | null;
+  /** round(fees x 60 / minutes). null without minutes. */
+  effectiveHourlyRateCents: number | null;
+  /** Minutes over allotment across the client's retainers, summed per retainer month. */
+  overAllotmentMinutes: number;
+  /** Those minutes priced at each retainer month's average cost rate. Owner only; null otherwise. */
+  overAllotmentCostCents: number | null;
+  /** The entries behind minutes, cost and the rates; the entries behind the hourly amount. */
+  filters: { minutes: EntryFilter; hourly: EntryFilter | null };
+};
+
+export type EfficiencyReport = {
+  /** First day of the first month. */
+  from: string;
+  /** Last day of the last month. */
+  to: string;
+  totals: {
+    /** Minutes on every project type except time off. */
+    loggedMinutes: number;
+    billableMinutes: number;
+    /** billable / logged, or null without logged minutes. */
+    billableShare: number | null;
+    filters: { logged: EntryFilter; billable: EntryFilter };
+  };
+  /** Internal projects, most non-billable minutes first. */
+  internal: InternalProjectRow[];
+  /** Lowest margin per hour first; lowest fee per hour (effective rate) first when cost is hidden. */
+  clients: EfficiencyClientRow[];
+};
+
+type ClientAcc = {
+  clientId: string;
+  clientName: string;
+  minutes: number;
+  billableMinutes: number;
+  retainerFeeCents: number;
+  hourlyCentMinutes: number;
+  costCentMinutes: number | null;
+  overMinutes: number;
+  overCentMinutes: number | null;
+  projectIds: string[];
+  hourlyProjectIds: string[];
+};
+
+const CLIENT_TYPES: ProjectType[] = ["retainer", "fixed_fee", "hourly"];
+
+function compareNullable(a: number | null, b: number | null): number {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return a - b;
+}
+
+export function buildEfficiencyReport(input: {
+  /** First day of the first month. */
+  fromMonth: string;
+  /** First day of the last month. */
+  toMonth: string;
+  projects: EfficiencyProjectSql[];
+  /** Retainer histories covering the range (and the rollover history before it). */
+  histories: RetainerHistory[];
+  /** True for an owner only (costVisibleTo). */
+  costVisible: boolean;
+  /** True when the caller sees every project (owner and admin). Defaults to costVisible. */
+  allProjects?: boolean;
+}): EfficiencyReport {
+  const from = input.fromMonth;
+  const to = monthEndOf(input.toMonth);
+  let logged = 0;
+  let billable = 0;
+  const internal: InternalProjectRow[] = [];
+  const clients = new Map<string, ClientAcc>();
+  const client = (id: string, name: string): ClientAcc => {
+    let c = clients.get(id);
+    if (!c) {
+      c = {
+        clientId: id,
+        clientName: name,
+        minutes: 0,
+        billableMinutes: 0,
+        retainerFeeCents: 0,
+        hourlyCentMinutes: 0,
+        costCentMinutes: input.costVisible ? 0 : null,
+        overMinutes: 0,
+        overCentMinutes: input.costVisible ? 0 : null,
+        projectIds: [],
+        hourlyProjectIds: [],
+      };
+      clients.set(id, c);
+    }
+    return c;
+  };
+
+  for (const p of input.projects) {
+    const minutes = int(p.minutes);
+    const billableMinutes = int(p.billable_minutes);
+    if (p.project_type === "time_off") continue;
+    logged += minutes;
+    billable += billableMinutes;
+    if (p.project_type === "internal") {
+      internal.push({
+        projectId: p.project_id,
+        projectName: p.project_name,
+        clientName: p.client_name,
+        minutes,
+        nonBillableMinutes: minutes - billableMinutes,
+        filter: { from, to, projectIds: [p.project_id], billable: false },
+      });
+      continue;
+    }
+    if (!CLIENT_TYPES.includes(p.project_type)) continue;
+    const c = client(p.client_id, p.client_name);
+    c.minutes += minutes;
+    c.billableMinutes += billableMinutes;
+    c.projectIds.push(p.project_id);
+    const cost = intOrNull(p.cost_cent_minutes);
+    c.costCentMinutes = c.costCentMinutes === null || cost === null ? null : c.costCentMinutes + cost;
+    if (p.project_type === "hourly") {
+      c.hourlyCentMinutes += int(p.billable_cent_minutes);
+      c.hourlyProjectIds.push(p.project_id);
+    }
+  }
+
+  for (const h of input.histories) {
+    for (const m of h.months) {
+      if (m.month < from || m.month > input.toMonth) continue;
+      if (!activeInMonth(h, m.month)) continue;
+      const c = client(h.clientId, h.clientName);
+      c.retainerFeeCents += m.monthlyFeeCents ?? 0;
+      // A month with no hour allotment (fee only) has no hours over.
+      const over = m.allottedMinutes > 0 ? Math.max(0, m.usedMinutes - m.allottedMinutes) : 0;
+      c.overMinutes += over;
+      if (c.overCentMinutes !== null) {
+        c.overCentMinutes =
+          m.costCentMinutes === null ? null : c.overCentMinutes + overageCostCentMinutes(over, m.usedMinutes, m.costCentMinutes);
+      }
+    }
+  }
+
+  const rows: EfficiencyClientRow[] = [...clients.values()]
+    .filter((c) => c.minutes > 0 || c.retainerFeeCents > 0)
+    .map((c) => {
+      const feeCentMinutes = c.retainerFeeCents * 60 + c.hourlyCentMinutes;
+      const marginCentMinutes = c.costCentMinutes === null ? null : feeCentMinutes - c.costCentMinutes;
+      return {
+        clientId: c.clientId,
+        clientName: c.clientName,
+        minutes: c.minutes,
+        billableMinutes: c.billableMinutes,
+        retainerFeeCents: c.retainerFeeCents,
+        hourlyBillableCents: centsFromCentMinutes(c.hourlyCentMinutes),
+        feeCents: centsFromCentMinutes(feeCentMinutes),
+        costCents: c.costCentMinutes === null ? null : centsFromCentMinutes(c.costCentMinutes),
+        marginCents: marginCentMinutes === null ? null : centsFromCentMinutes(marginCentMinutes),
+        marginPerHourCents: marginCentMinutes === null ? null : perHourFromCentMinutes(marginCentMinutes, c.minutes),
+        effectiveHourlyRateCents: perHourFromCentMinutes(feeCentMinutes, c.minutes),
+        overAllotmentMinutes: c.overMinutes,
+        overAllotmentCostCents: c.overCentMinutes === null ? null : centsFromCentMinutes(c.overCentMinutes),
+        filters: {
+          minutes: { from, to, projectIds: c.projectIds },
+          hourly: c.hourlyProjectIds.length > 0 ? { from, to, projectIds: c.hourlyProjectIds } : null,
+        },
+      };
+    })
+    // Without cost (everyone but an owner) the order is by fee per hour alone, so it reveals
+    // nothing about cost.
+    .sort(
+      (a, b) =>
+        (input.costVisible ? compareNullable(a.marginPerHourCents, b.marginPerHourCents) : 0) ||
+        compareNullable(a.effectiveHourlyRateCents, b.effectiveHourlyRateCents) ||
+        a.clientName.localeCompare(b.clientName),
+    );
+
+  internal.sort((a, b) => b.nonBillableMinutes - a.nonBillableMinutes || a.projectName.localeCompare(b.projectName));
+  // A manager's figures cover the projects they manage, so their filter names those projects.
+  const loggedFilter: EntryFilter = (input.allProjects ?? input.costVisible)
+    ? { from, to, projectTypes: WORK_TYPES }
+    : {
+        from,
+        to,
+        projectIds: input.projects.filter((p) => p.project_type !== "time_off").map((p) => p.project_id),
+      };
+  return {
+    from,
+    to,
+    totals: {
+      loggedMinutes: logged,
+      billableMinutes: billable,
+      billableShare: share(billable, logged),
+      filters: { logged: loggedFilter, billable: { ...loggedFilter, billable: true } },
+    },
+    internal,
+    clients: rows,
+  };
+}
+
+export type RolledEfficiencyRow = {
+  row: EfficiencyClientRow;
+  /** The rows totalled into row: the parent's own row first, then its children. Empty for a client with no children. */
+  children: EfficiencyClientRow[];
+};
+
+/**
+ * "Roll up to parent" for the Efficiency report's clients. A parent's row sums its own row and its
+ * children's (hours, fees, cost, margin, hours over allotment and their cost); its per-hour
+ * figures are recomputed from those sums; its entry filters list every project behind them. The
+ * rows sort as buildEfficiencyReport sorts clients. Cost fields stay null when they are null on
+ * every summed row, so a role that does not see cost still sees none.
+ */
+export function rollUpEfficiencyClients(
+  rows: EfficiencyClientRow[],
+  parentOf: Map<string, string>,
+  parentNames: Map<string, string>,
+  costVisible: boolean,
+): RolledEfficiencyRow[] {
+  const own = new Map<string, EfficiencyClientRow>();
+  const kids = new Map<string, EfficiencyClientRow[]>();
+  for (const r of rows) {
+    const parent = parentOf.get(r.clientId);
+    if (parent) kids.set(parent, [...(kids.get(parent) ?? []), r]);
+    else own.set(r.clientId, r);
+  }
+  const sumNullable = (list: (number | null)[]) => (list.every((v) => v === null) ? null : list.reduce<number>((s, v) => s + (v ?? 0), 0));
+  const out: RolledEfficiencyRow[] = [];
+  const keys = new Set([...own.keys(), ...kids.keys()]);
+  for (const key of keys) {
+    const children = kids.get(key) ?? [];
+    const self = own.get(key);
+    if (children.length === 0) {
+      out.push({ row: self!, children: [] });
+      continue;
+    }
+    const members = self ? [self, ...children] : children;
+    const total = (pick: (r: EfficiencyClientRow) => number) => members.reduce((s, r) => s + pick(r), 0);
+    const minutes = total((r) => r.minutes);
+    const feeCents = total((r) => r.feeCents);
+    const costCents = sumNullable(members.map((r) => r.costCents));
+    const marginCents = sumNullable(members.map((r) => r.marginCents));
+    const first = members[0].filters.minutes;
+    const hourlyIds = members.flatMap((r) => r.filters.hourly?.projectIds ?? []);
+    out.push({
+      row: {
+        clientId: key,
+        clientName: self?.clientName ?? parentNames.get(key) ?? "",
+        minutes,
+        billableMinutes: total((r) => r.billableMinutes),
+        retainerFeeCents: total((r) => r.retainerFeeCents),
+        hourlyBillableCents: total((r) => r.hourlyBillableCents),
+        feeCents,
+        costCents,
+        marginCents,
+        marginPerHourCents: marginCents === null || minutes <= 0 ? null : Math.round((marginCents * 60) / minutes),
+        effectiveHourlyRateCents: minutes <= 0 ? null : Math.round((feeCents * 60) / minutes),
+        overAllotmentMinutes: total((r) => r.overAllotmentMinutes),
+        overAllotmentCostCents: sumNullable(members.map((r) => r.overAllotmentCostCents)),
+        filters: {
+          minutes: { from: first.from, to: first.to, projectIds: members.flatMap((r) => r.filters.minutes.projectIds ?? []) },
+          hourly: hourlyIds.length > 0 ? { from: first.from, to: first.to, projectIds: hourlyIds } : null,
+        },
+      },
+      children: members,
+    });
+  }
+  return out.sort(
+    (a, b) =>
+      (costVisible ? compareNullable(a.row.marginPerHourCents, b.row.marginPerHourCents) : 0) ||
+      compareNullable(a.row.effectiveHourlyRateCents, b.row.effectiveHourlyRateCents) ||
+      a.row.clientName.localeCompare(b.row.clientName),
+  );
+}

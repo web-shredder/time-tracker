@@ -1,0 +1,23 @@
+/* Left-aligned with the content column, on the paper ground. No box around it. */
+.root {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-8) 0;
+  max-width: var(--measure);
+}
+
+.title {
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+  letter-spacing: var(--tracking-tight);
+}
+
+.description {
+  color: var(--text-muted);
+  max-width: 52ch;
+}
+
+.action {
+  margin-top: var(--space-3);
+}

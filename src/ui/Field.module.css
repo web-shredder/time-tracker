@@ -1,0 +1,104 @@
+/* Fields are solid white on paper, with the website's thin warm black edge. */
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.inline {
+  grid-template-columns: 144px minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-4);
+}
+
+.inline .label {
+  padding-top: calc((var(--control-height) - var(--text-sm-lh)) / 2);
+}
+
+@media (max-width: 767px) {
+  .inline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inline .label {
+    padding-top: 0;
+  }
+}
+
+.label {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-ui);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-field);
+  color: var(--text);
+  font-size: var(--text-base);
+  line-height: var(--text-base-lh);
+  font-variant-numeric: tabular-nums;
+  transition:
+    box-shadow var(--duration-fast) var(--ease),
+    background-color var(--duration-fast) var(--ease);
+}
+
+.input::placeholder {
+  color: var(--text-faint);
+}
+
+.input:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 40%, transparent);
+}
+
+.input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus), 0 0 0 3px var(--accent-soft);
+}
+
+.input:disabled {
+  cursor: not-allowed;
+  color: var(--text-faint);
+  background: var(--bg-sunken);
+  box-shadow: none;
+}
+
+.input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+
+.input[aria-invalid="true"]:focus {
+  box-shadow: inset 0 0 0 1.5px var(--danger), 0 0 0 3px var(--danger-soft);
+}
+
+.textarea {
+  height: auto;
+  min-height: 80px;
+  padding: 6px var(--space-3);
+  resize: vertical;
+}
+
+.hint {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+}
+
+.error {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--danger-text);
+}

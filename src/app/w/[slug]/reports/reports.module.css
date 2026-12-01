@@ -1,0 +1,1009 @@
+/*
+  Reports. One white card per table on the paper ground, the action sentence above it, the
+  period controls in the head. Type follows the product scale: 20px title, 13px cells, 12px
+  column headers and captions, figures in tabular Inter. Row graphics take the report tokens
+  below, all from the brand ramps: lavender for the measure, coral past a limit, warm gray for
+  short of a target or under, ink for the reference line.
+*/
+
+.frame,
+.vizScope {
+  --viz-fill: var(--lavender-600);
+  --viz-track: color-mix(in oklab, var(--text) 8%, transparent);
+  --viz-over: var(--coral-600);
+  --viz-under: var(--warm-gray-500);
+  --viz-short: var(--warm-gray-400);
+  --viz-tick: var(--text);
+  --viz-projection: var(--warm-gray-700);
+  --viz-base: var(--line-strong);
+}
+
+.frame {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+  width: 100%;
+  max-width: 1440px;
+}
+
+/* On wide screens the reports center in the content column, as the management lists do. */
+@media (min-width: 1800px) {
+  .frame {
+    max-width: 1600px;
+    margin-inline: auto;
+  }
+}
+
+:global(:root[data-theme="dark"]) .frame,
+:global(:root[data-theme="dark"]) .vizScope {
+  --viz-fill: var(--lavender-400);
+  --viz-over: var(--coral);
+  --viz-under: var(--warm-gray-400);
+  --viz-short: var(--warm-gray-500);
+  --viz-projection: var(--warm-gray-300);
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .frame,
+  :global(:root:not([data-theme="light"])) .vizScope {
+    --viz-fill: var(--lavender-400);
+    --viz-over: var(--coral);
+    --viz-under: var(--warm-gray-400);
+    --viz-short: var(--warm-gray-500);
+    --viz-projection: var(--warm-gray-300);
+  }
+}
+
+/* Sub-navigation: a segmented row of links, as the Tabs component draws it. */
+.subnav {
+  display: inline-flex;
+  justify-self: start;
+  max-width: 100%;
+  gap: var(--space-1);
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.subnavLink {
+  display: inline-flex;
+  align-items: center;
+  height: calc(var(--control-height) - 4px);
+  padding: 0 var(--control-pad);
+  border-radius: var(--radius-pill);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex: none;
+}
+
+.subnavLink:hover {
+  color: var(--text);
+}
+
+.subnavLink[aria-current="page"] {
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(31, 32, 27, 0.08), inset 0 0 0 1px rgba(31, 32, 27, 0.04);
+}
+
+.query {
+  display: contents;
+}
+
+.query[aria-busy] .card,
+.query[aria-busy] .summary,
+.query[aria-busy] .section {
+  opacity: 0.55;
+  transition: opacity var(--duration) var(--ease);
+}
+
+.report {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Head */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  flex-wrap: wrap;
+  min-height: var(--control-height);
+}
+
+.titleBlock {
+  display: grid;
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text-2xl);
+  line-height: var(--text-2xl-lh);
+  letter-spacing: var(--tracking-display);
+}
+
+.meta {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.stepperLabel {
+  min-width: 112px;
+  text-align: center;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.textButton {
+  height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.textButton:hover {
+  color: var(--text);
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+}
+
+.range {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.rangeSelect {
+  width: 152px;
+}
+
+.dates {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dateInput {
+  width: 148px;
+  height: var(--control-height-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The action sentence */
+.summary {
+  max-width: 96ch;
+  font-size: var(--text-md);
+  line-height: var(--text-md-lh);
+}
+
+.summaryLink {
+  font: inherit;
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.summaryLink:hover {
+  text-decoration-color: currentColor;
+}
+
+.summaryLink[aria-pressed="true"] {
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 2px;
+}
+
+/* The screen's one lime highlight: the first count that needs action. */
+.mark {
+  padding: 0 4px;
+  margin: 0 -2px;
+  border-radius: var(--radius-xs);
+  background: var(--highlight);
+  color: var(--highlight-text);
+  text-decoration: none;
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  max-width: 96ch;
+}
+
+.inlineLink {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.inlineLink:hover {
+  text-decoration-color: currentColor;
+}
+
+.error {
+  color: var(--danger-text);
+}
+
+.faint {
+  color: var(--text-faint);
+}
+
+.negative {
+  color: var(--danger-text);
+}
+
+/* Table card */
+.card {
+  --card-pad: 4px;
+  min-width: 0;
+  padding: var(--space-2) var(--card-pad) var(--card-pad);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.table th {
+  height: var(--head-row-height);
+  padding: 0 var(--space-3);
+  text-align: left;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.table td {
+  height: var(--row-height);
+  padding: 0 var(--space-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+}
+
+.table tbody tr:last-child td,
+.table tbody tr.openRow td {
+  box-shadow: none;
+}
+
+.table tbody tr:not(.detailsRow):hover td {
+  background: var(--bg-hover);
+}
+
+.table tfoot td {
+  height: var(--row-height);
+  padding: 0 var(--space-3);
+  font-weight: var(--weight-medium);
+  box-shadow: inset 0 1px 0 var(--line);
+  white-space: nowrap;
+}
+
+.num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font: inherit;
+  color: inherit;
+}
+
+.sortButton:hover,
+.sortButton[data-active] {
+  color: var(--text);
+}
+
+/* Retainers table columns: client and project share what the fixed columns leave. */
+.colExpand {
+  width: 36px;
+}
+.colStatus {
+  width: 116px;
+}
+.colHours {
+  width: 148px;
+}
+.colBar {
+  width: 152px;
+}
+.colMoney {
+  width: 92px;
+}
+.colStrip {
+  width: 104px;
+}
+.colContract {
+  width: 120px;
+}
+
+/* End date over a compact status: two lines inside the 40px row. */
+.contractCell {
+  display: grid;
+  gap: 0;
+  max-width: 100%;
+  color: var(--text);
+  border-radius: var(--radius-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.contractCell:hover .contractDate {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.contractDate {
+  font-variant-numeric: tabular-nums;
+}
+
+.colAction {
+  width: 40px;
+}
+
+.retainers td:first-child,
+.retainers th:first-child {
+  padding: 0 0 0 var(--space-2);
+}
+
+.expand {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+}
+
+.expand:hover {
+  color: var(--text);
+  background: color-mix(in oklab, var(--text) 7%, transparent);
+}
+
+.expand svg {
+  transition: rotate var(--duration-fast) var(--ease);
+}
+
+.expand[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+
+.actionCell {
+  padding: 0 var(--space-2) 0 0 !important;
+  text-align: right;
+}
+
+.nameCell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.nameStack {
+  display: grid;
+  min-width: 0;
+}
+
+.nameText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+
+.status svg,
+.statusIcon svg {
+  flex: none;
+  color: var(--tone);
+}
+
+.statusIcon {
+  display: inline-flex;
+  vertical-align: -3px;
+  margin-right: var(--space-2);
+}
+
+.toneOver {
+  --tone: var(--viz-over);
+  font-weight: var(--weight-medium);
+}
+.toneProjected {
+  --tone: var(--viz-over);
+}
+.toneUnder {
+  --tone: var(--text-muted);
+}
+.toneOk {
+  --tone: var(--success-text);
+}
+
+.figureLink {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--radius-xs);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+}
+
+.figureLink:hover,
+.figureLink:focus-visible {
+  text-decoration-color: currentColor;
+}
+
+/* Expanded retainer */
+.detailsRow td {
+  height: auto;
+  white-space: normal;
+  padding: 0 var(--space-3) var(--space-5) 44px;
+  background: transparent;
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+}
+
+.details {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 880px;
+}
+
+.detailsLead {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.detailsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-8);
+}
+
+.sectionLabel {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  letter-spacing: 0;
+  margin-bottom: var(--space-2);
+}
+
+.lines {
+  list-style: none;
+  display: grid;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 64px;
+  align-items: center;
+  gap: var(--space-3);
+  height: 28px;
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+}
+
+.line:last-child {
+  box-shadow: none;
+}
+
+.lineFigure {
+  text-align: right;
+}
+
+/* Row graphics */
+.viz {
+  display: block;
+  overflow: visible;
+}
+
+.vizTrack {
+  fill: var(--viz-track);
+}
+.vizFill {
+  fill: var(--viz-fill);
+}
+.vizOver {
+  fill: var(--viz-over);
+}
+.vizUnder {
+  fill: var(--viz-under);
+}
+.vizShort {
+  fill: var(--viz-short);
+}
+.vizTick {
+  fill: var(--viz-tick);
+}
+.vizBase {
+  stroke: var(--viz-base);
+  stroke-width: 1;
+}
+.vizProjection {
+  stroke: var(--viz-projection);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 2;
+}
+.vizProjectionEnd {
+  stroke: var(--viz-projection);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+
+.stripCell {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 28px;
+  border-radius: var(--radius-xs);
+}
+
+a.stripCell:hover,
+a.stripCell:focus-visible {
+  background: color-mix(in oklab, var(--text) 8%, transparent);
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+}
+
+.keyItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Sections below the first table */
+.section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.sectionTitle {
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+}
+
+.sectionNote {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+/* Filter row (Time report) */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.filter {
+  width: 168px;
+}
+
+.filterNarrow {
+  width: 136px;
+}
+
+.filterLabel {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.groupControls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  font-variant-numeric: tabular-nums;
+}
+
+.total {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.totalValue {
+  font-family: var(--font-display);
+  font-size: var(--text-figure);
+  line-height: var(--text-figure-lh);
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.totalLabel {
+  color: var(--text-muted);
+}
+
+.childRow td:nth-child(1) {
+  padding-left: 40px;
+}
+
+.childRow td {
+  color: var(--text-muted);
+}
+
+.childRow .figureLink {
+  font-weight: var(--weight-regular);
+}
+
+.groupRow {
+  cursor: pointer;
+}
+
+.cellBar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.pagerButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.noteCell {
+  color: var(--text-muted);
+}
+
+.rowEdit {
+  opacity: 0;
+}
+
+.table tr:hover .rowEdit,
+.rowEdit:focus-within {
+  opacity: 1;
+}
+
+/* Sold and deliverable */
+.soldList {
+  display: grid;
+}
+
+.soldRow {
+  display: grid;
+  grid-template-columns: 128px minmax(160px, 1fr) 260px;
+  align-items: center;
+  gap: var(--space-5);
+  min-height: 56px;
+  padding: var(--space-3) var(--space-4);
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+}
+
+.soldRow:last-child {
+  box-shadow: none;
+}
+
+.soldMonth {
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.soldFigures {
+  display: grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.soldWords {
+  font-weight: var(--weight-medium);
+}
+
+.soldDetail {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+/* Team week */
+.missing {
+  display: inline-flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.missingDay {
+  color: var(--danger-text);
+  font-weight: var(--weight-medium);
+}
+
+/* Loading */
+.skeleton {
+  display: block;
+  border-radius: var(--radius-xs);
+  background: color-mix(in oklab, var(--text) 7%, transparent);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.skeletonTitle {
+  width: 160px;
+  height: 24px;
+}
+
+.skeletonControl {
+  width: 220px;
+  height: var(--control-height);
+  border-radius: var(--radius-pill);
+}
+
+.skeletonLine {
+  width: min(480px, 100%);
+  height: 16px;
+}
+
+.skeletonRow {
+  height: 20px;
+  margin: 10px var(--space-3);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+.phoneOnly {
+  display: none;
+}
+
+/* Retainers with the Contract column: under 1600px the project moves under the client name. */
+.wideStack {
+  display: none;
+}
+
+@media (min-width: 768px) and (max-width: 1599px) {
+  .hideBelowWide {
+    display: none;
+  }
+
+  .wideStack {
+    display: block;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs-lh);
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 1279px) {
+  .hideTablet {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .hidePhone {
+    display: none;
+  }
+
+  .phoneNarrow {
+    width: 76px !important;
+  }
+
+  .phoneMid {
+    width: 104px !important;
+  }
+
+  .phoneOnly {
+    display: inline;
+  }
+
+  .nameStack .phoneOnly {
+    display: block;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs-lh);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .retainers td {
+    height: 52px;
+  }
+
+  .colClient {
+    width: auto;
+  }
+
+  .colHours {
+    width: 136px;
+  }
+
+  .nameStack .phoneOnly.phoneBar,
+  .phoneBar {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 2px;
+  }
+
+  .nameStack .phoneOnly:has(svg) {
+    margin-top: 2px;
+  }
+
+  .detailsRow td {
+    padding-left: var(--space-3);
+  }
+
+  .detailsGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .soldRow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .rangeSelect {
+    flex: 1;
+    width: auto;
+  }
+
+  .controls {
+    width: 100%;
+  }
+
+  .range {
+    flex: 1 1 200px;
+  }
+
+  .filter,
+  .filterNarrow {
+    width: calc(50% - var(--space-2));
+  }
+
+  .rowEdit {
+    opacity: 1;
+  }
+}
+
+.short {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.soldLines {
+  grid-column: 1 / -1;
+}
+
+.soldLines summary {
+  display: inline-flex;
+  align-items: center;
+  height: auto;
+  min-height: var(--control-height-sm);
+  white-space: normal;
+  text-align: left;
+  margin-left: calc(-1 * var(--space-3));
+  cursor: pointer;
+  list-style: none;
+}
+
+.soldLines summary::-webkit-details-marker {
+  display: none;
+}
+
+.soldLines .lines {
+  max-width: 720px;
+  padding: var(--space-2) 0 0;
+}
+
+.soldLines .line {
+  grid-template-columns: minmax(0, 1fr) 200px 72px;
+}
+
+.summaryChevron {
+  margin-right: var(--space-2);
+  transition: rotate var(--duration-fast) var(--ease);
+}
+
+details[open] > summary .summaryChevron {
+  rotate: 90deg;
+}
+
+/* The main figure of a row whose other figures are left out, such as fee per hour worked on a
+   retainer with no hours set. */
+.strongFigure {
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+/* "own projects" beside a parent client's own row in a rolled-up report */
+.ownNote {
+  flex: none;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  white-space: nowrap;
+}

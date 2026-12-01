@@ -1,0 +1,93 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.select {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: var(--control-height);
+  padding: 0 var(--space-8) 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-ui);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-field);
+  font-size: var(--text-base);
+  line-height: var(--text-base-lh);
+  color: var(--text);
+  cursor: pointer;
+  text-overflow: ellipsis;
+  transition: box-shadow var(--duration-fast) var(--ease);
+}
+
+.select:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 40%, transparent);
+}
+
+.select:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus), 0 0 0 3px var(--accent-soft);
+}
+
+.select:focus:not(:focus-visible) {
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.select:disabled {
+  cursor: not-allowed;
+  color: var(--text-faint);
+  background: var(--bg-sunken);
+  box-shadow: none;
+}
+
+.select[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+
+/* Small selects are filter pills, as in the Atlas filter row. */
+.sm .select {
+  height: var(--control-height-sm);
+  padding-left: var(--control-pad);
+  padding-right: 28px;
+  border-radius: var(--radius-pill);
+  font-weight: var(--weight-medium);
+}
+
+.chevron {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  margin-top: -7px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.sm .chevron {
+  right: 10px;
+}
+
+/* A mark before the selected label: 6px from the edge of a pill, 8px from a field's edge. */
+.leading {
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.sm .leading {
+  left: calc(var(--space-2) + var(--space-1));
+}
+
+.wrap[data-leading] .select {
+  padding-left: calc(var(--space-3) + var(--mark-20) + var(--space-3));
+}
+
+.sm[data-leading] .select {
+  padding-left: calc(var(--space-2) + var(--space-1) + var(--mark-20) + var(--space-3));
+}

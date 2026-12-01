@@ -1,0 +1,55 @@
+/* A group beside a name: a filled square of the group's color and the name in caption text. */
+
+.list {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.tag[data-muted] {
+  color: var(--text-faint);
+}
+
+.square {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--project-marker);
+}
+
+.square[data-size="12"] {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.square[data-size="16"] {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.more {
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}

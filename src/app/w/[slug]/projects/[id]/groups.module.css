@@ -1,0 +1,270 @@
+/* Groups on the project page. Tokens only. */
+
+.faint {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-faint);
+}
+
+.groupsLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-height-sm);
+  margin-top: var(--space-2);
+  min-width: 0;
+}
+
+.addRow {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.addRow > :first-child {
+  width: 260px;
+  max-width: 100%;
+}
+
+.teamsBlock {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.teamRows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.teamRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-height-sm);
+}
+
+/* Tasks tab */
+
+.taskGroups {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* One card; each group is a section with its heading row and a line above the next group. */
+.taskGroup {
+  background: var(--surface);
+  padding: var(--space-1) var(--space-5) var(--space-2);
+}
+
+.taskGroup:first-child {
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  padding-top: var(--space-2);
+}
+
+.taskGroup:nth-last-child(2) {
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+
+.taskGroup + .taskGroup {
+  margin-top: calc(-1 * var(--space-3));
+  border-top: 1px solid var(--line-strong);
+}
+
+.taskGroupHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--row-height);
+}
+
+.taskGroupName {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  line-height: var(--text-md-lh);
+  font-weight: var(--weight-heading);
+}
+
+.taskGroup[data-hidden] .taskGroupName,
+.taskGroup[data-hidden] .taskName {
+  color: var(--text-faint);
+}
+
+.groupSwitch {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.taskRows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taskRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 36px;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+
+.taskName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.billable {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.billable input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--warm-black);
+}
+
+/* Hours by task group */
+
+.hours {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.hoursHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.hoursTitle {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+  font-weight: var(--weight-medium);
+}
+
+.hoursTotal {
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-tight);
+}
+
+.monthNav {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.monthLink {
+  display: grid;
+  place-items: center;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+
+.monthLink:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.monthLink:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+}
+
+.segment {
+  flex-basis: 0;
+  min-width: 2px;
+}
+
+.segmentLabels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.segmentLabels li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.segmentSquare {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.segmentName {
+  color: var(--text-muted);
+}
+
+.segmentFigure {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+/* "Add a team" beside "Assign person" on the People tab. */
+.inlineAdd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: var(--space-5);
+}
+
+.inlineAdd > :first-child {
+  width: 220px;
+  max-width: 100%;
+}
+
+@media (max-width: 760px) {
+  .inlineAdd {
+    margin-left: 0;
+  }
+}

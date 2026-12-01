@@ -1,0 +1,223 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useCreate, type CreatedProject } from "../_create/CreateProvider";
+import { DAY_MINUTES, formatDuration, isLongEntry, maxMinutesFor, parseDuration } from "@/domain/duration";
+import { isIsoDate } from "@/domain/zoned";
+import type { Entry, PickerProject } from "@/server/time-types";
+import { Button } from "@/ui/Button";
+import { Combobox } from "@/ui/Combobox";
+import { Dialog } from "@/ui/Dialog";
+import { Field, Input, Textarea } from "@/ui/Field";
+import { IconButton } from "@/ui/IconButton";
+import { IconDuplicate } from "@/ui/icons";
+import { Logo } from "@/ui/Logo";
+import { parseTimeInput, timeInputValue } from "./format";
+import { projectOptions } from "./projectOptions";
+import { TaskPicker, taskForProject } from "./TaskPicker";
+import styles from "./time.module.css";
+
+export type EntryValues = Omit<Entry, "id" | "memberId">;
+
+export type DialogState = {
+  /** The entry being edited, or null for a new entry. */
+  entry: Entry | null;
+  projectId: string | null;
+  taskId: string | null;
+  date: string;
+  minutes: number | null;
+  start: number | null;
+  note: string;
+};
+
+type Props = {
+  state: DialogState | null;
+  projects: PickerProject[];
+  /** Name of a project the person can no longer log to, so an old entry still shows it. */
+  projectLabel: (id: string) => { name: string; clientName: string; clientLogoUrl?: string | null } | null;
+  notesRequired: boolean;
+  onClose: () => void;
+  onSave: (values: EntryValues, entry: Entry | null) => void;
+  onDuplicate: (values: EntryValues) => void;
+  onDelete: (entry: Entry) => void;
+  /** Reads the picker again after a project is created from it. */
+  onProjectCreated?: () => Promise<void>;
+};
+
+export function EntryDialog(props: Props) {
+  const { state } = props;
+  return (
+    <Dialog
+      open={state !== null}
+      onClose={props.onClose}
+      title={state?.entry ? "Edit entry" : "New entry"}
+      width="md"
+    >
+      {state ? <EntryForm key={state.entry?.id ?? `new-${state.date}-${state.start}`} {...props} state={state} /> : null}
+    </Dialog>
+  );
+}
+
+function EntryForm({ state, projects, projectLabel, notesRequired, onClose, onSave, onDuplicate, onDelete, onProjectCreated }: Props & { state: DialogState }) {
+  const create = useCreate();
+  // A project created from the picker, shown selected until the refreshed picker lists it.
+  const [created, setCreated] = useState<CreatedProject | null>(null);
+  const [projectId, setProjectId] = useState<string | null>(state.projectId);
+  const [taskId, setTaskId] = useState<string | null>(state.taskId);
+  const [date, setDate] = useState(state.date);
+  const [duration, setDuration] = useState(state.minutes ? formatDuration(state.minutes) : "");
+  const [start, setStart] = useState(state.start !== null ? timeInputValue(state.start) : "");
+  const [note, setNote] = useState(state.note);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // Keep a project the person can no longer log to selectable for this one entry.
+  const options = projectOptions(projects);
+  const project = projects.find((p) => p.id === projectId);
+  if (projectId && !project && created?.id === projectId) {
+    options.unshift({
+      value: created.id,
+      label: created.name,
+      group: created.clientName,
+      leading: <Logo name={created.clientName} src={created.clientLogoUrl} size={16} />,
+    });
+  } else if (projectId && !project) {
+    const label = projectLabel(projectId);
+    options.unshift({
+      value: projectId,
+      label: label?.name ?? "Project",
+      group: label?.clientName ?? "",
+      leading: <Logo name={label?.clientName || "Project"} src={label?.clientLogoUrl} size={16} />,
+    });
+  }
+  const tasks = project?.tasks ?? [];
+  // An imported entry over 24 hours keeps its real duration and may be edited up to one week.
+  const long = state.entry !== null && isLongEntry(state.entry.minutes);
+  const maxMinutes = maxMinutesFor(state.entry?.minutes);
+
+  // Once the refreshed picker lists the new project, choose its first task.
+  useEffect(() => {
+    if (!created || !project || project.id !== created.id || taskId) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- picks the task once the new project's tasks arrive
+    setTaskId(taskForProject(project, null));
+  }, [created, project, taskId]);
+
+  function read(): EntryValues | null {
+    const next: Record<string, string> = {};
+    if (!projectId || !project) next.project = "Choose a project you can log time to.";
+    if (!taskId || !tasks.some((t) => t.id === taskId)) next.task = "Choose a task.";
+    if (!isIsoDate(date)) next.date = "Enter a real date.";
+    const parsed = parseDuration(duration, maxMinutes);
+    if (!parsed.ok) next.duration = parsed.error;
+    let startMinutes: number | null = null;
+    if (start.trim() !== "") {
+      startMinutes = parseTimeInput(start);
+      if (startMinutes === null) next.start = "Enter a time, like 9:30 AM.";
+      else if (parsed.ok && startMinutes + parsed.minutes > DAY_MINUTES) next.start = "The entry must end by midnight. Choose an earlier start or a shorter duration.";
+    }
+    if (notesRequired && note.trim() === "") next.note = "This workspace requires a note. Add one.";
+    setErrors(next);
+    if (Object.keys(next).length > 0 || !parsed.ok) return null;
+    return {
+      projectId: projectId!,
+      taskId: taskId!,
+      entryDate: date,
+      minutes: parsed.minutes,
+      note: note.trim(),
+      start: startMinutes,
+      end: startMinutes !== null ? startMinutes + parsed.minutes : null,
+    };
+  }
+
+  return (
+    <form
+      className={styles.dialogForm}
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        const values = read();
+        if (values) onSave(values, state.entry);
+      }}
+    >
+      <Field label="Project" error={errors.project}>
+        <Combobox
+          options={options}
+          value={projectId}
+          placeholder="Search projects"
+          onChange={(id) => {
+            setProjectId(id);
+            setTaskId(taskForProject(projects.find((x) => x.id === id), taskId));
+          }}
+          action={
+            create?.canCreate
+              ? {
+                  label: () => "New project",
+                  onSelect: () =>
+                    create.openProject({
+                      onCreated: (p) => {
+                        setCreated(p);
+                        setProjectId(p.id);
+                        setTaskId(null);
+                        void onProjectCreated?.();
+                      },
+                    }),
+                }
+              : undefined
+          }
+        />
+      </Field>
+      <Field label="Task" error={errors.task}>
+        <TaskPicker project={project ?? null} value={taskId} placeholder="Choose a task" onChange={setTaskId} />
+      </Field>
+      <div className={styles.dialogRow}>
+        <Field label="Date" error={errors.date}>
+          <Input type="date" value={date} required onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        <Field
+          label="Duration"
+          error={errors.duration}
+          hint={long ? `Imported entry over 24 hours. Up to ${formatDuration(maxMinutes)}.` : undefined}
+        >
+          <Input
+            value={duration}
+            placeholder="1:30"
+            inputMode="decimal"
+            autoComplete="off"
+            data-autofocus={state.entry ? undefined : ""}
+            onChange={(e) => setDuration(e.target.value)}
+          />
+        </Field>
+        <Field label="Start time" error={errors.start}>
+          <Input type="time" step={900} value={start} onChange={(e) => setStart(e.target.value)} />
+        </Field>
+      </div>
+      <Field label="Note" error={errors.note}>
+        <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <div className={styles.dialogFooter}>
+        {state.entry ? (
+          <div className={styles.dialogSecondary}>
+            <Button variant="dangerQuiet" onClick={() => onDelete(state.entry!)}>
+              Delete
+            </Button>
+            <IconButton
+              label="Duplicate entry"
+              icon={<IconDuplicate />}
+              onClick={() => {
+                const values = read();
+                if (values) onDuplicate(values);
+              }}
+            />
+          </div>
+        ) : null}
+        <div className={styles.dialogPrimary}>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary">
+            Save
+          </Button>
+        </div>
+      </div>
+    </form>
+  );
+}

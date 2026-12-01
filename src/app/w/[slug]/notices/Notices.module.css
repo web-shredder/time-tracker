@@ -1,0 +1,177 @@
+/* The notices control in the top bar and its panel. Tokens only (src/ui/tokens.css). */
+
+.bell {
+  position: relative;
+  display: inline-flex;
+}
+
+.badge {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+  font-size: var(--text-2xs);
+  line-height: 16px;
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  pointer-events: none;
+}
+
+.panel {
+  width: min(384px, calc(100vw - 2 * var(--frame-inset)));
+  padding: var(--space-3) var(--space-2) var(--space-2);
+}
+
+/* On a phone the bell is not the last control in the bar, so the panel spans the screen under it. */
+@media (max-width: 767px) {
+  .panel[data-align] {
+    position: fixed;
+    top: calc(var(--top-bar-height) + var(--frame-inset) * 2);
+    left: var(--frame-inset);
+    right: var(--frame-inset);
+    width: auto;
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-2) var(--space-2) var(--space-3);
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+  font-weight: var(--weight-heading);
+}
+
+.list {
+  display: grid;
+  gap: 2px;
+  max-height: min(480px, 70vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3);
+  border-radius: var(--radius-ui);
+}
+
+.item:hover,
+.item:focus-within {
+  background: var(--bg-hover);
+}
+
+.item[data-unread] {
+  background: var(--accent-faint);
+}
+
+.item[data-unread]:hover,
+.item[data-unread]:focus-within {
+  background: var(--accent-soft);
+}
+
+.mark {
+  margin-top: 2px;
+}
+
+.text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* The whole row opens the contract. */
+.text::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.text:focus-visible {
+  outline: none;
+}
+
+.text:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.who {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noticeTitle {
+  font-weight: var(--weight-regular);
+}
+
+.item[data-unread] .noticeTitle {
+  font-weight: var(--weight-strong);
+}
+
+.body {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.when {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.itemActions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: var(--space-1);
+  opacity: 0;
+}
+
+.item:hover .itemActions,
+.item:focus-within .itemActions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .itemActions {
+    opacity: 1;
+  }
+}
+
+.empty {
+  padding: var(--space-6) var(--space-3);
+  color: var(--text-muted);
+  text-align: center;
+}

@@ -1,0 +1,601 @@
+/*
+  App frame, after the Atlas proofs. A floating glass pill top bar (workspace,
+  timer, account) over a navigation column on the paper ground, whose selected
+  item is a warm black pill. On phones: the glass top bar and a glass bottom bar.
+
+  The top bar's glass is drawn by its ::before, so the menus it opens are not
+  nested inside a blurred element (one blurred layer per stack).
+
+  Ground: the paper with the fine dither behind the chrome (top band and the
+  navigation column) and two solid brand shapes. Tables and the calendar sit on
+  their own solid surfaces above it.
+*/
+
+/*
+  The frame is one viewport tall and the content column is its own scroll container under the
+  top bar's row, so page content scrolls inside that column and never passes under the bar, at
+  any scroll position or width. The window itself does not scroll.
+*/
+.app {
+  --bar-top: var(--frame-inset);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: var(--nav-width) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* Ground */
+.ground {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ground::before,
+.ground::after {
+  content: "";
+  position: absolute;
+  background-image: var(--dither);
+  background-size: 180px 180px;
+}
+
+/* Dither under the top band */
+.ground::before {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(var(--frame-inset) * 2 + var(--top-bar-height) + 40px);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+
+/* Dither down the navigation column */
+.ground::after {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--nav-width) + 16px);
+  mask-image: linear-gradient(to right, #000 70%, transparent);
+}
+
+.shapeA,
+.shapeB {
+  position: absolute;
+  display: block;
+}
+
+/* A lavender block in the lower navigation column. */
+.shapeA {
+  left: -88px;
+  bottom: -132px;
+  width: 200px;
+  height: 200px;
+  border-radius: var(--radius-stage);
+  background: var(--ground-shape-a);
+  rotate: -8deg;
+}
+
+/* A lime disc at the top right, partly under the end of the top bar. */
+.shapeB {
+  right: -80px;
+  top: -112px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: var(--ground-shape-b);
+}
+
+/* Top bar */
+.topBar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  position: relative;
+  z-index: var(--z-bar);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--top-bar-height);
+  margin: var(--bar-top) var(--frame-inset) 0;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+}
+
+.topBar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), var(--glass-ring), var(--glass-shadow);
+}
+
+.topStart {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.topEnd {
+  grid-column: 3;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A top bar button whose panel is open, such as the assistant. */
+.topEnd button[aria-expanded="true"]:not([aria-haspopup]) {
+  background: color-mix(in oklab, var(--text) 9%, transparent);
+  color: var(--text);
+}
+
+.timer {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Product name */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: none;
+  height: var(--control-height);
+  padding: 0 var(--space-3) 0 10px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-tight);
+  white-space: nowrap;
+}
+
+.brand:hover {
+  background: color-mix(in oklab, var(--text) 7%, transparent);
+}
+
+.divider {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--line-strong);
+}
+
+/* Workspace switcher */
+.switcher {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 280px;
+  height: var(--control-height);
+  padding: 0 var(--space-3) 0 6px;
+  border-radius: var(--radius-pill);
+  text-align: left;
+  transition: background-color var(--duration-fast) var(--ease);
+}
+
+.switcher:hover,
+.switcher[aria-expanded="true"] {
+  background: color-mix(in oklab, var(--text) 7%, transparent);
+}
+
+.workspaceName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-medium);
+}
+
+.chevron {
+  flex: none;
+  color: var(--text-faint);
+}
+
+/* Account */
+.accountButton {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  border-radius: 50%;
+}
+
+.avatar {
+  transition: box-shadow var(--duration-fast) var(--ease);
+}
+
+.accountButton:hover .avatar,
+.accountButton[aria-expanded="true"] .avatar {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--text) 10%, transparent);
+}
+
+/* Menus: glass panels (.glass-menu). Radius 14 with 4px padding, so items take 10. */
+.menuRoot {
+  position: relative;
+}
+
+.menu {
+  --menu-pad: 4px;
+  position: absolute;
+  z-index: var(--z-popover);
+  top: calc(100% + var(--space-3));
+  left: 0;
+  min-width: 232px;
+  padding: var(--menu-pad);
+  border-radius: var(--radius-md);
+  animation: pop var(--duration) var(--ease);
+}
+
+.menuEnd {
+  left: auto;
+  right: 0;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+.menuHeading {
+  padding: 6px var(--space-3) var(--space-1);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+}
+
+.menuIdentity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 6px var(--space-3) var(--space-3);
+  margin-bottom: var(--space-2);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.menuWho {
+  display: grid;
+  min-width: 0;
+}
+
+.menuName {
+  font-weight: var(--weight-medium);
+}
+
+.menuEmail {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--space-3);
+  border-radius: calc(var(--radius-md) - var(--menu-pad));
+  color: var(--text);
+  text-align: left;
+}
+
+.menuItem:hover,
+.menuItem:focus-visible {
+  background: color-mix(in oklab, var(--text) 8%, transparent);
+  outline: none;
+}
+
+.menuItem:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.menuIcon {
+  color: var(--text-muted);
+}
+
+.menuLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check {
+  color: var(--text);
+}
+
+/* Navigation column */
+.nav {
+  grid-row: 2;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-5) var(--space-3) var(--space-5) var(--space-4);
+  z-index: var(--z-nav);
+  scrollbar-width: none;
+}
+
+.navList {
+  list-style: none;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.navLink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--nav-row-height);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+.navLink:hover {
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+  color: var(--text);
+}
+
+.navLink[aria-current="page"] {
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+}
+
+.icon {
+  flex: none;
+}
+
+/* Content column */
+.main {
+  /* Sticky headers pin to the top of this scroll container, which starts under the top bar. */
+  --sticky-top: 0px;
+  /* The height of the frame above the content column, for pages that size a panel to the viewport. */
+  --frame-top: calc(var(--bar-top) + var(--top-bar-height));
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  max-width: var(--content-max);
+  padding: var(--space-6) var(--gutter) var(--space-10) var(--space-3);
+}
+
+.bottomBar {
+  display: none;
+}
+
+/*
+  The assistant panel. From 1100px it is a third column, so the content resizes beside it and
+  nothing is covered. Between 768 and 1099px it floats over the right side of the content, and
+  on phones it covers the screen.
+*/
+.app[data-aside] {
+  grid-template-columns: var(--nav-width) minmax(0, 1fr) var(--assistant-width);
+}
+
+.aside {
+  grid-column: 3;
+  grid-row: 2;
+  min-height: 0;
+  padding: var(--space-5) var(--frame-inset) var(--frame-inset) 0;
+  z-index: var(--z-nav);
+}
+
+@media (max-width: 1099px) {
+  .app[data-aside] {
+    grid-template-columns: var(--nav-width) minmax(0, 1fr);
+  }
+
+  .aside {
+    position: fixed;
+    top: calc(var(--bar-top) + var(--top-bar-height) + var(--space-3));
+    right: var(--frame-inset);
+    bottom: var(--frame-inset);
+    width: min(var(--assistant-width), calc(100vw - 2 * var(--frame-inset)));
+    padding: 0;
+    z-index: var(--z-popover);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-raised);
+  }
+}
+
+@media (min-width: 1920px) {
+  .app {
+    --nav-width: 232px;
+  }
+}
+
+/* Phone */
+@media (max-width: 767px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ground::after {
+    display: none;
+  }
+
+  .shapeA,
+  .shapeB {
+    display: none;
+  }
+
+  .nav {
+    display: none;
+  }
+
+  .topBar {
+    padding: 0 var(--space-2);
+  }
+
+  .brandName,
+  .divider {
+    display: none;
+  }
+
+  .brand {
+    width: var(--control-height);
+    padding: 0;
+    justify-content: center;
+  }
+
+  .switcher {
+    max-width: 240px;
+  }
+
+  .timer {
+    display: none;
+  }
+
+  .app[data-aside] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aside {
+    inset: 0;
+    width: auto;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .content {
+    padding: var(--space-5) var(--gutter)
+      calc(var(--bottom-bar-height) + var(--frame-inset) + var(--space-7) + env(safe-area-inset-bottom));
+  }
+
+  .bottomBar {
+    position: fixed;
+    left: var(--frame-inset);
+    right: var(--frame-inset);
+    bottom: calc(var(--frame-inset) + env(safe-area-inset-bottom));
+    z-index: var(--z-bar);
+    display: flex;
+    gap: var(--space-1);
+    height: var(--bottom-bar-height);
+    padding: var(--space-2);
+    border-radius: var(--radius-pill);
+    background-color: var(--glass-fill);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-edge), var(--glass-ring), var(--glass-shadow);
+  }
+
+  .bottomLink {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-2xs);
+    line-height: var(--text-2xs-lh);
+    font-weight: var(--weight-medium);
+    /* Full text color: muted text on the bar falls under 4.5:1 over a warm black block. */
+    color: var(--text);
+  }
+
+  .bottomLink[aria-current="page"] {
+    background: var(--bg-inverse);
+    color: var(--text-inverse);
+  }
+
+  .bottomLink[aria-expanded="true"] {
+    background: color-mix(in oklab, var(--text) 8%, transparent);
+  }
+
+  .bottomLink svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* Glass fallbacks: solid fill, no blur. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topBar::before,
+  .bottomBar {
+    background-color: var(--glass-solid);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .topBar::before,
+  .bottomBar {
+    background-color: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .topBar::before,
+  .bottomBar {
+    background-color: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: 1px solid CanvasText;
+  }
+
+  .navLink[aria-current="page"],
+  .bottomLink[aria-current="page"] {
+    border: 2px solid Highlight;
+  }
+
+  .ground {
+    display: none;
+  }
+}
+
+@media print {
+  .ground,
+  .nav,
+  .bottomBar {
+    display: none;
+  }
+
+  .app {
+    height: auto;
+    overflow: visible;
+  }
+
+  .main {
+    overflow: visible;
+  }
+
+  .topBar::before {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+}

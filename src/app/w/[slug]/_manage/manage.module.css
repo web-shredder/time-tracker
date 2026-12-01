@@ -1,0 +1,554 @@
+/*
+  Management screens: clients, projects, tasks, team, settings.
+  Lists are a working table, not a dashboard: a heading row, one filter row,
+  then the table. They stop at a readable width so a two-column table does not
+  stretch across a 2560px screen.
+*/
+
+/* Lists stop at a readable width and center in the content column on wide screens,
+   so a 2560px screen shows no empty band on one side. */
+.page {
+  display: grid;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 1280px;
+  min-width: 0;
+}
+
+.narrow {
+  max-width: 960px;
+}
+
+@media (min-width: 1800px) {
+  .page {
+    max-width: 1600px;
+    margin-inline: auto;
+  }
+
+  .narrow {
+    max-width: 1120px;
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  min-height: var(--control-height);
+}
+
+.titleBlock {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text-2xl);
+  line-height: var(--text-2xl-lh);
+  letter-spacing: var(--tracking-display);
+  overflow-wrap: anywhere;
+}
+
+.subtitle {
+  color: var(--text-muted);
+  max-width: 72ch;
+}
+
+.subtitleWithMark {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-height-sm);
+  padding: 0 var(--space-3) 0 var(--space-3);
+  margin-left: calc(-1 * var(--space-3));
+  margin-bottom: calc(-1 * var(--space-3));
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+  font-weight: var(--weight-medium);
+  justify-self: start;
+}
+
+.back:hover {
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+/* Filter row: status tabs on the left, selects on the right. */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  flex-wrap: wrap;
+}
+
+.filters {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.filters > * {
+  width: 168px;
+}
+
+@media (max-width: 767px) {
+  .filters {
+    width: 100%;
+  }
+  .filters > * {
+    flex: 1 1 140px;
+    width: auto;
+  }
+}
+
+/* Cells */
+.nameCell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.nameText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.link {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line-strong);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.faint {
+  color: var(--text-faint);
+}
+
+.tag {
+  flex: none;
+  align-self: center;
+  font-size: var(--text-xs);
+  line-height: 18px;
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-sunken);
+}
+
+.tagAccent {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.rowActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Grouped table (projects by client). Uses the kit's table classes plus a group row. */
+.groupRow th {
+  position: static !important;
+  height: 44px !important;
+  padding-top: var(--space-5) !important;
+  padding-bottom: 6px !important;
+  vertical-align: bottom;
+  color: var(--text) !important;
+  font-size: var(--text-sm) !important;
+  line-height: var(--text-sm-lh) !important;
+  font-weight: var(--weight-strong) !important;
+  box-shadow: none !important;
+  text-align: left;
+}
+
+tbody:first-of-type .groupRow th {
+  padding-top: var(--space-3) !important;
+  height: 36px !important;
+}
+
+/* Money columns take no width on phones, where their cells are hidden. A group row's
+   colspan keeps every column in the layout, so width alone must collapse them. */
+.moneyCol {
+  width: 128px;
+}
+
+@media (max-width: 767px) {
+  .moneyCol {
+    width: 0;
+  }
+}
+
+/* The client name of a group row stays in view while the table scrolls sideways. */
+.groupNameSticky {
+  position: sticky;
+  left: var(--space-4);
+}
+
+.groupName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 100%;
+}
+
+.groupCount {
+  color: var(--text-faint);
+  font-weight: var(--weight-regular);
+  font-size: var(--text-xs);
+}
+
+/* Forms in dialogs and settings */
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-4) var(--space-3);
+}
+
+@media (max-width: 479px) {
+  .formRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+.check input,
+.checkbox {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--warm-black);
+  cursor: pointer;
+}
+
+.checkbox {
+  margin-top: 0;
+  vertical-align: middle;
+}
+
+.check input:disabled,
+.checkbox:disabled {
+  cursor: not-allowed;
+}
+
+.checkText {
+  display: grid;
+}
+
+.checkHint {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.formError {
+  color: var(--danger-text);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.footerSplit {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.footerEnd {
+  display: flex;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+/* Add row under a table: a select and a button */
+.addRow {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.addRow > :first-child {
+  width: 260px;
+  max-width: 100%;
+}
+
+/* Small inline money input inside a table cell */
+.cellInput {
+  width: 112px;
+  max-width: 100%;
+  height: var(--control-height-sm) !important;
+  border-radius: var(--radius-ui) !important;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Project facts: the one feature surface on the project page, a warm black panel. */
+.details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-4) var(--space-7);
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-panel);
+  background: var(--bg-feature);
+  color: var(--text-on-feature);
+  box-shadow: var(--shadow-card);
+}
+
+.detail {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.detail dt {
+  color: var(--text-on-feature-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.detail dd {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-tight);
+  overflow-wrap: anywhere;
+}
+
+.details .muted,
+.details .faint {
+  color: var(--text-on-feature-muted);
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  max-width: 72ch;
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.stackLoose {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+/* Settings: section title on the left, body on the right, like the UI kit. */
+.sections {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 960px;
+}
+
+.section {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--space-7);
+  align-items: start;
+  padding: var(--space-6);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.sectionHead {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.sectionTitle {
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+  letter-spacing: var(--tracking-tight);
+}
+
+.sectionBody {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  max-width: var(--measure);
+}
+
+@media (max-width: 1023px) {
+  .section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}
+
+@media (max-width: 767px) {
+  .section,
+  .details {
+    padding: var(--space-5);
+  }
+}
+
+/* Plain list rows (domains, months) */
+.list {
+  list-style: none;
+  display: grid;
+}
+
+.listRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: var(--row-height);
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+}
+
+.listRow:last-child {
+  box-shadow: none;
+}
+
+.listMain {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.status {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+}
+
+.statusClosed {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+/* Project rate: a labeled money field with its button beside the input. */
+.rateForm {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) auto;
+  column-gap: var(--space-3);
+  align-items: start;
+  justify-content: start;
+}
+
+.rateForm > button {
+  /* Label line plus the field's gap, so the button sits beside the input. */
+  margin-top: calc(var(--text-sm-lh) + 6px);
+}
+
+.actionLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--line-strong);
+}
+
+.actionLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 767px) {
+  .hideOnPhone {
+    display: none;
+  }
+}
+
+/* Logo row in the client dialog and in Settings: tile, label and source, then icon buttons. */
+.logoRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.logoText {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.logoLabel {
+  font-weight: var(--weight-medium);
+}
+
+.logoSource {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+/* A read-only figure beside a field, on the field's row height. */
+.readout {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  font-variant-numeric: tabular-nums;
+}

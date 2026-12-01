@@ -1,0 +1,177 @@
+/* The Renewals report: grouped contract tables and the Add contracts table. Tokens only. */
+
+.groups {
+  display: grid;
+  gap: var(--space-7);
+}
+
+.groupTitle {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+}
+
+.groupCount {
+  color: var(--text-faint);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.overdue .groupTitle {
+  color: var(--danger-text);
+}
+
+.date {
+  font-variant-numeric: tabular-nums;
+}
+
+.relative {
+  margin-left: var(--space-3);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.person span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.colClient {
+  width: 22%;
+}
+
+.colEnds {
+  width: 116px;
+}
+
+.colDeadline {
+  width: 236px;
+}
+
+.colRenewal {
+  width: 112px;
+}
+
+.colPerson {
+  width: 168px;
+}
+
+.colFee {
+  width: 104px;
+}
+
+.colOpen {
+  width: 44px;
+}
+
+.deadline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Add contracts */
+
+.bulkInput {
+  width: 100%;
+  height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-ui);
+  background: var(--bg-sunken);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.bulkInput:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+  background: var(--surface);
+}
+
+.bulkInput:disabled {
+  color: var(--text-faint);
+}
+
+.bulkInput[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.bulkSelect {
+  appearance: none;
+  cursor: pointer;
+}
+
+.bulkNumber {
+  text-align: right;
+}
+
+.colBulkDate {
+  width: 150px;
+}
+
+.colBulkRenewal {
+  width: 150px;
+}
+
+.colBulkNumber {
+  width: 88px;
+}
+
+.colBulkSave {
+  width: 56px;
+}
+
+.bulkTable td {
+  padding: 0 var(--space-2);
+}
+
+.bulkTable td:first-child,
+.bulkTable th:first-child {
+  padding-left: var(--space-3);
+}
+
+.rowError {
+  display: block;
+  color: var(--danger-text);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  white-space: normal;
+}
+
+.savedRow td {
+  color: var(--text-muted);
+}
+
+.saved {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--success-text);
+}
+
+@media (max-width: 767px) {
+  .colClient {
+    width: auto;
+  }
+
+  .colDeadline {
+    width: 136px;
+  }
+
+  .relative {
+    display: none;
+  }
+}

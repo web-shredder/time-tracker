@@ -1,0 +1,187 @@
+/* Contract status, the Contract tab and the contract dialogs. Tokens only (src/ui/tokens.css). */
+
+.status {
+  --tone: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* 12px caption with a 14px icon, for a second line inside a table row. */
+.compact {
+  gap: 4px;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+}
+
+.compact svg {
+  width: 14px;
+  height: 14px;
+}
+
+.status[data-status="notice_overdue"].compact,
+.status[data-status="expired"].compact {
+  color: var(--danger-text);
+}
+
+.status svg {
+  flex: none;
+  color: var(--tone);
+}
+
+.status[data-status="notice_overdue"],
+.status[data-status="expired"] {
+  --tone: var(--danger);
+  font-weight: var(--weight-medium);
+}
+
+.status[data-status="notice_due_soon"] {
+  --tone: var(--danger);
+}
+
+.status[data-status="auto_renews"] {
+  --tone: var(--accent);
+}
+
+.status[data-status="active"] {
+  --tone: var(--success-text);
+}
+
+/* The Contract tab */
+
+.contract {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.panelHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.deadline {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.deadlineText {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  line-height: var(--text-xl-lh);
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.deadlineMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-4) var(--space-6);
+  margin: 0;
+  padding-top: var(--space-5);
+  box-shadow: inset 0 1px 0 var(--line-grid);
+}
+
+.fact {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.fact dt {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.fact dd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.factText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes {
+  margin: 0;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  max-width: 72ch;
+}
+
+.docLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.docLink:hover {
+  text-decoration-color: currentColor;
+}
+
+.historyTitle {
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+}
+
+.faint {
+  color: var(--text-faint);
+}
+
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .panel {
+    padding: var(--space-5);
+  }
+}

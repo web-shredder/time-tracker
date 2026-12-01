@@ -1,0 +1,87 @@
+/* Toasts are glass pills at the bottom right (above the bottom bar on phones). */
+.region {
+  position: fixed;
+  z-index: var(--z-toast);
+  right: var(--space-6);
+  bottom: var(--space-6);
+  display: grid;
+  justify-items: end;
+  gap: var(--space-3);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .region {
+    right: var(--frame-inset);
+    left: var(--frame-inset);
+    justify-items: stretch;
+    width: auto;
+    bottom: calc(var(--bottom-bar-height) + var(--frame-inset) * 2 + env(safe-area-inset-bottom));
+  }
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  max-width: 440px;
+  padding: 6px 6px 6px var(--space-5);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  animation: rise var(--duration) var(--ease);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+.error .message::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--space-3);
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--danger);
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+}
+
+.action {
+  height: var(--control-height-sm);
+  padding: 0 var(--control-pad-sm);
+  border-radius: var(--radius-pill);
+  font-weight: var(--weight-medium);
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+}
+
+.action:hover {
+  background: color-mix(in oklab, var(--bg-inverse) 84%, var(--bg));
+}
+
+.close {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  border-radius: 50%;
+  color: var(--text-muted);
+}
+
+.close:hover {
+  color: var(--text);
+  background: color-mix(in oklab, var(--text) 8%, transparent);
+}

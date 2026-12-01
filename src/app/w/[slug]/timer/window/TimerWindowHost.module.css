@@ -1,0 +1,64 @@
+/* The pop-out button beside the top bar timer, and the Picture-in-Picture document's body. */
+
+.button {
+  display: inline-flex;
+  flex: none;
+  margin-left: var(--space-2);
+}
+
+.round {
+  border-radius: 50%;
+}
+
+.round[data-active] {
+  background: color-mix(in oklab, var(--text) 8%, transparent);
+  color: var(--text);
+}
+
+@media (max-width: 767px) {
+  .button {
+    display: none;
+  }
+}
+
+/* The Picture-in-Picture document: no page scroll, the window fills it. */
+.body {
+  min-height: 100dvh;
+  overflow: hidden;
+}
+
+/* Account menu item: a two-line checkbox item, so it grows past the menu's one-line rows. */
+.setting.setting {
+  height: auto;
+  min-height: 32px;
+  align-items: flex-start;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.setting .settingCheck {
+  margin-top: 2px;
+}
+
+/* A checkbox drawn at the size of the menu's icons: an empty box when off, filled when on. */
+.settingCheck {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-xs);
+  box-shadow: inset 0 0 0 1.5px var(--line-field);
+  color: var(--text-inverse);
+}
+
+[aria-checked="true"] > .settingCheck {
+  background: var(--bg-inverse);
+  box-shadow: none;
+}
+
+.settingLabel {
+  white-space: normal;
+  text-align: left;
+  line-height: var(--text-sm-lh);
+}

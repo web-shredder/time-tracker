@@ -1,0 +1,330 @@
+/* Running timer, mounted in the top bar's middle slot. */
+.timer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--control-height);
+  padding: 0 var(--space-1) 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+}
+
+.timerDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--now);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--now) 22%, transparent);
+}
+
+.timerEntry {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.timerProject {
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timerMeta {
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timerClock {
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+  .timerMeta {
+    display: none;
+  }
+}
+
+/* Component gallery */
+.kit {
+  display: grid;
+  gap: var(--space-9);
+  margin-top: var(--space-10);
+}
+
+.kitHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.kitTitle {
+  font-size: var(--text-2xl);
+  line-height: var(--text-2xl-lh);
+  letter-spacing: var(--tracking-display);
+}
+
+.kitControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+}
+
+.kitControls > * {
+  grid-template-columns: auto 148px;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+
+.kitControls label {
+  padding-top: 0 !important;
+}
+
+.section {
+  display: grid;
+  grid-template-columns: 200px minmax(0, var(--measure));
+  gap: var(--space-7);
+  align-items: start;
+}
+
+.wide {
+  grid-template-columns: 200px minmax(0, 1fr);
+}
+
+.sectionTitle {
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+  letter-spacing: var(--tracking-tight);
+}
+
+.sectionBody {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+@media (max-width: 1023px) {
+  .section,
+  .wide {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.stack {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 400px;
+}
+
+.caption {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.projectCell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--project-marker);
+}
+
+.muted,
+.none {
+  color: var(--text-faint);
+}
+
+.colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-2);
+}
+
+.colorBlock {
+  display: grid;
+  gap: 0;
+  height: 48px;
+  align-content: start;
+  padding: 6px var(--space-3) var(--space-2);
+  border-radius: var(--radius-1);
+  background: var(--project-fill);
+  color: var(--project-text);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.colorName {
+  font-weight: var(--weight-heading);
+}
+
+.colorMeta {
+  opacity: 0.8;
+}
+
+/* Type ramp */
+.typeRamp {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.typeDisplay {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  line-height: var(--text-2xl-lh);
+  letter-spacing: var(--tracking-display);
+  font-weight: var(--weight-heading);
+}
+
+.typeFigure {
+  font-family: var(--font-display);
+  font-size: var(--text-figure);
+  line-height: var(--text-figure-lh);
+  letter-spacing: var(--tracking-figure);
+  font-weight: var(--weight-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.typeSection {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-tight);
+}
+
+.typeLabel {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.typeCaption {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Color tokens */
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+  gap: var(--space-3);
+}
+
+.swatchCard {
+  display: grid;
+  gap: 0;
+  padding: 4px 4px var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.swatchChip {
+  height: 40px;
+  margin-bottom: var(--space-2);
+  border-radius: calc(var(--radius-md) - 4px);
+  box-shadow: inset 0 0 0 1px rgba(31, 32, 27, 0.08);
+}
+
+.swatchName,
+.swatchToken {
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.swatchName {
+  font-weight: var(--weight-medium);
+}
+
+.swatchToken {
+  color: var(--text-muted);
+}
+
+/* Glass specimen: two glass surfaces over a ground of solid brand shapes and the dither. */
+.glassStage {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-5);
+  padding: var(--space-8) var(--space-7);
+  border-radius: var(--radius-panel);
+  background-color: var(--bg-sunken);
+  background-image: var(--dither);
+  background-size: 180px 180px;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.glassShapeA,
+.glassShapeB {
+  position: absolute;
+  z-index: -1;
+}
+
+.glassShapeA {
+  left: 12%;
+  top: 18%;
+  width: 180px;
+  height: 180px;
+  border-radius: var(--radius-panel);
+  background: var(--lavender-300);
+  rotate: -6deg;
+}
+
+.glassShapeB {
+  right: 14%;
+  bottom: -40px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: var(--neon-300);
+}
+
+.glassSample {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+}
+
+.glassTitle {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+  letter-spacing: var(--tracking-tight);
+}
+
+.glassText {
+  color: var(--text-muted);
+}

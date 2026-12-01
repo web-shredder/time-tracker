@@ -1,0 +1,1045 @@
+/*
+  Time screen. Follows the approved mock week in /dev/ui: surface steps and type for structure,
+  project colors only on entries, one accent for selection and focus.
+*/
+
+.screen {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.screen[aria-busy] .calendar,
+.screen[aria-busy] .dayView {
+  opacity: 0.6;
+  transition: opacity var(--duration) var(--ease);
+}
+
+/* Head: the week as a Host Grotesk title, the logged total as a figure, then the controls. */
+.toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text-2xl);
+  line-height: var(--text-2xl-lh);
+  letter-spacing: var(--tracking-display);
+}
+
+.sub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  color: var(--text-muted);
+}
+
+/* Week total: figure and label on one line, the meter under both. */
+.figure {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  justify-content: end;
+  column-gap: var(--space-3);
+  row-gap: 6px;
+  text-align: right;
+}
+
+.figureValue {
+  font-family: var(--font-display);
+  font-size: var(--text-figure);
+  line-height: var(--text-figure-lh);
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-figure);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.figureOf {
+  color: var(--text-faint);
+}
+
+.figureLabel {
+  grid-column: 1;
+  grid-row: 1;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.figureMeter {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 160px;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--text) 10%, transparent);
+  overflow: hidden;
+}
+
+.figureMeter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text);
+}
+
+.controls {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.views {
+  margin-left: var(--space-1);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.personPicker {
+  width: auto;
+  max-width: 240px;
+}
+
+/* Quick entry: one white strip, radius 16 with 4px padding, so fields take 12. */
+.quickWrap {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.quick {
+  --strip-pad: 4px;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--strip-pad);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.quick :global(input),
+.quick :global(select) {
+  border-radius: calc(var(--radius-card) - var(--strip-pad));
+  box-shadow: none;
+  background: var(--bg-sunken);
+}
+
+.quick :global(input:focus),
+.quick :global(select:focus) {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.quick :global(input[aria-invalid="true"]) {
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+
+.quickFields {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.3fr) minmax(140px, 0.9fr) 80px minmax(160px, 2fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.quickProject,
+.quickTask,
+.quickDuration,
+.quickNote {
+  min-width: 0;
+}
+
+.quickTask :global(select) {
+  width: 100%;
+}
+
+.quickDuration input {
+  font-variant-numeric: tabular-nums;
+}
+
+.quickSubmit {
+  min-width: 112px;
+}
+
+.quickError {
+  padding: 0 var(--space-3) var(--space-2);
+  color: var(--danger-text);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  padding: 0 var(--space-4);
+}
+
+/*
+  Week calendar: one solid white card. Today's column is the lavender field, the
+  selected day a fainter lavender. Hours are 44px, so 7 AM to 7 PM fits a 900px
+  screen. Entry blocks are small surfaces inside a column, so they take a small
+  radius of their own (6px, 4px at 15 minutes) and are one flat fill, no edge stripe.
+  Frame radius 20.
+*/
+.calendar {
+  --gutter-col: 56px;
+  min-width: 0;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.calendar[data-dragging] {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.scroller {
+  /* The calendar fills the rest of the screen; the rest of the day scrolls. The one inner scroll on the page. */
+  /* The rest of the viewport under the frame (--frame-top), the screen head, the quick entry row and the bottom padding. */
+  max-height: max(400px, min(calc(100dvh - var(--frame-top, 52px) - 228px), 1120px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.stickyHead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface);
+  box-shadow: 0 1px 0 var(--line);
+}
+
+.headRow,
+.untimedRow,
+.body {
+  display: grid;
+  grid-template-columns: var(--cols);
+}
+
+.corner {
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+}
+
+.dayHead {
+  position: relative;
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  padding: var(--space-3) var(--space-3) 6px;
+  text-align: left;
+  box-shadow: inset 1px 0 0 var(--line-grid), inset 0 -1px 0 var(--line-grid);
+  border-radius: 0;
+  transition: background-color var(--duration-fast) var(--ease);
+}
+
+.dayHead:hover {
+  background: var(--bg-hover);
+}
+
+.dayHead[data-selected] {
+  background: var(--accent-faint);
+}
+
+.dayHead[data-today] {
+  background: var(--accent-soft);
+}
+
+.dayHead:focus-visible {
+  outline-offset: -2px;
+}
+
+.dayName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+  font-weight: var(--weight-medium);
+}
+
+.dayDate {
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.dayHead[data-today] .dayName {
+  color: var(--text);
+}
+
+.dayHead[data-today] .dayDate {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+  font-size: var(--text-xs);
+}
+
+.dayTotal {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.logged {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.capacity {
+  color: var(--text-faint);
+}
+
+.meter {
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  bottom: 0;
+  height: 2px;
+  overflow: hidden;
+}
+
+.meter span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--warm-gray-300);
+}
+
+.dayHead[data-today] .meter span {
+  background: var(--text);
+}
+
+.untimedRow {
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.gutterLabel {
+  padding: 6px var(--space-3) 0 0;
+  text-align: right;
+  font-size: var(--text-2xs);
+  line-height: var(--text-2xs-lh);
+  color: var(--text-faint);
+}
+
+.untimedCell {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: 28px;
+  padding: 3px;
+  box-shadow: inset 1px 0 0 var(--line-grid);
+}
+
+.untimedCell[data-drop] {
+  background: var(--accent-soft);
+}
+
+.chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px 0 var(--space-2);
+  border-radius: var(--radius-xs);
+  background: var(--project-fill);
+  color: var(--project-text);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  text-align: left;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.body {
+  position: relative;
+}
+
+.gutter {
+  position: relative;
+}
+
+.hour {
+  position: absolute;
+  right: var(--space-3);
+  transform: translateY(-7px);
+  font-size: var(--text-2xs);
+  line-height: var(--text-2xs-lh);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.column {
+  position: relative;
+  min-width: 0;
+  box-shadow: inset 1px 0 0 var(--line-grid);
+  background-image: linear-gradient(to bottom, var(--line-grid) 1px, transparent 1px);
+  background-size: 100% var(--hour-height);
+  cursor: crosshair;
+  -webkit-touch-callout: none;
+}
+
+.column[data-off],
+.untimedCell[data-off] {
+  background-color: color-mix(in oklab, var(--bg-sunken) 60%, var(--surface));
+}
+
+.column[data-selected],
+.untimedCell[data-selected] {
+  background-color: var(--accent-faint);
+}
+
+.column[data-today],
+.untimedCell[data-today] {
+  background-color: color-mix(in oklab, var(--accent-soft) 40%, var(--surface));
+}
+
+.block {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--project-fill);
+  color: var(--project-text);
+  box-shadow: 0 0 0 1px var(--surface);
+  overflow: hidden;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  text-align: left;
+  cursor: grab;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+  z-index: 1;
+}
+
+.block:hover {
+  z-index: 2;
+}
+
+.block:focus-visible {
+  z-index: 2;
+  outline-offset: 0;
+}
+
+.block[data-dragging],
+.chip[data-dragging] {
+  z-index: 4;
+  box-shadow: var(--shadow-raised);
+}
+
+.block[data-pending],
+.chip[data-pending] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.block[data-size="sm"] {
+  padding-top: 1px;
+  padding-bottom: 0;
+}
+
+.block[data-size="xs"] {
+  padding-top: 0;
+  padding-bottom: 0;
+  border-radius: var(--radius-xs);
+  font-size: var(--text-2xs);
+  line-height: 10px;
+}
+
+/* Under one 15-minute slot: drawn one slot tall (11px at 44px hours), the title alone on one line. */
+.block[data-size="tiny"] {
+  padding-top: 0;
+  padding-bottom: 0;
+  border-radius: var(--radius-xs);
+  font-size: var(--text-2xs);
+  line-height: 10px;
+  display: flex;
+  align-items: center;
+}
+
+.block[data-size="tiny"] .blockMeta,
+.block[data-size="tiny"] .blockNote,
+.block[data-size="tiny"] .handle {
+  display: none;
+}
+
+.blockTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.blockProject {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-strong);
+}
+
+.chip .blockProject {
+  font-weight: var(--weight-medium);
+}
+
+.blockDuration {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.blockMeta,
+.blockNote {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.82;
+}
+
+/* Client logo (16px, the line height) before the client name. The logo keeps full opacity. */
+.blockMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  opacity: 1;
+}
+
+.blockMetaText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.82;
+}
+
+.blockNote {
+  opacity: 0.7;
+}
+
+.block[data-size] .blockNote {
+  display: none;
+}
+
+.block[data-size="sm"] .blockMeta,
+.block[data-size="xs"] .blockMeta {
+  display: none;
+}
+
+/* Side-by-side blocks: drop the duration and let the project name wrap, so the name stays readable. */
+.block[data-narrow] {
+  padding-left: var(--space-2);
+  padding-right: var(--space-1);
+}
+
+.block[data-narrow] .blockTop {
+  display: block;
+}
+
+.block[data-narrow] .blockProject {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.block[data-narrow] .blockDuration,
+.block[data-narrow] .blockMeta {
+  display: none;
+}
+
+.block[data-narrow][data-size] .blockProject {
+  -webkit-line-clamp: 1;
+}
+
+.handle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.ghost {
+  position: absolute;
+  left: 3px;
+  right: 4px;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--accent) 22%, var(--surface));
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  pointer-events: none;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--now);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.now::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--now);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* Day view */
+.dayView {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-2);
+  max-width: 960px;
+}
+
+.stripDay {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3) var(--space-1);
+  border-radius: var(--radius-card);
+  color: var(--text-muted);
+  transition: background-color var(--duration-fast) var(--ease);
+}
+
+.stripDay:hover {
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+}
+
+.stripDay[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.stripName {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+}
+
+.stripDate {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.stripDay[data-today] .stripDate {
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+}
+
+.stripTotal {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.stripCap {
+  color: var(--text-faint);
+}
+
+/* The day's entries: one white card, rows inset by 4px, so rows take the card radius minus 4. */
+.dayList {
+  --list-pad: 4px;
+  list-style: none;
+  display: grid;
+  gap: 0;
+  max-width: 960px;
+  padding: var(--list-pad);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.dayRow {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto 56px;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 48px;
+  padding: 6px var(--space-4) 6px var(--space-3);
+  border-radius: calc(var(--radius-card) - var(--list-pad));
+  text-align: left;
+}
+
+.dayRow:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.dayRow:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+/* Project marker: a small filled rounded square beside the project name. */
+.dayRowSwatch {
+  align-self: start;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 3px;
+  background: var(--project-marker);
+}
+
+.dayRowMain {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+.dayRowTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--text-sm-lh);
+  min-width: 0;
+}
+
+.dayRowProject {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-strong);
+}
+
+.dayRowMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.dayRowMetaText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dayRowNote {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.dayRowTime {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dayRowDuration {
+  text-align: right;
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.dayTotalRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-2) calc(var(--space-3) + 10px + var(--space-4));
+  margin-top: var(--space-1);
+  box-shadow: inset 0 1px 0 var(--line);
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+}
+
+.dayTotalRow .dayRowDuration {
+  color: var(--text);
+  font-size: var(--text-md);
+}
+
+.dayEmpty {
+  padding: var(--space-5) var(--space-4);
+  color: var(--text-muted);
+}
+
+/* Entry dialog */
+.dialogForm {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.dialogRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: var(--space-3);
+}
+
+.dialogFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-1);
+}
+
+.dialogSecondary,
+.dialogPrimary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dialogPrimary {
+  margin-left: auto;
+}
+
+/* With no view in the URL, the screen width picks: the week on desktop, the day list on a phone. */
+@media (min-width: 768px) {
+  .autoDay {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .autoWeek {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .calendar {
+    --gutter-col: 48px;
+  }
+
+  .quickFields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 80px;
+  }
+
+  .quickNote {
+    grid-column: 1 / 3;
+  }
+}
+
+/* Phone */
+@media (max-width: 767px) {
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .figure {
+    justify-content: start;
+    text-align: left;
+  }
+
+  .controls {
+    gap: var(--space-3);
+  }
+
+  .spacer {
+    display: none;
+  }
+
+  .views {
+    margin-left: 0;
+  }
+
+  .newEntry {
+    margin-left: auto;
+  }
+
+  .controls :global(kbd) {
+    display: none;
+  }
+
+  .stripCap {
+    display: none;
+  }
+
+  .personPicker {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .quickFields {
+    grid-template-columns: minmax(0, 1fr) 88px;
+  }
+
+  .quickProject,
+  .quickTask {
+    grid-column: 1 / -1;
+  }
+
+  .quickNote {
+    grid-column: 1 / 2;
+    grid-row: 3;
+  }
+
+  .quickDuration {
+    grid-row: 3;
+    grid-column: 2;
+  }
+
+  .quickSubmit {
+    grid-column: 1 / -1;
+  }
+
+  .calendar .headRow {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .calendar .corner,
+  .calendar .dayTotal,
+  .calendar .meter {
+    display: none;
+  }
+
+  .calendar .dayHead {
+    justify-items: center;
+    padding: var(--space-2) 0;
+  }
+
+  .calendar .dayName {
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs-lh);
+  }
+
+  .calendar .untimedRow,
+  .calendar .body {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .untimedCell:not([data-selected]),
+  .column:not([data-selected]) {
+    display: none;
+  }
+
+  .dayRow {
+    grid-template-columns: 10px minmax(0, 1fr) auto;
+    gap: var(--space-3);
+  }
+
+  .dayRowTime {
+    display: none;
+  }
+
+  .dayRowTitle {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .dayRowProject {
+    max-width: 100%;
+  }
+
+  .dialogRow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .dialogRow > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .dialogFooter {
+    flex-wrap: wrap;
+  }
+
+  .dialogPrimary {
+    flex: 1 1 100%;
+  }
+
+  .dialogPrimary > * {
+    flex: 1;
+  }
+}
+
+/* An entry over 24 hours opens on a click and does not drag. */
+.chip[data-long] {
+  cursor: pointer;
+}

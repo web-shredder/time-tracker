@@ -1,0 +1,122 @@
+/*
+  Tables sit in one white card on the paper ground (Atlas data card). Solid, never glass.
+  Rows 40px, header row 32px in Inter 12 medium, cells 13px with 12px side padding,
+  numbers right-aligned in tabular figures.
+  The card clips its rows to its corners; a hovered row is a band inset from the card edge.
+*/
+.scroller {
+  --card-pad: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2) var(--card-pad) var(--card-pad);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  overflow: clip;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: var(--text-base);
+  line-height: var(--text-base-lh);
+}
+
+.table th {
+  position: sticky;
+  top: var(--sticky-top, 0px);
+  z-index: 1;
+  height: var(--head-row-height);
+  padding: 0 var(--space-4);
+  background: var(--surface);
+  box-shadow: inset 0 -1px 0 var(--line);
+  text-align: left;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.table td {
+  height: var(--row-height);
+  padding: 0 var(--space-4);
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  box-shadow: none;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: var(--space-4);
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: var(--space-4);
+}
+
+.numeric {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.table tbody tr[data-muted] td {
+  color: var(--text-faint);
+}
+
+.clickable tbody tr {
+  cursor: pointer;
+}
+
+.table tbody tr:hover td,
+.clickable tbody tr:focus-visible td {
+  background: var(--bg-hover);
+}
+
+/* Only a hovered or focused row is a rounded band, so row rules stay straight to their ends. */
+.table tbody tr:hover td:first-child,
+.clickable tbody tr:focus-visible td:first-child {
+  border-radius: calc(var(--radius-card) - var(--card-pad)) 0 0 calc(var(--radius-card) - var(--card-pad));
+}
+
+.table tbody tr:hover td:last-child,
+.clickable tbody tr:focus-visible td:last-child {
+  border-radius: 0 calc(var(--radius-card) - var(--card-pad)) calc(var(--radius-card) - var(--card-pad)) 0;
+}
+
+.clickable tbody tr:focus-visible {
+  outline: none;
+}
+
+.clickable tbody tr:focus-visible td:first-child {
+  box-shadow: inset 2px 0 0 var(--focus);
+}
+
+.table tfoot td {
+  box-shadow: inset 0 1px 0 var(--line);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.note {
+  margin-left: var(--space-3);
+  color: var(--text-faint);
+}
+
+@media (max-width: 767px) {
+  .hideOnMobile {
+    display: none;
+  }
+
+}

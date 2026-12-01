@@ -1,0 +1,81 @@
+.root {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.anchor {
+  display: flex;
+  min-width: 0;
+}
+
+.root[data-stretch],
+.root[data-stretch] .anchor,
+.root[data-stretch] .anchor > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Radius 14 (menus and popovers), 12px padding. */
+.panel {
+  position: absolute;
+  z-index: var(--z-popover);
+  top: calc(100% + var(--space-3));
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  animation: pop var(--duration) var(--ease);
+}
+
+.panel:focus {
+  outline: none;
+}
+
+.panel[data-align="end"] {
+  right: 0;
+}
+
+.panel[data-align="start"] {
+  left: 0;
+}
+
+.panel[data-align="center"] {
+  left: 50%;
+  translate: -50% 0;
+}
+
+/* Above the phone bottom bar, full width less the frame inset. */
+.panel[data-placement="sheet"] {
+  position: fixed;
+  top: auto;
+  left: var(--frame-inset);
+  right: var(--frame-inset);
+  bottom: calc(var(--bottom-bar-height) + var(--frame-inset) * 2 + env(safe-area-inset-bottom));
+  translate: none;
+  border-radius: var(--radius-panel);
+  padding: var(--space-5);
+}
+
+/* Opening upward, the panel rises from the anchor. */
+.panel[data-side="above"] {
+  animation-name: pop-up;
+}
+
+@keyframes pop-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation: none;
+  }
+}

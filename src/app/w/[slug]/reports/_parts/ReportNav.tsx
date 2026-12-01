@@ -1,0 +1,40 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { Role } from "@/lib/session";
+import styles from "../reports.module.css";
+
+const REPORTS: { key: string; label: string; manager: boolean }[] = [
+  { key: "retainers", label: "Retainers", manager: true },
+  { key: "renewals", label: "Renewals", manager: true },
+  { key: "time", label: "Time", manager: false },
+  { key: "capacity", label: "Capacity", manager: false },
+  { key: "efficiency", label: "Efficiency", manager: true },
+  // A member opens Trends on Team health, their own row.
+  { key: "trends", label: "Trends", manager: false },
+];
+
+/** Which reports a role opens: a member opens Time, Capacity and Trends (their own row). */
+export function reportsFor(role: Role): string[] {
+  return REPORTS.filter((r) => !r.manager || role !== "member").map((r) => r.key);
+}
+
+/** The reports' sub-navigation: a segmented row of links, the current one raised (Trends included). */
+export function ReportNav({ slug, role }: { slug: string; role: Role }) {
+  const pathname = usePathname();
+  const allowed = reportsFor(role);
+  return (
+    <nav className={styles.subnav} aria-label="Reports">
+      {REPORTS.filter((r) => allowed.includes(r.key)).map((r) => {
+        const href = `/w/${slug}/reports/${r.key}`;
+        const current = pathname === href || pathname?.startsWith(`${href}/`);
+        return (
+          <Link key={r.key} href={href} className={styles.subnavLink} aria-current={current ? "page" : undefined}>
+            {r.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}

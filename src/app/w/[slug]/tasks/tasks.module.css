@@ -1,0 +1,334 @@
+/*
+  Tasks screen. The standard list reads like a glossary: each task's name, then the sentence that
+  says what belongs in it. Kinds (client work, internal, time off) are cards; groups inside a kind
+  are quiet headings. Rows are 52px or taller because each carries its description.
+*/
+
+/* Capped so a task's figures sit near its description on wide screens. */
+.kinds {
+  max-width: 1120px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.kind {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.kindHead {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+}
+
+.kindTitle {
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+  font-weight: var(--weight-heading);
+}
+
+.kindLead {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+}
+
+.columns,
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px 120px 104px;
+  column-gap: var(--space-4);
+  align-items: center;
+  padding: 0 var(--space-4);
+}
+
+.columns {
+  height: var(--head-row-height, 32px);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-sunken);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+}
+
+.right {
+  text-align: right;
+}
+
+.group + .group {
+  border-top: 1px solid var(--line);
+}
+
+.groupTitle {
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  min-height: 52px;
+  padding-block: var(--space-2);
+}
+
+.row + .row {
+  border-top: 1px solid var(--line-grid);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.description {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+  max-width: 80ch;
+  text-wrap: pretty;
+}
+
+.missing {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--danger-text);
+}
+
+.billable {
+  color: var(--text);
+}
+
+.notBillable {
+  color: var(--text-faint);
+}
+
+.hours {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.zero {
+  color: var(--text-faint);
+}
+
+/* The column header names the unit on wide screens; on a phone the row says it. */
+.hoursUnit {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+/* Projects using a different list */
+.notice {
+  max-width: 1120px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--bg-raised);
+}
+
+.noticeHead {
+  align-self: stretch;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.noticeTitle {
+  font-size: var(--text-md);
+  line-height: var(--text-md-lh);
+  font-weight: var(--weight-heading);
+}
+
+.noticeText {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+}
+
+.noticeRows {
+  align-self: stretch;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.noticeRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 40px;
+}
+
+.noticeRow + .noticeRow {
+  border-top: 1px solid var(--line-grid);
+}
+
+.noticeProject {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.noticeClient,
+.noticeDiff {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+}
+
+@media (max-width: 767px) {
+  .columns {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "main actions"
+      "meta meta";
+    row-gap: var(--space-1);
+    padding-block: var(--space-3);
+  }
+
+  .main {
+    grid-area: main;
+  }
+
+  .actions {
+    grid-area: actions;
+    align-self: start;
+  }
+
+  .billable,
+  .notBillable {
+    grid-row: 2;
+    grid-column: 1;
+    font-size: var(--text-xs);
+    line-height: var(--text-xs-lh);
+  }
+
+  .hours {
+    grid-row: 2;
+    grid-column: 2;
+    font-size: var(--text-xs);
+    line-height: var(--text-xs-lh);
+    color: var(--text-muted);
+  }
+
+  .hoursUnit {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .noticeHead {
+    flex-direction: column;
+  }
+
+  .noticeRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: var(--space-2);
+  }
+
+  .noticeDiff {
+    grid-row: 2;
+    grid-column: 1;
+  }
+
+  .noticeRow > :last-child {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+}
+
+/* Task group heading with its controls (owners and admins). */
+.groupHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--row-height-compact);
+  padding: var(--space-2) var(--space-4) 0;
+}
+
+.groupHead .groupTitle {
+  margin: 0;
+  padding: 0;
+}
+
+.groupCount {
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.groupActions {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.handle {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  color: var(--text-faint);
+  cursor: grab;
+}
+
+.group[data-drop] {
+  background: var(--accent-faint);
+}
+
+.groupEmpty {
+  margin: 0;
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+.row[draggable="true"] {
+  cursor: grab;
+}

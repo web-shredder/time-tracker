@@ -1,0 +1,155 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Membership, Role } from "@/lib/session";
+import { logoUrl } from "./logos/url";
+
+// Readers for the Clients and Team screens. They return the fields those pages build today
+// (src/app/w/[slug]/clients/page.tsx and team/page.tsx), plus the logo and photo fields, so the
+// pages can switch to them without changing their row shapes.
+
+export type ClientListRow = {
+  id: string;
+  name: string;
+  archived: boolean;
+  activeProjects: number;
+  archivedProjects: number;
+  /** The client's website host, like example.com, or null. */
+  websiteDomain: string | null;
+  /** Public URL of the client's logo, or null. */
+  logoUrl: string | null;
+  logoSource: "fetched" | "uploaded" | null;
+  /** The parent client's id, or null for a top-level client. */
+  parentId: string | null;
+};
+
+/** Every client in the workspace with project counts and logo, sorted by name. */
+export async function loadClientList(db: SupabaseClient, workspaceId: string): Promise<ClientListRow[]> {
+  const { data, error } = await db
+    .from("clients")
+    .select("id, name, archived_at, website_domain, logo_path, logo_source, parent_id, projects(id, archived_at)")
+    .eq("workspace_id", workspaceId)
+    .order("name");
+  if (error) throw new Error(`Could not read clients: ${error.message}`);
+  return (data ?? []).map((c) => {
+    const projects = (c.projects ?? []) as { archived_at: string | null }[];
+    return {
+      id: c.id as string,
+      name: c.name as string,
+      archived: c.archived_at !== null,
+      activeProjects: projects.filter((p) => p.archived_at === null).length,
+      archivedProjects: projects.filter((p) => p.archived_at !== null).length,
+      websiteDomain: (c.website_domain as string | null) ?? null,
+      logoUrl: logoUrl(c.logo_path as string | null),
+      logoSource: (c.logo_source as ClientListRow["logoSource"]) ?? null,
+      parentId: (c.parent_id as string | null) ?? null,
+    };
+  });
+}
+
+export type TeamListRow = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  weeklyMinutes: number;
+  /** The "Tracks time" setting: off leaves the person out of capacity and utilization. */
+  tracksTime: boolean;
+  archived: boolean;
+  invited: boolean;
+  isMe: boolean;
+  /** The person's profile photo URL, or null. */
+  avatarUrl: string | null;
+};
+
+/** Every member row in the workspace, sorted by name. */
+export async function loadTeamList(db: SupabaseClient, m: Membership): Promise<TeamListRow[]> {
+  const { data, error } = await db
+    .from("members")
+    .select("id, name, email, role, weekly_capacity_minutes, tracks_time, archived_at, user_id, avatar_url")
+    .eq("workspace_id", m.workspaceId)
+    .order("name");
+  if (error) throw new Error(`Could not read people: ${error.message}`);
+  return (data ?? []).map((r) => ({
+    id: r.id as string,
+    name: (r.name as string) || (r.email as string),
+    email: r.email as string,
+    role: r.role as Role,
+    weeklyMinutes: r.weekly_capacity_minutes as number,
+    tracksTime: r.tracks_time !== false,
+    archived: r.archived_at !== null,
+    invited: r.user_id === null,
+    isMe: r.id === m.memberId,
+    avatarUrl: (r.avatar_url as string | null) ?? null,
+  }));
+}
+
+export type ProjectPerson = { id: string; name: string; avatarUrl: string | null };
+
+export type ProjectListItem = {
+  id: string;
+  clientId: string;
+  name: string;
+  type: string;
+  archived: boolean;
+  openToAll: boolean;
+  /** The caller is on the project's people. */
+  assigned: boolean;
+  /** The figures count every person's entries; false when they count only the caller's own. */
+  seesAll: boolean;
+  monthMinutes: number;
+  myMonthMinutes: number;
+  /** Current retainer terms; null for roles that may not see fees. */
+  allottedMinutes: number | null;
+  monthlyFeeCents: number | null;
+  budgetMinutes: number | null;
+  budgetCents: number | null;
+  startsOn: string | null;
+  endsOn: string | null;
+  lastEntryOn: string | null;
+  peopleCount: number;
+  people: ProjectPerson[];
+  /** The project's groups, in group order. */
+  groupIds: string[];
+  /** The teams assigned to the project. */
+  teamIds: string[];
+  /** The client's parent client, or null for a top-level client. */
+  clientParentId: string | null;
+};
+
+/**
+ * Every project the caller may list, with this month's hours, the current terms, the last entry
+ * the first four people, the project's groups and teams and the client's parent, from one query
+ * (public.project_list, migrations 0024, 0025 and 0030).
+ */
+export async function loadProjectList(db: SupabaseClient, workspaceId: string, today: string): Promise<ProjectListItem[]> {
+  const { data, error } = await db.rpc("project_list", { p_ws: workspaceId, p_month: today });
+  if (error) throw new Error(`Could not read projects: ${error.message}`);
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+    id: r.id as string,
+    clientId: r.client_id as string,
+    name: r.name as string,
+    type: r.type as string,
+    archived: r.archived as boolean,
+    openToAll: r.open_to_all as boolean,
+    assigned: r.assigned as boolean,
+    seesAll: r.sees_all as boolean,
+    monthMinutes: Number(r.month_minutes ?? 0),
+    myMonthMinutes: Number(r.my_month_minutes ?? 0),
+    allottedMinutes: r.allotted_minutes === null ? null : Number(r.allotted_minutes),
+    monthlyFeeCents: r.monthly_fee_cents === null ? null : Number(r.monthly_fee_cents),
+    budgetMinutes: r.budget_minutes === null ? null : Number(r.budget_minutes),
+    budgetCents: r.budget_cents === null ? null : Number(r.budget_cents),
+    startsOn: (r.starts_on as string | null) ?? null,
+    endsOn: (r.ends_on as string | null) ?? null,
+    lastEntryOn: (r.last_entry_on as string | null) ?? null,
+    peopleCount: Number(r.people_count ?? 0),
+    people: ((r.people as { id: string; name: string; avatarUrl: string | null }[] | null) ?? []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      avatarUrl: p.avatarUrl ?? null,
+    })),
+    groupIds: (r.group_ids as string[] | null) ?? [],
+    teamIds: (r.team_ids as string[] | null) ?? [],
+    clientParentId: (r.client_parent_id as string | null) ?? null,
+  }));
+}

@@ -1,0 +1,485 @@
+/*
+  The timer window. A small instrument that stays on top of other windows all day, made of the
+  same material as the top bar.
+
+  Composition (340 wide, fluid from 280 to 480; the browser draws its own title bar above).
+  Every height is a multiple of 4.
+
+    Running and stopped, 340 x 128
+      12  ┌──────────────────────────────────────────────┐
+      24  │ [M] │ [c] Website redesign              [✎]  │  header: badge 16, rule, client logo 16, project, edit
+      16  │          •   Reporting and analysis            │  live dot under the logo; task (and note) under the project name
+      12  │                                                │
+      48  │ 1:04:05                            [■ Stop]    │  readout: the time, cap-trimmed to the row,
+      16  └──────────────────────────────────────────────┘    and the lime Stop button on its center line
+    The live dot sits on the task line in the client logo's column. The header, task and readout
+    are one block. When the person makes the window taller, the
+    block stays together and the extra height goes above and below it in equal parts.
+    Idle: the same header with "Recent" and a New button, then up to three 36px rows (logo,
+      project, task, a play mark). Form: the header names the form, three or four labeled fields,
+      a footer with Discard on the left and the primary action on the right.
+
+  Rules
+    Grid: 16px sides, 12px top, 16px bottom, 4px steps. The badge, the rule and the client logo
+      share the header's center line; the task line starts where the project name starts; the
+      time's left edge is the badge's left edge.
+    Type: Inter for everything except the time, which is Host Grotesk 500 with tabular figures,
+      sized with the window width (36 to 56px, 32 to 50px from ten hours) and trimmed to its cap height so the 48px row has
+      no hidden leading. No monospace.
+    Color: the theme's own tokens. One lime element: the Stop button while running. Lavender
+      only as the live dot and the focus and selection field from the shared controls; the dot
+      pulses slowly (still under reduced motion).
+    Controls: the app's own buttons (pill; Stop 32px, the header's edit 28px). No round media controls.
+    Material: a Picture-in-Picture window has nothing behind it to blur, so the glass is the
+      solid glass fill, the fine dither and the glass edge (a light top edge and a 1px ring)
+      drawn on the window's inner edge. No gradients, no backdrop-filter, no stripes.
+*/
+
+.window {
+  --pad-x: var(--space-5);
+  --head: 24px;
+  --readout: 48px;
+  /* Desktop control sizes: the window is narrow, but it is never on a phone. */
+  --control-height: 32px;
+  --control-height-sm: 28px;
+  /* Where the project name starts: badge 16, gap 8, rule 1, gap 8, logo 16, gap 8. */
+  --text-start: calc(16px + 8px + 1px + 8px + 16px + 8px);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: var(--space-4) var(--pad-x) var(--space-5);
+  background-color: var(--glass-solid);
+  background-image: var(--dither);
+  background-size: 180px 180px;
+  box-shadow: var(--glass-edge), var(--glass-ring);
+  color: var(--text);
+  overflow: hidden;
+}
+
+/* Forms may be taller than a window the person made small: they scroll inside it. */
+.window[data-view="form"],
+.window[data-view="entry"],
+.window[data-view="note"] {
+  overflow-y: auto;
+}
+
+/* Header row */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  height: var(--head);
+}
+
+.brand {
+  flex: none;
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.rule {
+  flex: none;
+  width: 1px;
+  height: 12px;
+  background: var(--line-strong);
+}
+
+.ident {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+}
+
+.project {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+  font-weight: var(--weight-medium);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0;
+}
+
+.status {
+  flex: none;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.head > :last-child {
+  margin-left: auto;
+}
+
+.round {
+  border-radius: 50%;
+}
+
+/* Task line, under the project name */
+.task {
+  display: block;
+  min-width: 0;
+  margin: 0 0 0 var(--text-start);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+/* Running: the task line, with the live dot in the client logo's column (16 wide, 8 before the name). */
+.taskRow {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  margin-left: calc(var(--text-start) - 24px);
+  min-width: 0;
+}
+
+.taskRow .live {
+  justify-self: center;
+}
+
+.taskName {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+/* Running and stopped: header, task and readout as one block, centered when the window is taller. */
+.instrument {
+  display: flex;
+  flex-direction: column;
+  margin-block: auto;
+}
+
+.readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  height: var(--readout);
+  margin-top: var(--space-4);
+}
+
+.time {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.clock {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: var(--weight-heading);
+  font-size: clamp(36px, 13vw, 56px);
+  line-height: 1;
+  letter-spacing: var(--tracking-figure);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  /* The 1's side bearing pushes its ink right of the badge's edge: pull the figure back. */
+  margin-left: -0.04em;
+  /* Trim the line box to the figures' cap height and baseline, so the row holds only ink. */
+  text-box: trim-both cap alphabetic;
+}
+
+/* Ten hours or more: one more figure in the same width. */
+.clock[data-long] {
+  font-size: clamp(32px, 11.5vw, 50px);
+}
+
+.clockSmall {
+  flex: none;
+  font-family: var(--font-display);
+  font-weight: var(--weight-heading);
+  font-size: var(--text-md);
+  line-height: var(--text-md-lh);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+/* The live mark: a lavender dot under the client logo, pulsing slowly. */
+.live {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: live 2.4s var(--ease) infinite;
+}
+
+@keyframes live {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live {
+    animation: none;
+  }
+}
+
+.stop {
+  flex: none;
+}
+
+/* Stopped: a calm line, smaller than the running time, so the two never read as one figure. */
+.logged {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.check {
+  align-self: center;
+  color: var(--success-text);
+}
+
+.loggedTime {
+  font-family: var(--font-display);
+  font-weight: var(--weight-heading);
+  font-size: var(--text-figure);
+  line-height: var(--text-figure-lh);
+  letter-spacing: var(--tracking-figure);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.loggedLabel {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  flex: none;
+}
+
+/* Idle */
+.idle {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.pairs {
+  list-style: none;
+  display: grid;
+  margin: var(--space-3) calc(var(--space-3) * -1) 0;
+}
+
+.pair {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-ui);
+  text-align: left;
+  transition: background-color var(--duration-fast) var(--ease);
+}
+
+.pair:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+}
+
+.pair:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.pair:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.pairText {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
+}
+
+.pairProject {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-medium);
+}
+
+.pairTask {
+  flex: 0 10 auto;
+  min-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.pairPlay {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--text-muted);
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+.pair:hover:not(:disabled) .pairPlay,
+.pair:focus-visible .pairPlay {
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+}
+
+.empty {
+  margin-top: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  max-width: 34ch;
+}
+
+/* Forms */
+.form,
+.noteView {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: var(--space-4);
+}
+
+.fields {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+}
+
+.note {
+  min-height: 56px;
+  resize: none;
+}
+
+.duration {
+  max-width: 120px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The shared pickers open as wide as their field and stay inside this small window. */
+.window .fields .field [data-layout] {
+  left: 0;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+
+.window .fields .field [role="listbox"] {
+  max-height: min(240px, 40dvh);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: auto;
+}
+
+/* A quiet button at the start of a row lines its text up with the labels above it. */
+.flush {
+  margin-left: calc(var(--control-pad-sm) * -1);
+}
+
+/* One line while the New project dialog is open in the tracker tab. */
+.info {
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.error {
+  margin-top: var(--space-2);
+  color: var(--danger-text);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.form .error,
+.noteView .error {
+  margin-top: 0;
+}
+
+.notice {
+  margin: var(--space-3) calc(var(--pad-x) * -1) calc(var(--space-5) * -1);
+  padding: 6px var(--pad-x);
+  border-top: 1px solid var(--line);
+  color: var(--text-faint);
+  font-size: var(--text-2xs);
+  line-height: var(--text-2xs-lh);
+}
+
+@media (max-width: 300px) {
+  .window {
+    --pad-x: var(--space-4);
+  }
+
+  .actions :global(button) {
+    padding: 0 var(--space-3);
+  }
+}

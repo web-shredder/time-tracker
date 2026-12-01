@@ -1,0 +1,563 @@
+/*
+  The list screens: Projects, Clients and Team. The page title and the toolbar stay pinned at the
+  top of the content column while the rows scroll; the table header pins under them
+  (--sticky-top, set by useStickyHead). Rows 36px, header 32px, 13px text, 12px headers.
+*/
+
+.page {
+  display: grid;
+  gap: 0;
+  width: 100%;
+  max-width: 1440px;
+  min-width: 0;
+}
+
+.stickyHead {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: grid;
+  gap: var(--space-4);
+  /* Extends over the content column's top padding, so rows never show above the head. */
+  margin-top: calc(-1 * var(--space-6));
+  padding: var(--space-6) 0 var(--space-4);
+  background: var(--bg);
+}
+
+.headRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: var(--control-height);
+}
+
+.title {
+  font-family: var(--font-display);
+  font-weight: var(--weight-heading);
+  font-size: var(--text-2xl);
+  line-height: var(--text-2xl-lh);
+  letter-spacing: var(--tracking-display);
+}
+
+.headActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.toolbarGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.toolbarEnd {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.filter {
+  width: 148px;
+}
+
+.filterWide {
+  width: 184px;
+}
+
+.count {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Search: a 32px field with the search icon inside and the "/" key hint at its end. */
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 264px;
+  height: var(--control-height);
+}
+
+.searchIcon {
+  position: absolute;
+  left: 10px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  height: 100%;
+  padding: 0 32px 0 32px;
+  border: 0;
+  border-radius: var(--radius-ui);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-field);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text);
+  transition: box-shadow var(--duration-fast) var(--ease);
+}
+
+.searchInput::placeholder {
+  color: var(--text-faint);
+}
+
+.searchInput:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 32%, transparent);
+}
+
+.searchInput:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--text),
+    0 0 0 3px var(--accent-soft);
+}
+
+.searchKey {
+  position: absolute;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-faint);
+  font: inherit;
+  font-size: var(--text-2xs);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.searchClear {
+  position: absolute;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  color: var(--text-faint);
+}
+
+.searchClear:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* Table: 36px rows inside the shared table card. */
+.table {
+  --row-height: 36px;
+}
+
+/* When the table is wider than its card it scrolls sideways inside the card, which is then the
+   header's scroll container: the header pins to the card's top, not under the page head. */
+:global(:not([data-fits])) > .table th {
+  top: 0 !important;
+}
+
+.table th:has(.sortButton) {
+  padding-left: var(--space-2) !important;
+  padding-right: var(--space-2) !important;
+}
+
+.table th:first-child:has(.sortButton) {
+  padding-left: var(--space-3) !important;
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.sortButton:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.sortButton[data-active] {
+  color: var(--text);
+}
+
+.sortButton:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.sortLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sortIcon {
+  flex: none;
+}
+
+.numericHead {
+  text-align: right !important;
+}
+
+.numericHead .sortButton {
+  flex-direction: row-reverse;
+}
+
+/* Rows */
+.row td {
+  font-variant-numeric: tabular-nums;
+}
+
+.row[data-muted] .rowLogo {
+  opacity: 0.55;
+}
+
+.nameCell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.rowLogo {
+  flex: none;
+  display: inline-flex;
+}
+
+.names {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.primary {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.secondary {
+  flex: 0 10000 auto;
+  min-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.row[data-muted] .primary,
+.row[data-muted] .secondary {
+  color: var(--text-faint);
+  font-weight: var(--weight-regular);
+}
+
+.flag {
+  flex: none;
+  display: inline-flex;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.faint {
+  color: var(--text-faint);
+}
+
+/* This month: the hours, the allotment, and a short bar. */
+.month {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.monthFigure {
+  white-space: nowrap;
+}
+
+.monthOf {
+  color: var(--text-faint);
+}
+
+.monthOver {
+  color: var(--danger-text);
+}
+
+.bar {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+
+.barFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+.bar[data-over] {
+  background: color-mix(in oklab, var(--danger) 25%, var(--bg-sunken));
+}
+
+.bar[data-over] .barFill {
+  background: var(--danger);
+}
+
+.lastEntry {
+  white-space: nowrap;
+}
+
+/* People: photos overlap by 4px, each with a ring in the row's color. */
+.people {
+  display: inline-flex;
+  align-items: center;
+}
+
+.peopleMark {
+  box-shadow: 0 0 0 2px var(--surface);
+  border-radius: var(--radius-pill);
+}
+
+.peopleMark + .peopleMark {
+  margin-left: -4px;
+}
+
+.peopleMore {
+  margin-left: var(--space-2);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* Row menu */
+.rowMenu {
+  display: flex;
+  justify-content: flex-end;
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.menuPanel {
+  padding: var(--space-2) !important;
+  min-width: 176px;
+}
+
+.menuList {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: calc(var(--radius-md) - var(--space-2));
+  color: var(--text);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  text-align: left;
+}
+
+.menuItem:hover,
+.menuItem:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+
+.menuItem[data-danger] {
+  color: var(--danger-text);
+}
+
+.menuItem svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+/* Grouped by client: a heading row per client that collapses its rows. */
+.groupRow th {
+  position: static !important;
+  height: 36px !important;
+  padding: 0 var(--space-3) !important;
+  background: var(--surface) !important;
+  box-shadow: inset 0 -1px 0 var(--line-grid) !important;
+  color: var(--text) !important;
+  font-size: var(--text-sm) !important;
+  font-weight: var(--weight-medium) !important;
+}
+
+.groupToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 100%;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+}
+
+.groupToggle:hover {
+  background: var(--bg-hover);
+}
+
+.groupToggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.groupChevron {
+  flex: none;
+  color: var(--text-faint);
+  transition: transform var(--duration-fast) var(--ease);
+}
+
+.groupToggle[aria-expanded="false"] .groupChevron {
+  transform: rotate(-90deg);
+}
+
+.groupName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.groupCount {
+  color: var(--text-faint);
+  font-weight: var(--weight-regular);
+  font-size: var(--text-xs);
+}
+
+.groupedRow td:first-child {
+  padding-left: 40px !important;
+}
+
+/* Week figure on the Team list. */
+.week {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+/* Team: the weekdays with no time, before the week's hours. */
+.missingDays {
+  display: inline-flex;
+  gap: var(--space-1);
+  margin-right: auto;
+}
+
+.missingDay {
+  color: var(--danger-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.missingDay:hover {
+  text-decoration: underline;
+}
+
+.weekStepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.weekStepperLabel {
+  min-width: 96px;
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.weekError {
+  color: var(--danger-text);
+  font-size: var(--text-sm);
+}
+
+.after {
+  margin-top: var(--space-8);
+}
+
+.empty {
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 1279px) {
+  .search {
+    width: 220px;
+  }
+}
+
+@media (max-width: 767px) {
+  .hideOnPhone,
+  .bar {
+    display: none;
+  }
+  .stickyHead {
+    margin-top: calc(-1 * var(--space-6));
+    gap: var(--space-3);
+  }
+  .search {
+    width: 100%;
+  }
+  .toolbar {
+    gap: var(--space-3);
+  }
+  .toolbarEnd {
+    margin-left: 0;
+  }
+  .filter,
+  .filterWide {
+    width: calc(50% - var(--space-2));
+  }
+  .toolbarGroup {
+    width: 100%;
+  }
+}
+
+/* A child client under its parent in the Clients tree: indented by one logo and gap. */
+.nameCell[data-depth] {
+  padding-left: calc(var(--mark-20) + var(--space-3));
+}

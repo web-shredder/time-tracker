@@ -1,0 +1,557 @@
+/*
+  Time tracker design tokens, product density.
+
+  Type uses two open fonts loaded through next/font/google: Inter for text and
+  Host Grotesk for titles. Sizes follow working SaaS tools rather than a
+  marketing website.
+
+  Type (Inter unless noted; size / line height)
+    --text-2xs  11 / 14  rare: gutter hours, tiny counts
+    --text-xs   12 / 16  captions, column headers, hints, meta, calendar entries
+    --text-sm   13 / 20  base: body, controls, tables, navigation
+    --text-md   14 / 20  the largest size inside a control or table
+    --text-lg   15 / 20  section and card titles (Inter 600 or Host Grotesk 500)
+    --text-xl   16 / 24  dialog titles, empty state titles
+    --text-2xl  20 / 28  page title, Host Grotesk 500, tracking -0.02em
+    --text-figure 22 / 28  summary figures such as the week total
+    Nothing in the signed-in app is above 24px. Sign-in and start may use one 28px title.
+    Hierarchy comes from weight (400, 500, 600) and color (text, muted, faint),
+    not from size jumps.
+
+  Controls
+    32px tall by default, 28px small, 36px only for a dialog's single primary
+    action. Horizontal padding 12px (10px small). Icons 16px. Under 768px the
+    default control is 40px and navigation targets 44px; type does not change.
+
+  Grid
+    Base unit 4px (one 2px half step). Related controls 8px apart, groups 12 to
+    16px, sections 24 to 32px. Card padding 16 to 20px. Page padding --gutter
+    (24px desktop, 16px phone). App frame: a 44px glass top bar (--top-bar-height)
+    over a 216px navigation column (--nav-width) and the content column, with the
+    380px assistant panel (--assistant-width) docked on the right when it is open.
+    Table rows 40px with 32px header rows; navigation rows 32px; calendar hours 44px.
+
+  Radius
+    Large and clearly rounded, scaled to the control sizes. Controls, chips, tabs
+    and the bars are pills. Inputs and selects 10, menus and popovers 14, cards 16,
+    panels and the calendar frame 20, dialogs 24, entry blocks 6 (4 at 15 minutes).
+    A child in a parent's corner takes the parent's radius minus the padding
+    between them (concentric), never under 4px.
+
+  Glass
+    Only on chrome that floats over content: the top bar, the phone bottom bar,
+    menus and popovers, dialogs and toasts. One blurred layer per stack, no
+    glass inside glass. Tables, the calendar grid, fields and long text stay solid.
+    Fallbacks at the end of this file.
+*/
+
+:root {
+  /* Primitives. */
+  --paper: #f4f5ee;
+  --paper-200: #e8e9de;
+  --white: #ffffff;
+  --stone-100: #efefea;
+  --stone-150: #edede7;
+  --stone-200: #e5e5e0;
+  --stone-600: #66665f;
+  --warm-gray-200: #d9dacf;
+  --warm-gray-300: #c2c3b8;
+  --warm-gray-400: #b0b1aa;
+  --warm-gray-500: #85867d;
+  --warm-gray-700: #55564e;
+  --warm-black: #1f201b;
+  --warm-black-700: #3a3b34;
+  --warm-black-800: #2b2c26;
+  --warm-black-950: #161712;
+  --lavender-50: #f7f2fe;
+  --lavender-100: #ece2fb;
+  --lavender-200: #ddcbf9;
+  --lavender-300: #c9abf5;
+  --lavender-400: #b58fee;
+  --lavender-600: #9e7bd8;
+  --lavender-700: #7a5ab8;
+  --lavender-800: #5c4196;
+  --lavender-900: #352659;
+  --neon-100: #f3fbc4;
+  --neon-300: #e2f57a;
+  --neon-400: #d2e85e;
+  --coral: #ff736c;
+  --coral-600: #cc3a33;
+  --green-100: #e3efe3;
+  --green-700: #2f6b3b;
+
+  /* Spacing scale (4px base, one 2px half step) */
+  --space-0: 0px;
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 20px;
+  --space-7: 24px;
+  --space-8: 32px;
+  --space-9: 40px;
+  --space-10: 48px;
+  --space-11: 64px;
+  --space-12: 96px;
+
+  /* Layout */
+  --nav-width: 216px;
+  /* The assistant panel, docked beside the content from 1100px. */
+  --assistant-width: 380px;
+  --gutter: 24px;
+  --frame-inset: 8px;
+  --measure: 600px;
+  --content-max: 2400px;
+  --row-height: 40px;
+  --row-height-compact: 32px;
+  --head-row-height: 32px;
+  --nav-row-height: 32px;
+  --control-height: 32px;
+  --control-height-sm: 28px;
+  --control-height-lg: 36px;
+  --control-pad: 12px;
+  --control-pad-sm: 10px;
+  --icon-size: 16px;
+  --hour-height: 44px;
+  --bottom-bar-height: 60px;
+  --top-bar-height: 44px;
+  --timer-height: 32px;
+  /* Logos and photos: square marks beside names. 16 in calendar blocks and options, 20 in
+     table rows and menus, 24 in headings and the top bar, 32 in dialogs and settings. */
+  --mark-16: 16px;
+  --mark-20: 20px;
+  --mark-24: 24px;
+  --mark-32: 32px;
+
+  /* Radius */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-ui: 10px;
+  --radius-md: 14px;
+  --radius-card: 16px;
+  --radius-panel: 20px;
+  --radius-dialog: 24px;
+  --radius-stage: 40px;
+  --radius-pill: 999px;
+  /* Older names, kept for components that read them: entry block, field, popover. */
+  --radius-1: var(--radius-sm);
+  --radius-2: var(--radius-ui);
+  --radius-3: var(--radius-md);
+
+  /* Type: Host Grotesk for headings and large figures, Inter for everything else. */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-host-grotesk), var(--font-inter), ui-sans-serif, sans-serif;
+
+  --text-2xs: 11px;
+  --text-2xs-lh: 14px;
+  --text-xs: 12px;
+  --text-xs-lh: 16px;
+  --text-sm: 13px;
+  --text-sm-lh: 20px;
+  --text-md: 14px;
+  --text-md-lh: 20px;
+  --text-lg: 15px;
+  --text-lg-lh: 20px;
+  --text-xl: 16px;
+  --text-xl-lh: 24px;
+  --text-2xl: 20px;
+  --text-2xl-lh: 28px;
+  --text-figure: 22px;
+  --text-figure-lh: 28px;
+  /* The base size: body, controls, tables. */
+  --text-base: var(--text-sm);
+  --text-base-lh: var(--text-sm-lh);
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-heading: 500;
+  --weight-strong: 600;
+
+  --tracking-tight: -0.01em;
+  --tracking-display: -0.02em;
+  --tracking-figure: -0.03em;
+
+  /* Motion: one curve, 120 to 200 ms. */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration: 180ms;
+
+  /* Layers */
+  --z-nav: 20;
+  --z-bar: 30;
+  --z-popover: 40;
+  --z-toast: 60;
+  --z-tooltip: 70;
+
+  color-scheme: light;
+
+  /* Color, light. Paper ground, white surfaces, warm black ink. */
+  --bg: var(--paper);
+  --bg-nav: var(--paper);
+  --surface: var(--white);
+  --bg-sunken: var(--stone-150);
+  --bg-hover: var(--stone-100);
+  --bg-active: var(--stone-200);
+  --bg-raised: var(--white);
+  --bg-inverse: var(--warm-black);
+  --bg-feature: var(--warm-black);
+
+  --line: var(--stone-200);
+  --line-strong: var(--warm-gray-200);
+  --line-grid: #ebebe5;
+  --line-field: rgba(31, 32, 27, 0.2);
+
+  --text: var(--warm-black);
+  --text-muted: var(--warm-gray-700);
+  --text-faint: var(--stone-600);
+  --text-inverse: var(--paper);
+  --text-on-feature: var(--paper);
+  --text-on-feature-muted: var(--warm-gray-300);
+
+  /* Lavender: the field for the selected and current state. */
+  --accent: var(--lavender-600);
+  --accent-hover: var(--lavender-700);
+  --accent-text: var(--lavender-800);
+  --accent-soft: var(--lavender-100);
+  --accent-faint: var(--lavender-50);
+  --focus: var(--warm-black);
+
+  /* Neon yellow: one highlight action per screen. */
+  --highlight: var(--neon-300);
+  --highlight-hover: var(--neon-400);
+  --highlight-text: var(--warm-black);
+
+  --danger: var(--coral-600);
+  --danger-hover: #b3302a;
+  --danger-text: #9a3412;
+  --danger-soft: #fbe9e4;
+
+  --success-text: var(--green-700);
+  --now: var(--coral-600);
+
+  --overlay: rgba(31, 32, 27, 0.28);
+
+  /* Elevation (cards) */
+  --shadow-card: 0 1px 2px rgba(31, 32, 27, 0.06), 0 16px 40px -20px rgba(31, 32, 27, 0.16),
+    inset 0 0 0 1px rgba(31, 32, 27, 0.06);
+  --shadow-raised: 0 2px 6px rgba(31, 32, 27, 0.1), 0 24px 64px -8px rgba(31, 32, 27, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(31, 32, 27, 0.08);
+  --shadow-float: var(--shadow-raised);
+
+  /* Glass, light (flat fill). */
+  --glass-fill: rgba(255, 255, 253, 0.74);
+  --glass-fill-menu: rgba(255, 255, 253, 0.84);
+  --glass-filter: blur(24px) saturate(170%) brightness(1.03);
+  --glass-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset -1px -1px 0 rgba(31, 32, 27, 0.05);
+  --glass-ring: 0 0 0 1px rgba(31, 32, 27, 0.07);
+  --glass-shadow: 0 1px 2px rgba(31, 32, 27, 0.06), 0 16px 40px -16px rgba(31, 32, 27, 0.2);
+  --glass-solid: rgba(250, 250, 246, 0.97);
+
+  /* Grounds: the fine dither behind the chrome, and the solid background shapes. */
+  --dither: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.12 0 0 0 0 0.125 0 0 0 0 0.105 5 0 0 0 -2.2'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='discrete' tableValues='0 0 0 0 0 0 0.07'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  --ground-shape-a: color-mix(in oklab, var(--lavender-100) 70%, var(--paper));
+  --ground-shape-b: color-mix(in oklab, var(--neon-100) 70%, var(--paper));
+
+  /*
+    Project colors: ten colors from the primitive ramps only:
+    lavender, neon yellow, green and dark green, coral, warm gray, dark blue (slate), maroon
+    (plum). A tint is one ramp step mixed toward paper or white, noted beside it.
+    Projects take colors in this order (assignProjectColors), so the first six are light tints
+    with warm black text and a busy week stays light; the saturated and dark colors come last:
+    1 lavender tint, 2 lime tint, 3 sage green tint, 4 coral tint, 5 warm gray, 6 slate tint,
+    7 coral (softened: 70% coral on paper, so a full day does not read as error red),
+    8 dark green, 9 slate, 10 plum.
+    Each has a fill (an entry is one flat filled shape, no edge stripe), the text on that fill
+    (4.5:1 or more in both themes, checked by projectColors.test.ts) and a marker, the color of
+    the small dot or square drawn next to a project name in a list.
+  */
+  --project-1-fill: #ddcbf9; /* lavender-200 */
+  --project-1-text: #1f201b;
+  --project-1-marker: #8e6cd6; /* dot-lavender */
+  --project-2-fill: #edf9aa; /* neon-yellow-300 35% on neon-yellow-100 */
+  --project-2-text: #1f201b;
+  --project-2-marker: #7f8c24; /* dot-yellow */
+  --project-3-fill: #c3d7c5; /* green-700 18% on green-100 */
+  --project-3-text: #1f201b;
+  --project-3-marker: #647569; /* dark-green-500 */
+  --project-4-fill: #f8c6bf; /* coral 36% on paper */
+  --project-4-text: #1f201b;
+  --project-4-marker: #f8a49b;
+  --project-5-fill: #d9dacf; /* warm-gray-200 */
+  --project-5-text: #1f201b;
+  --project-5-marker: #85867d; /* warm-gray-500 */
+  --project-6-fill: #c0c4c7; /* dark-blue-600 35% on white */
+  --project-6-text: #1f201b;
+  --project-6-marker: #959c9d; /* dark-blue-400 */
+  --project-7-fill: #fc9a93; /* coral 70% on paper */
+  --project-7-text: #1f201b;
+  --project-7-marker: #ff736c; /* coral */
+  --project-8-fill: #4b5f52; /* dark-green-600 */
+  --project-8-text: #f4f5ee;
+  --project-8-marker: #4b5f52;
+  --project-9-fill: #646f74; /* dark-blue-500 */
+  --project-9-text: #f4f5ee;
+  --project-9-marker: #646f74;
+  --project-10-fill: #5f4b57; /* maroon-600 */
+  --project-10-text: #f4f5ee;
+  --project-10-marker: #5f4b57;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --gutter: 16px;
+    --frame-inset: 8px;
+    --top-bar-height: 52px;
+    --control-height: 40px;
+    --control-height-sm: 36px;
+    --nav-row-height: 44px;
+  }
+}
+
+/* Dark: follows the system unless data-theme forces light. The two blocks below hold the same values. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --bg: var(--warm-black-950);
+    --bg-nav: var(--warm-black-950);
+    --surface: var(--warm-black);
+    --bg-sunken: var(--warm-black-800);
+    --bg-hover: var(--warm-black-800);
+    --bg-active: var(--warm-black-700);
+    --bg-raised: var(--warm-black);
+    --bg-inverse: var(--paper);
+    --bg-feature: var(--warm-black);
+
+    --line: var(--warm-black-800);
+    --line-strong: var(--warm-black-700);
+    --line-grid: #262721;
+    --line-field: rgba(244, 245, 238, 0.2);
+
+    --text: var(--paper);
+    --text-muted: var(--warm-gray-300);
+    --text-faint: var(--warm-gray-400);
+    --text-inverse: var(--warm-black);
+
+    --accent: var(--lavender-400);
+    --accent-hover: var(--lavender-300);
+    --accent-text: var(--lavender-300);
+    --accent-soft: #2a233b;
+    --accent-faint: #211c2b;
+    --focus: var(--paper);
+
+    --danger: #e0544c;
+    --danger-hover: #ea6b63;
+    --danger-text: #ff9c96;
+    --danger-soft: #3a2120;
+
+    --success-text: #9cc6a2;
+    --now: var(--coral);
+
+    --overlay: rgba(0, 0, 0, 0.5);
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px -20px rgba(0, 0, 0, 0.5),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --shadow-raised: 0 2px 6px rgba(0, 0, 0, 0.4), 0 24px 64px -8px rgba(0, 0, 0, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.04), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --shadow-float: var(--shadow-raised);
+
+    --glass-fill: rgba(31, 32, 27, 0.7);
+    --glass-fill-menu: rgba(31, 32, 27, 0.8);
+    --glass-filter: blur(24px) saturate(160%) brightness(1.06);
+    --glass-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    --glass-ring: 0 0 0 1px rgba(0, 0, 0, 0.3);
+    --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 18px 40px -16px rgba(0, 0, 0, 0.55);
+    --glass-solid: rgba(31, 32, 27, 0.97);
+
+    --dither: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.957 0 0 0 0 0.961 0 0 0 0 0.933 5 0 0 0 -2.2'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='discrete' tableValues='0 0 0 0 0 0 0.04'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+    --ground-shape-a: #221d2c;
+    --ground-shape-b: #1f2216;
+
+    --project-1-fill: #352659; /* lavender-900 */
+    --project-1-text: #ece2fb;
+    --project-1-marker: #b58fee;
+    --project-2-fill: #4c522c; /* neon-yellow-400 25% on warm black */
+    --project-2-text: #f3fbc4;
+    --project-2-marker: #d2e85e;
+    --project-3-fill: #344238; /* dark-green-900 */
+    --project-3-text: #e3efe3;
+    --project-3-marker: #98a399;
+    --project-4-fill: #623933; /* coral 30% on warm black */
+    --project-4-text: #f7cec7;
+    --project-4-marker: #ff736c;
+    --project-5-fill: #3a3b34; /* warm-black-700 */
+    --project-5-text: #d9dacf;
+    --project-5-marker: #85867d;
+    --project-6-fill: #343d41; /* dark-blue-900 */
+    --project-6-text: #c9cdc9;
+    --project-6-marker: #959c9d;
+    --project-7-fill: #a1504a; /* coral 58% on warm black */
+    --project-7-text: #f4f5ee;
+    --project-7-marker: #ff736c;
+    --project-8-fill: #4b5f52; /* dark-green-600 */
+    --project-8-text: #f4f5ee;
+    --project-8-marker: #98a399;
+    --project-9-fill: #4b575e; /* dark-blue-600 */
+    --project-9-text: #f4f5ee;
+    --project-9-marker: #959c9d;
+    --project-10-fill: #5f4b57; /* maroon-600 */
+    --project-10-text: #f4f5ee;
+    --project-10-marker: #9b9094;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: var(--warm-black-950);
+  --bg-nav: var(--warm-black-950);
+  --surface: var(--warm-black);
+  --bg-sunken: var(--warm-black-800);
+  --bg-hover: var(--warm-black-800);
+  --bg-active: var(--warm-black-700);
+  --bg-raised: var(--warm-black);
+  --bg-inverse: var(--paper);
+  --bg-feature: var(--warm-black);
+
+  --line: var(--warm-black-800);
+  --line-strong: var(--warm-black-700);
+  --line-grid: #262721;
+  --line-field: rgba(244, 245, 238, 0.2);
+
+  --text: var(--paper);
+  --text-muted: var(--warm-gray-300);
+  --text-faint: var(--warm-gray-400);
+  --text-inverse: var(--warm-black);
+
+  --accent: var(--lavender-400);
+  --accent-hover: var(--lavender-300);
+  --accent-text: var(--lavender-300);
+  --accent-soft: #2a233b;
+  --accent-faint: #211c2b;
+  --focus: var(--paper);
+
+  --danger: #e0544c;
+  --danger-hover: #ea6b63;
+  --danger-text: #ff9c96;
+  --danger-soft: #3a2120;
+
+  --success-text: #9cc6a2;
+  --now: var(--coral);
+
+  --overlay: rgba(0, 0, 0, 0.5);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px -20px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-raised: 0 2px 6px rgba(0, 0, 0, 0.4), 0 24px 64px -8px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-float: var(--shadow-raised);
+
+  --glass-fill: rgba(31, 32, 27, 0.7);
+  --glass-fill-menu: rgba(31, 32, 27, 0.8);
+  --glass-filter: blur(24px) saturate(160%) brightness(1.06);
+  --glass-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --glass-ring: 0 0 0 1px rgba(0, 0, 0, 0.3);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 18px 40px -16px rgba(0, 0, 0, 0.55);
+  --glass-solid: rgba(31, 32, 27, 0.97);
+
+  --dither: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.957 0 0 0 0 0.961 0 0 0 0 0.933 5 0 0 0 -2.2'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='discrete' tableValues='0 0 0 0 0 0 0.04'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  --ground-shape-a: #221d2c;
+  --ground-shape-b: #1f2216;
+
+  --project-1-fill: #352659; /* lavender-900 */
+  --project-1-text: #ece2fb;
+  --project-1-marker: #b58fee;
+  --project-2-fill: #4c522c; /* neon-yellow-400 25% on warm black */
+  --project-2-text: #f3fbc4;
+  --project-2-marker: #d2e85e;
+  --project-3-fill: #344238; /* dark-green-900 */
+  --project-3-text: #e3efe3;
+  --project-3-marker: #98a399;
+  --project-4-fill: #623933; /* coral 30% on warm black */
+  --project-4-text: #f7cec7;
+  --project-4-marker: #ff736c;
+  --project-5-fill: #3a3b34; /* warm-black-700 */
+  --project-5-text: #d9dacf;
+  --project-5-marker: #85867d;
+  --project-6-fill: #343d41; /* dark-blue-900 */
+  --project-6-text: #c9cdc9;
+  --project-6-marker: #959c9d;
+  --project-7-fill: #a1504a; /* coral 58% on warm black */
+  --project-7-text: #f4f5ee;
+  --project-7-marker: #ff736c;
+  --project-8-fill: #4b5f52; /* dark-green-600 */
+  --project-8-text: #f4f5ee;
+  --project-8-marker: #98a399;
+  --project-9-fill: #4b575e; /* dark-blue-600 */
+  --project-9-text: #f4f5ee;
+  --project-9-marker: #959c9d;
+  --project-10-fill: #5f4b57; /* maroon-600 */
+  --project-10-text: #f4f5ee;
+  --project-10-marker: #9b9094;
+}
+
+/*
+  Glass material. Apply the class .glass (global) or compose the tokens.
+  Fallbacks: no backdrop-filter, reduced transparency, forced colors and print
+  render the solid fill with no blur.
+*/
+.glass {
+  background-color: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), var(--glass-ring), var(--glass-shadow);
+}
+
+.glass-menu {
+  background-color: var(--glass-fill-menu);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge), var(--glass-ring), var(--glass-shadow);
+}
+
+/* A popover inside a dialog is solid: no glass inside glass. */
+dialog .glass-menu {
+  background-color: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .glass-menu {
+    background-color: var(--glass-solid);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-menu {
+    background-color: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .glass,
+  .glass-menu {
+    background-color: Canvas;
+    color: CanvasText;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: 1px solid CanvasText;
+  }
+}
+
+@media print {
+  .glass,
+  .glass-menu {
+    background-color: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+}

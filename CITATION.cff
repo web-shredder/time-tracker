@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Agency time tracker"
+type: software
+authors:
+  - name: "Momentic"
+    website: "https://momenticmarketing.com"
+license: MIT
+repository-code: "https://github.com/web-shredder/time-tracker"
+url: "https://github.com/web-shredder/time-tracker"
+abstract: "Open source time tracking, retainers, capacity and reports for agencies."

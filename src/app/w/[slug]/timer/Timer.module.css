@@ -1,0 +1,273 @@
+/*
+  The timer in the top bar's center. At 1100px and wider it is one 32px pill: project, task,
+  note and a round start button when idle; client logo, project, task, elapsed time, a lime
+  stop button and a menu when running. Under 1100px it is one round button (idle) or the
+  elapsed time (running) that opens the same controls in a popover. Phones use the bottom bar.
+*/
+
+.top {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.compact {
+  display: none;
+}
+
+@media (max-width: 1099px) {
+  .inline {
+    display: none;
+  }
+
+  .compact {
+    display: flex;
+  }
+}
+
+/* One sunken pill holding the fields, so the bar reads as one control. */
+.barIdle,
+.barRunning {
+  display: flex;
+  align-items: center;
+  height: var(--control-height);
+  padding: 0 var(--space-1) 0 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+}
+
+.barIdle :global(input),
+.barIdle :global(select) {
+  height: var(--control-height);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: none;
+}
+
+.barIdle :global(input:hover:not(:disabled)),
+.barIdle :global(select:hover:not(:disabled)) {
+  box-shadow: none;
+  background: color-mix(in oklab, var(--text) 5%, transparent);
+}
+
+.barIdle :global(input:focus),
+.barIdle :global(select:focus) {
+  box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.barIdle :global(select:disabled) {
+  background: transparent;
+}
+
+.barIdle .project {
+  width: 216px;
+}
+
+.barIdle .project :global(input) {
+  padding-left: var(--space-4);
+}
+
+.barIdle .task {
+  width: 184px;
+}
+
+.barIdle .note {
+  width: 168px;
+}
+
+.divider {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--line-strong);
+}
+
+.round {
+  flex: none;
+  border-radius: 50%;
+}
+
+.barIdle > :last-child {
+  margin-left: var(--space-1);
+}
+
+/* Running */
+.barRunning {
+  gap: var(--space-3);
+  max-width: 560px;
+  padding-left: var(--space-4);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.summaryProject {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-medium);
+}
+
+.summaryTask {
+  min-width: 0;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.elapsed {
+  flex: none;
+  min-width: 4.5ch;
+  text-align: right;
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.barRunning .elapsed {
+  margin-left: var(--space-2);
+}
+
+.barRunning > :global([data-tooltip-trigger]),
+.barRunning > div {
+  flex: none;
+}
+
+/* Compact (under 1100px) */
+.compactRunning {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--control-height);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+}
+
+.compactRunning:hover {
+  background: color-mix(in oklab, var(--text) 10%, transparent);
+}
+
+/* The running mark: a small lime dot with a warm black ring, so it reads on the glass. */
+.liveDot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--highlight);
+  box-shadow: 0 0 0 1.5px var(--text);
+}
+
+/* Popover and phone sheet */
+.panel {
+  width: 320px;
+}
+
+.panelIdle {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.panelRunning {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.panelNote {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.panelElapsed {
+  font-family: var(--font-display);
+  font-size: var(--text-figure);
+  line-height: var(--text-figure-lh);
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-figure);
+  font-variant-numeric: tabular-nums;
+}
+
+.panelActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+/* Note prompt */
+.promptPanel {
+  width: 300px;
+}
+
+.prompt {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.promptLabel {
+  font-weight: var(--weight-medium);
+}
+
+.promptError {
+  color: var(--danger-text);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.promptActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+/* Menu with Discard: radius 14 with 4px padding, so the item takes 10. */
+.menu {
+  padding: var(--space-2);
+  min-width: 184px;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--space-3);
+  border-radius: calc(var(--radius-md) - var(--space-2));
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.menuItem:hover,
+.menuItem:focus-visible {
+  background: color-mix(in oklab, var(--text) 8%, transparent);
+  outline: none;
+}
+
+.menuItem:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.menuIcon {
+  color: var(--text-muted);
+}
+
+/* Phone bottom bar */
+.bottomElapsed {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-strong);
+}
+
+@media (max-width: 767px) {
+  .panel {
+    width: auto;
+  }
+}

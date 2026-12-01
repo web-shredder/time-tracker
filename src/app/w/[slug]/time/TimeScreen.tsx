@@ -1,0 +1,616 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { capacityOn } from "@/domain/calendar";
+import { formatDuration } from "@/domain/duration";
+import { todayIn, weekOf } from "@/domain/week";
+import { addDays, isIsoDate, utcToZoned, zonedToUtc } from "@/domain/zoned";
+import { copyEntries, copyFromLastDay, deleteEntry, listEntries, pickerFor, saveEntry } from "@/server/entries";
+import type { Entry, Labels, Person, PickerProject, SaveEntryInput } from "@/server/time-types";
+import { Avatar } from "@/ui/Avatar";
+import { Button } from "@/ui/Button";
+import { IconButton } from "@/ui/IconButton";
+import { IconAdd, IconCopy, IconNext, IconPrevious } from "@/ui/icons";
+import { Select } from "@/ui/Select";
+import { Tabs } from "@/ui/Tabs";
+import { useToast } from "@/ui/Toast";
+import { ASSISTANT_ENTRIES_EVENT, type AssistantEntriesDetail } from "../assistant/AssistantProvider";
+import { TIMER_ENTRY_EVENT, useTimer } from "../timer/Timer";
+import { DayList, WeekStrip } from "./DayList";
+import { EntryDialog, type DialogState, type EntryValues } from "./EntryDialog";
+import { QuickEntry } from "./QuickEntry";
+import { taskForProject } from "./TaskPicker";
+import { WeekCalendar, type EntryPatch } from "./WeekCalendar";
+import { dayTitle, weekTitle } from "./format";
+import styles from "./time.module.css";
+
+export type View = "day" | "week";
+
+type Picker = { projects: PickerProject[]; labels: Labels };
+
+type Props = {
+  slug: string;
+  timezone: string;
+  weekStartsOn: 0 | 1;
+  notesRequired: boolean;
+  today: string;
+  viewerId: string;
+  people: Person[];
+  canPickPerson: boolean;
+  initial: { date: string; view: View | null; personId: string; entries: Entry[]; picker: Picker };
+};
+
+const PHONE = "(max-width: 767px)";
+
+function subscribePhone(cb: () => void) {
+  const mq = window.matchMedia(PHONE);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+
+function useIsPhone() {
+  return useSyncExternalStore(
+    subscribePhone,
+    () => window.matchMedia(PHONE).matches,
+    () => false,
+  );
+}
+
+function isTyping(target: EventTarget | null) {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.closest("dialog[open]") !== null;
+}
+
+let tempId = 0;
+
+function valuesOf(entry: Entry): EntryValues {
+  return {
+    projectId: entry.projectId,
+    taskId: entry.taskId,
+    entryDate: entry.entryDate,
+    minutes: entry.minutes,
+    note: entry.note,
+    start: entry.start,
+    end: entry.end,
+  };
+}
+
+export function TimeScreen(props: Props) {
+  const { slug, timezone, weekStartsOn, notesRequired, viewerId, people, canPickPerson, initial } = props;
+  const toast = useToast();
+  const isPhone = useIsPhone();
+  // The running timer's stop button is the screen's one lime action while it runs.
+  const timerApi = useTimer();
+  const timerRunning = Boolean(timerApi?.timer);
+  const setTimerQuick = timerApi?.setQuick;
+
+  const [date, setDate] = useState(initial.date);
+  const [viewParam, setViewParam] = useState<View | null>(initial.view);
+  const [personId, setPersonId] = useState(initial.personId);
+  const [entries, setEntries] = useState<Entry[]>(initial.entries);
+  const [picker, setPicker] = useState<Picker>(initial.picker);
+  const [loading, setLoading] = useState(false);
+  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [quickProject, setQuickProject] = useState<string | null>(null);
+  const [quickTask, setQuickTask] = useState<string | null>(null);
+  const [copying, setCopying] = useState(false);
+  const [today, setToday] = useState(props.today);
+  const [nowMinutes, setNowMinutes] = useState(() => utcToZoned(new Date().toISOString(), timezone).minutes);
+
+  const view: View = viewParam ?? (isPhone ? "day" : "week");
+  const days = useMemo(() => weekOf(date, weekStartsOn), [date, weekStartsOn]);
+  const weekKey = `${days[0]}|${personId}`;
+  const loadedWeek = useRef(weekKey);
+  const loadedPerson = useRef(personId);
+  const request = useRef(0);
+
+  const person = people.find((p) => p.id === personId);
+  const weekly = person?.weeklyCapacityMinutes ?? 2400;
+  const capacities = useMemo(() => days.map((d) => capacityOn(d, weekly)), [days, weekly]);
+
+  const totals = useMemo(() => {
+    const t: Record<string, number> = {};
+    for (const e of entries) t[e.entryDate] = (t[e.entryDate] ?? 0) + e.minutes;
+    return t;
+  }, [entries]);
+  const weekEntries = entries.filter((e) => e.entryDate >= days[0] && e.entryDate <= days[6]);
+  const weekTotal = weekEntries.reduce((s, e) => s + e.minutes, 0);
+  const weekCapacity = capacities.reduce((s, c) => s + c, 0);
+  const dayTotal = totals[date] ?? 0;
+
+  // The quick entry row is this screen's project picker, so the idle top bar timer is one start
+  // button that starts from the row's project and task.
+  useEffect(() => {
+    if (!setTimerQuick) return;
+    setTimerQuick({
+      projectId: quickProject,
+      taskId: quickTask,
+      askProject: () => document.querySelector<HTMLInputElement>('form[aria-label="Quick entry"] input[aria-label="Project"]')?.focus(),
+    });
+  }, [setTimerQuick, quickProject, quickTask]);
+  useEffect(() => () => setTimerQuick?.(null), [setTimerQuick]);
+
+  // The clock: the now line and "today" follow the workspace zone.
+  useEffect(() => {
+    const tick = () => {
+      const now = utcToZoned(new Date().toISOString(), timezone);
+      setNowMinutes(now.minutes);
+      setToday(todayIn(timezone));
+    };
+    const id = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(id);
+  }, [timezone]);
+
+  // The URL holds the selected day, the view and the person, so a reload or a link shows the same screen.
+  const writeUrl = useCallback(
+    (next: { date: string; view: View | null; personId: string }, mode: "push" | "replace" = "push") => {
+      const params = new URLSearchParams();
+      params.set("week", next.date);
+      if (next.view) params.set("view", next.view);
+      if (next.personId !== viewerId) params.set("person", next.personId);
+      const url = `?${params.toString()}`;
+      if (mode === "push") window.history.pushState(null, "", url);
+      else window.history.replaceState(null, "", url);
+    },
+    [viewerId],
+  );
+
+  const go = useCallback(
+    (next: Partial<{ date: string; view: View | null; personId: string }>, mode: "push" | "replace" = "push") => {
+      const state = { date: next.date ?? date, view: next.view !== undefined ? next.view : viewParam, personId: next.personId ?? personId };
+      setDate(state.date);
+      setViewParam(state.view);
+      setPersonId(state.personId);
+      writeUrl(state, mode);
+    },
+    [date, viewParam, personId, writeUrl],
+  );
+
+  useEffect(() => {
+    function onPop() {
+      const q = new URLSearchParams(window.location.search);
+      const w = q.get("week");
+      const v = q.get("view");
+      const p = q.get("person");
+      setDate(w && isIsoDate(w) ? w : props.today);
+      setViewParam(v === "day" || v === "week" ? v : null);
+      setPersonId(p && people.some((x) => x.id === p) ? p : viewerId);
+    }
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [people, viewerId, props.today]);
+
+  // Load the week's entries, and the person's projects, when the week or the person changes.
+  useEffect(() => {
+    if (loadedWeek.current === weekKey) return;
+    const id = ++request.current;
+    const personChanged = loadedPerson.current !== personId;
+    setLoading(true);
+    Promise.all([
+      listEntries(slug, personId, days[0], days[6]),
+      personChanged ? pickerFor(slug, personId) : Promise.resolve(null),
+    ]).then(([list, nextPicker]) => {
+      if (id !== request.current) return;
+      setLoading(false);
+      if (!list.ok) {
+        toast.show({ message: list.error, tone: "error" });
+        return;
+      }
+      loadedWeek.current = weekKey;
+      setEntries(list.entries);
+      if (nextPicker) {
+        loadedPerson.current = personId;
+        if (nextPicker.ok) {
+          setPicker({ projects: nextPicker.projects, labels: nextPicker.labels });
+          setQuickProject(null);
+          setQuickTask(null);
+        } else toast.show({ message: nextPicker.error, tone: "error" });
+      }
+    });
+  }, [weekKey, personId, days, slug, toast]);
+
+  // A stopped timer (this tab or another) adds its entry when it belongs to the shown person.
+  useEffect(() => {
+    function onTimerEntry(e: Event) {
+      const entry = (e as CustomEvent<Entry>).detail;
+      if (!entry || entry.memberId !== personId) return;
+      setEntries((list) => (list.some((x) => x.id === entry.id) ? list : [...list, entry]));
+    }
+    window.addEventListener(TIMER_ENTRY_EVENT, onTimerEntry);
+    return () => window.removeEventListener(TIMER_ENTRY_EVENT, onTimerEntry);
+  }, [personId]);
+
+  // Entries the person confirmed in the assistant panel: add or replace, and remove deleted ones.
+  useEffect(() => {
+    function onAssistant(e: Event) {
+      const detail = (e as CustomEvent<AssistantEntriesDetail>).detail;
+      if (!detail) return;
+      const saved = detail.saved.filter((x) => x.memberId === personId && days.includes(x.entryDate));
+      const gone = new Set([...detail.deletedIds, ...detail.saved.map((x) => x.id)]);
+      setEntries((list) => [
+        ...list.filter((x) => !gone.has(x.id)),
+        ...saved,
+      ]);
+    }
+    window.addEventListener(ASSISTANT_ENTRIES_EVENT, onAssistant);
+    return () => window.removeEventListener(ASSISTANT_ENTRIES_EVENT, onAssistant);
+  }, [personId, days]);
+
+  // ---- Writes. Each one changes the screen first and puts it back with a toast if the server refuses.
+
+  const toInput = useCallback(
+    (values: EntryValues, id?: string): SaveEntryInput => ({
+      id,
+      memberId: personId,
+      projectId: values.projectId,
+      taskId: values.taskId,
+      entryDate: values.entryDate,
+      minutes: values.minutes,
+      note: values.note,
+      startsAt: values.start !== null ? zonedToUtc(values.entryDate, values.start, timezone) : undefined,
+      endsAt: values.start !== null && values.end !== null ? zonedToUtc(values.entryDate, values.end, timezone) : undefined,
+    }),
+    [personId, timezone],
+  );
+
+  const create = useCallback(
+    async (values: EntryValues) => {
+      const tmp: Entry = { ...values, id: `tmp-${++tempId}`, memberId: personId };
+      setEntries((list) => [...list, tmp]);
+      const res = await saveEntry(slug, toInput(values));
+      if (res.ok) {
+        setEntries((list) => list.map((e) => (e.id === tmp.id ? res.entry : e)));
+      } else {
+        setEntries((list) => list.filter((e) => e.id !== tmp.id));
+        toast.show({ message: res.error, tone: "error" });
+      }
+      return res.ok;
+    },
+    [personId, slug, toInput, toast],
+  );
+
+  const update = useCallback(
+    async (previous: Entry, values: EntryValues) => {
+      const next: Entry = { ...previous, ...values };
+      setEntries((list) => list.map((e) => (e.id === previous.id ? next : e)));
+      const res = await saveEntry(slug, toInput(values, previous.id));
+      if (res.ok) {
+        setEntries((list) => list.map((e) => (e.id === previous.id ? res.entry : e)));
+      } else {
+        setEntries((list) => list.map((e) => (e.id === previous.id ? previous : e)));
+        toast.show({ message: res.error, tone: "error" });
+      }
+    },
+    [slug, toInput, toast],
+  );
+
+  const remove = useCallback(
+    async (entry: Entry) => {
+      setEntries((list) => list.filter((e) => e.id !== entry.id));
+      const res = await deleteEntry(slug, entry.id);
+      if (!res.ok) {
+        setEntries((list) => [...list, entry]);
+        toast.show({ message: res.error, tone: "error" });
+        return;
+      }
+      const values = valuesOf(entry);
+      toast.show({
+        message: "Entry deleted.",
+        duration: 6000,
+        action: { label: "Undo", onClick: () => void create(values) },
+      });
+    },
+    [slug, toast, create],
+  );
+
+  /** Reads the person's projects again, after a project is created from a picker. */
+  const refreshPicker = useCallback(async () => {
+    const r = await pickerFor(slug, personId);
+    if (!r.ok) return null;
+    setPicker({ projects: r.projects, labels: r.labels });
+    return r.projects;
+  }, [slug, personId]);
+
+  // ---- Dialog
+
+  const openNew = useCallback(
+    (day: string, start: number | null = null, end: number | null = null) => {
+      const p = picker.projects.find((x) => x.id === quickProject);
+      setDialog({
+        entry: null,
+        projectId: p?.id ?? null,
+        taskId: p && quickTask && p.tasks.some((t) => t.id === quickTask) ? quickTask : (p?.tasks[0]?.id ?? null),
+        date: day,
+        minutes: start !== null && end !== null ? end - start : null,
+        start,
+        note: "",
+      });
+    },
+    [picker.projects, quickProject, quickTask],
+  );
+
+  // "Add time" on a project row and "New entry" in the command menu open here with ?new=1 and an
+  // optional project; the query is removed once the dialog opens.
+  const openedFromUrl = useRef(false);
+  useEffect(() => {
+    if (openedFromUrl.current) return;
+    openedFromUrl.current = true;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") !== "1") return;
+    const p = picker.projects.find((x) => x.id === params.get("project"));
+    params.delete("new");
+    params.delete("project");
+    const rest = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+    if (p) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- opens the dialog the URL asked for, once
+      setDialog({ entry: null, projectId: p.id, taskId: taskForProject(p, null), date: today, minutes: null, start: null, note: "" });
+    } else openNew(today);
+  }, [picker.projects, today, openNew]);
+
+  const openEdit = useCallback((entry: Entry) => {
+    setDialog({
+      entry,
+      projectId: entry.projectId,
+      taskId: entry.taskId,
+      date: entry.entryDate,
+      minutes: entry.minutes,
+      start: entry.start,
+      note: entry.note,
+    });
+  }, []);
+
+  function onDialogSave(values: EntryValues, entry: Entry | null) {
+    setDialog(null);
+    setQuickProject(values.projectId);
+    setQuickTask(values.taskId);
+    if (entry) void update(entry, values);
+    else void create(values);
+  }
+
+  function onDuplicate(values: EntryValues) {
+    setDialog(null);
+    // A timed copy goes right after the original when it fits the day; otherwise it has no time.
+    if (values.start !== null && values.end !== null && values.end + values.minutes <= 1440) {
+      void create({ ...values, start: values.end, end: values.end + values.minutes });
+    } else {
+      void create({ ...values, start: null, end: null });
+    }
+    toast.show({ message: "Entry duplicated." });
+  }
+
+  function onCalendarChange(entry: Entry, patch: EntryPatch) {
+    void update(entry, { ...valuesOf(entry), ...patch });
+  }
+
+  // ---- Navigation
+
+  const step = useCallback(
+    (direction: 1 | -1) => {
+      if (view === "day") go({ date: addDays(date, direction) });
+      else go({ date: addDays(date, 7 * direction) });
+    },
+    [view, date, go],
+  );
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || isTyping(e.target)) return;
+      const key = e.key.toLowerCase();
+      if (key === "n") {
+        e.preventDefault();
+        openNew(days.includes(date) ? date : today);
+      } else if (key === "t") {
+        go({ date: today });
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        step(-1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        step(1);
+      } else if (key === "d") {
+        go({ view: "day" }, "replace");
+      } else if (key === "w") {
+        go({ view: "week" }, "replace");
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openNew, go, step, days, date, today]);
+
+  // ---- Copy
+
+  // Day view copies from the last earlier day that has entries; week view copies the week before.
+  const weekFrom = days.map((d) => addDays(d, -7));
+  const targetHasEntries = view === "day" ? dayTotal > 0 : weekEntries.length > 0;
+
+  async function copy() {
+    setCopying(true);
+    const res = view === "day" ? await copyFromLastDay(slug, personId, date) : await copyEntries(slug, personId, weekFrom, days);
+    setCopying(false);
+    if (!res.ok) {
+      toast.show({ message: res.error, tone: "error" });
+      return;
+    }
+    setEntries((list) => [...list, ...res.entries]);
+    const from: string | null = "from" in res && typeof res.from === "string" ? res.from : null;
+    const parts: string[] = [];
+    if (view === "day" && from === null) parts.push("No earlier day has entries to copy.");
+    else if (res.copied === 0 && res.skipped === 0) parts.push("Last week has no entries to copy.");
+    else {
+      const source = view === "day" && from ? dayTitle(from) : "last week";
+      parts.push(`Copied ${res.copied} ${res.copied === 1 ? "entry" : "entries"} from ${source}.`);
+    }
+    if (res.skipped > 0) parts.push(`${res.skipped} skipped because the month is closed.`);
+    toast.show({ message: parts.join(" ") });
+  }
+
+  function onQuickSubmit(values: { projectId: string; taskId: string; minutes: number; note: string }) {
+    void create({ ...values, entryDate: date, start: null, end: null });
+    return true;
+  }
+
+  const stepLabel = view === "day" ? "day" : "week";
+  const isAuto = viewParam === null;
+
+  return (
+    <section className={styles.screen} aria-busy={loading || undefined}>
+      <header className={styles.toolbar}>
+        <div className={styles.heading}>
+          <h1 className={styles.title}>{view === "day" ? dayTitle(date) : weekTitle(days)}</h1>
+          {canPickPerson ? (
+            <div className={styles.sub}>
+              <Select
+                size="sm"
+                aria-label="Person"
+                className={styles.personPicker}
+                options={people.map((p) => ({ value: p.id, label: p.id === viewerId ? `${p.name} (you)` : p.name }))}
+                leading={person ? <Avatar name={person.name} src={person.avatarUrl} size={20} /> : undefined}
+                value={personId}
+                onChange={(e) => go({ personId: e.target.value })}
+              />
+            </div>
+          ) : null}
+        </div>
+        <p className={styles.figure}>
+          <span className={styles.figureValue} data-testid="week-total">
+            {formatDuration(weekTotal)}
+          </span>
+          <span className={styles.figureMeter} aria-hidden="true">
+            <span style={{ width: `${weekCapacity ? Math.min(100, Math.round((weekTotal / weekCapacity) * 100)) : 0}%` }} />
+          </span>
+          <span className={styles.figureLabel}>
+            of <span className="tabular">{formatDuration(weekCapacity)}</span> logged this week
+          </span>
+        </p>
+        <div className={styles.controls}>
+          <div className={styles.step}>
+            <IconButton size="sm" variant="secondary" label={`Previous ${stepLabel}`} icon={<IconPrevious size={16} />} onClick={() => step(-1)} />
+            <Button variant="secondary" size="sm" onClick={() => go({ date: today })}>
+              Today
+            </Button>
+            <IconButton size="sm" variant="secondary" label={`Next ${stepLabel}`} icon={<IconNext size={16} />} onClick={() => step(1)} />
+          </div>
+          <div className={styles.views}>
+            <Tabs
+              size="sm"
+              aria-label="Calendar view"
+              value={view}
+              onChange={(v) => go({ view: v as View }, "replace")}
+              items={[
+                { value: "day", label: "Day" },
+                { value: "week", label: "Week" },
+              ]}
+            />
+          </div>
+          <span className={styles.spacer} />
+          <IconButton
+            size="sm"
+            variant="secondary"
+            icon={<IconCopy size={16} />}
+            label={
+              targetHasEntries
+                ? `Copy works on an empty ${view === "day" ? "day" : "week"}`
+                : view === "day"
+                  ? "Copy from the last day with entries"
+                  : "Copy entries from last week"
+            }
+            onClick={() => {
+              if (!targetHasEntries && !loading) void copy();
+            }}
+            loading={copying}
+            aria-disabled={targetHasEntries || loading || undefined}
+          />
+          <Button
+            variant={timerRunning ? "secondary" : "highlight"}
+            size="sm"
+            className={styles.newEntry}
+            icon={<IconAdd size={16} />}
+            shortcut="N"
+            onClick={() => openNew(date)}
+          >
+            New entry
+          </Button>
+        </div>
+      </header>
+
+      <div className={styles.quickWrap}>
+        <QuickEntry
+          date={date}
+          projects={picker.projects}
+          projectId={quickProject}
+          taskId={quickTask}
+          notesRequired={notesRequired}
+          onProjectChange={(p, t) => {
+            setQuickProject(p);
+            setQuickTask(t);
+          }}
+          onTaskChange={setQuickTask}
+          onSubmit={onQuickSubmit}
+          onProjectCreated={async (id) => {
+            const next = await refreshPicker();
+            const p = next?.find((x) => x.id === id);
+            setQuickProject(id);
+            setQuickTask(p ? taskForProject(p, null) : null);
+          }}
+        />
+        {weekEntries.length === 0 && !loading ? (
+          <p className={styles.hint}>
+            No entries this week. Enter a duration above and press Enter, or drag on the calendar to add a timed entry.
+          </p>
+        ) : null}
+      </div>
+
+      {view === "week" || isAuto ? (
+        <div className={isAuto ? styles.autoWeek : undefined} data-view="week">
+          <WeekCalendar
+            days={days}
+            today={today}
+            nowMinutes={nowMinutes}
+            selected={date}
+            entries={entries}
+            labels={picker.labels}
+            capacities={capacities}
+            totals={totals}
+            onSelectDay={(d) => go({ date: d }, "replace")}
+            onCreate={(d, s, e) => openNew(d, s, e)}
+            onOpen={openEdit}
+            onChange={onCalendarChange}
+          />
+        </div>
+      ) : null}
+      {view === "day" || isAuto ? (
+        <div className={`${styles.dayView} ${isAuto ? styles.autoDay : ""}`} data-view="day">
+          <WeekStrip
+            days={days}
+            today={today}
+            selected={date}
+            totals={totals}
+            capacities={capacities}
+            onSelect={(d) => go({ date: d }, "replace")}
+          />
+          <DayList date={date} entries={entries} labels={picker.labels} capacity={capacityOn(date, weekly)} onOpen={openEdit} />
+        </div>
+      ) : null}
+
+      <EntryDialog
+        state={dialog}
+        projects={picker.projects}
+        projectLabel={(id) => picker.labels.projects[id] ?? null}
+        notesRequired={notesRequired}
+        onClose={() => setDialog(null)}
+        onSave={onDialogSave}
+        onDuplicate={onDuplicate}
+        onDelete={(entry) => {
+          setDialog(null);
+          void remove(entry);
+        }}
+        onProjectCreated={async () => {
+          await refreshPicker();
+        }}
+      />
+    </section>
+  );
+}
+

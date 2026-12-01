@@ -1,0 +1,49 @@
+.yearRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.year {
+  width: 112px;
+}
+
+.holiday {
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+  row-gap: 0;
+}
+
+.date {
+  min-width: 200px;
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  color: var(--text-muted);
+}
+
+.addRow {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+@media (max-width: 560px) {
+  .addRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* On a phone each holiday is two lines: the date, then the name. */
+  .holiday {
+    flex-direction: column;
+    align-items: flex-start;
+    padding-block: var(--space-2);
+  }
+
+  .date {
+    min-width: 0;
+  }
+}

@@ -1,0 +1,795 @@
+/**
+ * Seeds the e2e workspace with invented data for the Time screen and the reports:
+ *
+ * - one week of entries for the E2E user (E2E_EMAIL in .env.local) on the calendar;
+ * - two more invented people, so three people have different weekly capacities, billable rates
+ *   and cost rates;
+ * - five retainers with terms (one with a terms change, one with rollover, one without a fee),
+ *   an hourly and a fixed-fee project with budgets and dates, internal projects and time off;
+ * - entries from the first day of the month thirteen months back up to the day before this week,
+ *   shaped so the current month has one retainer over its hours, one projected over (only
+ *   possible while working days are left in the month; on the last working day the projection
+ *   equals the hours used), one under, and the rest on track;
+ * - patterns for the Trends screens: Social retainer drifts over its hours in the last six
+ *   months; Example Client E's Brand refresh stops about four months back and goes quiet; Jordan
+ *   Example logs more than 110% of capacity for five weeks in a row (weeks 8 to 4 before this
+ *   one); Riley Example creates entries 4 to 9 days after their date in the last six months;
+ *   Business development grows in the last three months; entries older than six months are
+ *   marked as imported, as the Harvest history is in the real workspace; Platform build (hourly)
+ *   fills each person's complete weeks to 75% to 95% of capacity, so utilization looks like an
+ *   agency's.
+ *
+ *   pnpm seed-dev
+ *
+ * - a contract on each of the five retainers, shaped from today: Search retainer is past its
+ *   notice deadline (with an earlier contract in its history), Paid search has its notice
+ *   deadline within 30 days, Social retainer renews automatically next month, Analytics
+ *   retainer ends in about 80 days, and Monthly reporting has no end date. Run
+ *   scripts/run-notices.ts --workspace e2e afterwards to create the notices.
+ *
+ * - the standard task list and groups (the six task names earlier seeds made are archived), three
+ *   teams with people and projects, three project groups, and Example Agency Partner as the parent
+ *   client of Example Client D and Example Client E.
+ *
+ * Uses the service client. Refuses any workspace except the one with slug "e2e". Safe to run
+ * again: records are matched by name or email, and the seeded people's entries on the seeded
+ * projects from the first history month to the end of this week are replaced.
+ */
+import { join } from "node:path";
+import { addMonths, isWeekday, monthEndOf, monthOf, weekdaysBetween } from "../src/domain/reports/dates";
+import { todayIn, weekOf } from "../src/domain/week";
+import { addDays, zonedToUtc } from "../src/domain/zoned";
+import { kindOfProjectType, STANDARD_TASKS, standardSortOrder, standardTasksOf } from "../src/domain/tasks/standard";
+
+const SLUG = process.env.SEED_SLUG ?? "e2e";
+
+const CLIENTS = ["Example Client A", "Example Client B", "Example Client C", "Example Client D", "Example Client E"];
+
+type ProjectSeed = {
+  key: string;
+  client: number;
+  name: string;
+  type: string;
+  open: boolean;
+  /** Assigned to the E2E user. */
+  assigned: boolean;
+  /** Assigned to the invented people, by key. */
+  people?: string[];
+};
+
+const PROJECTS: ProjectSeed[] = [
+  { key: "web", client: 0, name: "Website redesign", type: "hourly", open: false, assigned: true, people: ["jordan"] },
+  { key: "seo", client: 0, name: "Search retainer", type: "retainer", open: false, assigned: true, people: ["jordan"] },
+  { key: "paid", client: 1, name: "Paid search", type: "retainer", open: false, assigned: true },
+  { key: "report", client: 1, name: "Monthly reporting", type: "retainer", open: true, assigned: false, people: ["riley"] },
+  { key: "content", client: 2, name: "Content program", type: "fixed_fee", open: false, assigned: false, people: ["jordan", "riley"] },
+  { key: "ops", client: 2, name: "Internal operations", type: "internal", open: true, assigned: false },
+  { key: "social", client: 2, name: "Social retainer", type: "retainer", open: false, assigned: false, people: ["jordan", "riley"] },
+  { key: "analytics", client: 3, name: "Analytics retainer", type: "retainer", open: false, assigned: true, people: ["jordan"] },
+  { key: "bizdev", client: 2, name: "Business development", type: "internal", open: true, assigned: false },
+  { key: "off", client: 2, name: "Time off", type: "time_off", open: true, assigned: false },
+  { key: "brand", client: 4, name: "Brand refresh", type: "hourly", open: false, assigned: true, people: ["riley"] },
+  { key: "platform", client: 3, name: "Platform build", type: "hourly", open: false, assigned: true, people: ["jordan", "riley"] },
+];
+
+/** The invented people. The E2E user is "e2e" and keeps its own name and role. */
+const PEOPLE: { key: string; email: string; name: string; weeklyHours: number }[] = [
+  { key: "jordan", email: "jordan.example@example.com", name: "Jordan Example", weeklyHours: 32 },
+  { key: "riley", email: "riley.example@example.com", name: "Riley Example", weeklyHours: 24 },
+];
+
+/** Default billable and cost rates per hour, in dollars, from the first history month. */
+const RATES: Record<string, { billable: number; cost: number; weeklyHours: number }> = {
+  e2e: { billable: 150, cost: 70, weeklyHours: 40 },
+  jordan: { billable: 125, cost: 55, weeklyHours: 32 },
+  riley: { billable: 110, cost: 45, weeklyHours: 24 },
+};
+
+/** The first history month, as an offset from the current month. */
+const FIRST = -13;
+
+/**
+ * Retainer terms by month offset from the current month (-13 is thirteen months back). Search
+ * retainer changes its terms one month back; Paid search rolls unused hours into the next
+ * month; Monthly reporting has no fee.
+ */
+const TERMS: Record<string, { from: number; hours: number; fee: number | null; rollover: number }[]> = {
+  seo: [
+    { from: FIRST, hours: 50, fee: 7500, rollover: 0 },
+    { from: -1, hours: 60, fee: 9000, rollover: 0 },
+  ],
+  paid: [{ from: FIRST, hours: 30, fee: 4500, rollover: 1 }],
+  report: [{ from: FIRST, hours: 12, fee: null, rollover: 0 }],
+  social: [{ from: FIRST, hours: 40, fee: 5200, rollover: 0 }],
+  analytics: [{ from: FIRST, hours: 24, fee: 3000, rollover: 0 }],
+};
+
+/** Budgets: hours, dollars (fixed fee), and the start and end month offsets. */
+const BUDGETS: Record<string, { hours: number; dollars: number | null; startMonth: number; endMonth: number }> = {
+  web: { hours: 200, dollars: null, startMonth: -2, endMonth: 2 },
+  content: { hours: 100, dollars: 15000, startMonth: -1, endMonth: 3 },
+};
+
+/**
+ * Hours logged per project in each history month, as a share of the month's allotment for
+ * retainers and as hours for the others. Index 0 is thirteen months back and index 12 one
+ * month back; in the current month "shape" decides the share instead. People log in the given
+ * proportions.
+ */
+const HISTORY: Record<string, { months: number[]; shape?: "over" | "projected_over" | "under" | "on_track"; people: Record<string, number>; tasks: string[] }> = {
+  seo: {
+    months: [1.0, 0.95, 1.02, 0.98, 1.05, 0.9, 0.97, 1.0, 0.96, 1.04, 1.12, 0.94, 1.08],
+    shape: "on_track",
+    people: { e2e: 3, jordan: 2 },
+    tasks: ["Strategy", "Writing", "Development", "Reporting"],
+  },
+  paid: { months: [0.9, 0.95, 1.0, 0.92, 0.88, 0.97, 1.02, 0.9, 0.95, 0.93, 1.2, 0.97, 0.87], shape: "over", people: { e2e: 1 }, tasks: ["Strategy", "Reporting", "Writing"] },
+  report: { months: [0.85, 0.9, 0.88, 0.95, 0.9, 0.82, 0.9, 0.93, 0.88, 0.9, 0.9, 1.05, 0.83], shape: "under", people: { riley: 1 }, tasks: ["Reporting"] },
+  // Drifts over its allotment in each of the last six months.
+  social: {
+    months: [0.78, 0.8, 0.84, 0.82, 0.85, 0.88, 0.9, 1.06, 1.1, 1.12, 1.08, 1.1, 1.18],
+    shape: "projected_over",
+    people: { jordan: 1, riley: 2 },
+    tasks: ["Writing", "Design", "Strategy"],
+  },
+  analytics: { months: [0.8, 0.85, 0.9, 0.82, 0.88, 0.9, 0.86, 0.84, 0.9, 0.92, 0.75, 0.88, 0.95], shape: "on_track", people: { jordan: 2, e2e: 1 }, tasks: ["Reporting", "Development"] },
+  web: { months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 46, 52], people: { e2e: 2, jordan: 1 }, tasks: ["Design", "Development", "Meetings"] },
+  content: { months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 28], people: { jordan: 1, riley: 1 }, tasks: ["Writing", "Strategy"] },
+  ops: { months: [15, 14, 16, 13, 15, 17, 14, 15, 16, 14, 14, 16, 15], people: { e2e: 1, jordan: 1, riley: 1 }, tasks: ["Meetings", "Strategy"] },
+  // Grows in the last three months.
+  bizdev: { months: [6, 5, 7, 6, 5, 6, 7, 6, 5, 6, 9, 14, 18], people: { e2e: 2, jordan: 1 }, tasks: ["Meetings", "Writing"] },
+  // Stops four months back: the client goes quiet.
+  brand: { months: [30, 32, 28, 35, 30, 26, 31, 29, 18, 0, 0, 0, 0], people: { e2e: 1, riley: 1 }, tasks: ["Design", "Strategy", "Writing"] },
+};
+
+/** Current-month hours for the non-retainer projects. */
+const CURRENT_HOURS: Record<string, number> = { web: 40, content: 22, ops: 13, bizdev: 12 };
+
+/** Days off: person, month offset and the working-day numbers in that month (1 = first weekday). */
+const TIME_OFF: { person: string; month: number; days: number[] }[] = [
+  { person: "e2e", month: -12, days: [3, 4, 5, 6, 7] },
+  { person: "jordan", month: -10, days: [10, 11] },
+  { person: "riley", month: -7, days: [1, 2, 3] },
+  { person: "jordan", month: -5, days: [12] },
+  { person: "riley", month: -1, days: [8, 9] },
+  { person: "jordan", month: 0, days: [5] },
+  { person: "e2e", month: -2, days: [14, 15, 16] },
+];
+
+const NOTES: Record<string, string[]> = {
+  Strategy: ["Plan review", "Quarterly priorities", "Competitor notes", "Roadmap update"],
+  Writing: ["Draft edits", "Copy review", "Brief outline", "Article draft"],
+  Development: ["Template fixes", "Tracking setup", "Page build", "Form changes"],
+  Reporting: ["Monthly report", "Dashboard checks", "Results summary", "Data review"],
+  Design: ["Layout options", "Graphics", "Design review", "Asset updates"],
+  Meetings: ["Client call", "Team meeting", "Planning session", "Weekly check-in"],
+};
+
+/**
+ * The seed's short work labels and the standard task each one is logged as, by project kind. The
+ * workspace uses the standard task list (src/domain/tasks/standard.ts) and its groups; the six
+ * task names earlier seeds created are archived.
+ */
+const TASK_FOR: Record<string, Record<"client" | "internal" | "time_off", string>> = {
+  Strategy: { client: "Account strategy", internal: "Admin and operations", time_off: "Vacation" },
+  Reporting: { client: "Reporting and analysis", internal: "Admin and operations", time_off: "Vacation" },
+  Design: { client: "Website build", internal: "Marketing", time_off: "Vacation" },
+  Development: { client: "Website build", internal: "Product and tools", time_off: "Vacation" },
+  Meetings: { client: "Client meetings", internal: "Internal meetings", time_off: "Vacation" },
+  Writing: { client: "Content writing", internal: "Sales and proposals", time_off: "Vacation" },
+};
+const OLD_TASKS = Object.keys(TASK_FOR);
+
+/** Three teams, three project groups and a parent client with two children, all invented. */
+const TEAMS: { name: string; color: number; people: string[]; projects: string[] }[] = [
+  { name: "Search", color: 1, people: ["e2e", "jordan"], projects: ["seo", "analytics"] },
+  { name: "Content", color: 4, people: ["riley"], projects: ["content"] },
+  { name: "Web", color: 7, people: ["e2e", "riley"], projects: ["web", "platform"] },
+];
+const PROJECT_GROUPS: { name: string; color: number; projects: string[] }[] = [
+  { name: "Websites", color: 3, projects: ["web", "platform", "brand"] },
+  { name: "Search", color: 1, projects: ["seo", "paid", "analytics"] },
+  { name: "Content and social", color: 5, projects: ["content", "social", "report"] },
+];
+const PARENT_CLIENT = "Example Agency Partner";
+/** Clients (by index in CLIENTS) served through the parent client. */
+const CHILD_CLIENTS = [3, 4];
+
+type Seed = { day: number; project: string; task: string; minutes: number; start?: string; note: string };
+
+// day: 0 = first day of the week. start: "HH:MM" in the workspace zone, or none for untimed.
+const ENTRIES: Seed[] = [
+  { day: 0, project: "ops", task: "Meetings", minutes: 30, note: "Weekly team meeting" },
+  { day: 0, project: "web", task: "Design", minutes: 90, start: "09:00", note: "Homepage layout options" },
+  { day: 0, project: "seo", task: "Strategy", minutes: 75, start: "10:45", note: "Quarterly keyword plan" },
+  { day: 0, project: "paid", task: "Reporting", minutes: 5, start: "12:50", note: "Budget alert check" },
+  { day: 0, project: "paid", task: "Reporting", minutes: 60, start: "13:00", note: "Campaign results summary" },
+  { day: 0, project: "report", task: "Reporting", minutes: 45, start: "14:30", note: "November report draft" },
+  { day: 0, project: "web", task: "Development", minutes: 120, start: "15:30", note: "Navigation build" },
+  { day: 1, project: "ops", task: "Meetings", minutes: 30, note: "Planning session" },
+  { day: 1, project: "seo", task: "Writing", minutes: 45, note: "Title tag edits" },
+  { day: 1, project: "web", task: "Development", minutes: 180, start: "08:30", note: "Template build" },
+  { day: 1, project: "paid", task: "Strategy", minutes: 60, start: "10:00", note: "Budget review call" },
+  { day: 1, project: "seo", task: "Strategy", minutes: 120, start: "13:30", note: "Competitor review" },
+  { day: 1, project: "report", task: "Reporting", minutes: 45, start: "15:45", note: "Dashboard checks" },
+  { day: 2, project: "seo", task: "Development", minutes: 60, start: "09:00", note: "Technical audit fixes" },
+  { day: 2, project: "report", task: "Reporting", minutes: 10, start: "10:05", note: "Send report link" },
+  { day: 2, project: "paid", task: "Strategy", minutes: 105, start: "10:15", note: "Campaign setup" },
+  { day: 2, project: "web", task: "Design", minutes: 150, start: "14:00", note: "Service page designs" },
+  { day: 2, project: "web", task: "Meetings", minutes: 30, start: "14:30", note: "Design review with client" },
+  { day: 2, project: "ops", task: "Writing", minutes: 30, note: "Process notes" },
+  { day: 3, project: "ops", task: "Meetings", minutes: 30, start: "09:30", note: "Stand-up" },
+  { day: 3, project: "seo", task: "Strategy", minutes: 240, start: "10:00", note: "Content gap analysis" },
+  { day: 3, project: "paid", task: "Reporting", minutes: 60, start: "11:00", note: "Bid changes review" },
+  { day: 3, project: "report", task: "Reporting", minutes: 60, start: "11:30", note: "Data checks" },
+  { day: 3, project: "web", task: "Development", minutes: 60, start: "15:00", note: "Form fixes" },
+  { day: 3, project: "seo", task: "Writing", minutes: 30, note: "Meta descriptions" },
+  { day: 4, project: "web", task: "Development", minutes: 120, start: "09:00", note: "Launch checklist" },
+  { day: 4, project: "paid", task: "Writing", minutes: 45, start: "11:30", note: "Ad copy variations" },
+  { day: 4, project: "ops", task: "Strategy", minutes: 60, start: "13:00", note: "Hiring plan" },
+  { day: 4, project: "report", task: "Reporting", minutes: 15, note: "Send report" },
+  { day: 4, project: "seo", task: "Reporting", minutes: 90, start: "14:00", note: "Ranking review" },
+  { day: 5, project: "ops", task: "Writing", minutes: 45, note: "Weekly summary" },
+  { day: 6, project: "web", task: "Development", minutes: 30, start: "10:00", note: "Hotfix" },
+];
+
+function minutesOf(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
+type Db = ReturnType<typeof import("../src/lib/supabase/service").createServiceSupabase>;
+
+function check<T>(res: { data: T; error: { message: string } | null }, what: string): T {
+  if (res.error) throw new Error(`Could not ${what}: ${res.error.message}`);
+  return res.data;
+}
+
+/** The weekdays of the month that starts on month, up to and including last. */
+function workdays(month: string, last: string): string[] {
+  const out: string[] = [];
+  for (let d = month; d <= monthEndOf(month) && d <= last; d = addDays(d, 1)) if (isWeekday(d)) out.push(d);
+  return out;
+}
+
+/** A deterministic sequence, so a second run writes the same entries. */
+function sequence(seed: number) {
+  let x = seed % 2147483647 || 1;
+  return () => {
+    x = (x * 48271) % 2147483647;
+    return x / 2147483647;
+  };
+}
+
+/** total minutes split into chunks of 30 to 150 minutes in steps of 15. */
+function chunks(total: number, rand: () => number): number[] {
+  const out: number[] = [];
+  let left = Math.round(total / 15) * 15;
+  while (left > 0) {
+    const size = Math.min(left, 30 + Math.floor(rand() * 9) * 15);
+    out.push(size);
+    left -= size;
+  }
+  return out;
+}
+
+async function main() {
+  if (SLUG !== "e2e") throw new Error(`Refusing to seed workspace "${SLUG}". Only the e2e workspace may be seeded.`);
+  process.loadEnvFile(join(import.meta.dirname, "..", ".env.local"));
+  const email = process.env.E2E_EMAIL;
+  if (!email) throw new Error("E2E_EMAIL is missing from .env.local. Run pnpm dev-user first.");
+
+  // Imported after the env file is loaded. Run with --conditions=react-server so the
+  // server-only guard resolves to its empty build.
+  const { createServiceSupabase } = await import("../src/lib/supabase/service");
+  const db: Db = createServiceSupabase();
+
+  const { data: ws, error: wsError } = await db
+    .from("workspaces")
+    .select("id, slug, timezone, week_starts_on")
+    .eq("slug", SLUG)
+    .single();
+  if (wsError || !ws) throw new Error(`No workspace with slug ${SLUG}.`);
+  if (ws.slug !== "e2e") throw new Error("Refusing to seed a workspace other than e2e.");
+
+  const { data: member, error: memberError } = await db
+    .from("members")
+    .select("id")
+    .eq("workspace_id", ws.id)
+    .ilike("email", email)
+    .single();
+  if (memberError || !member) throw new Error(`${email} is not a member of ${SLUG}.`);
+
+  const today = todayIn(ws.timezone);
+  const current = monthOf(today);
+  const firstMonth = addMonths(current, FIRST);
+  const days = weekOf(today, ws.week_starts_on === 0 ? 0 : 1);
+
+  // People: the E2E user plus the invented people, with capacities.
+  const people = new Map<string, string>([["e2e", member.id as string]]);
+  check(
+    await db.from("members").update({ weekly_capacity_minutes: RATES.e2e.weeklyHours * 60 }).eq("id", member.id),
+    "set the E2E user's capacity",
+  );
+  for (const p of PEOPLE) {
+    const found = check(
+      await db.from("members").select("id").eq("workspace_id", ws.id).ilike("email", p.email).maybeSingle(),
+      `read ${p.name}`,
+    );
+    if (found) {
+      check(
+        await db
+          .from("members")
+          .update({ name: p.name, weekly_capacity_minutes: p.weeklyHours * 60, archived_at: null })
+          .eq("id", found.id),
+        `update ${p.name}`,
+      );
+      people.set(p.key, found.id as string);
+    } else {
+      const row = check(
+        await db
+          .from("members")
+          .insert({ workspace_id: ws.id, email: p.email, name: p.name, role: "member", weekly_capacity_minutes: p.weeklyHours * 60 })
+          .select("id")
+          .single(),
+        `add ${p.name}`,
+      );
+      people.set(p.key, row!.id as string);
+    }
+  }
+
+  // Rates from the first history month.
+  for (const [key, r] of Object.entries(RATES)) {
+    const memberId = people.get(key)!;
+    for (const kind of ["billable", "cost"] as const) {
+      check(
+        await db.from("member_rates").upsert(
+          { workspace_id: ws.id, member_id: memberId, kind, cents: r[kind] * 100, effective_from: firstMonth },
+          { onConflict: "member_id,kind,effective_from" },
+        ),
+        `set the ${kind} rate`,
+      );
+    }
+  }
+
+  // Clients
+  const clientIds: string[] = [];
+  for (const name of CLIENTS) {
+    const { data: found } = await db.from("clients").select("id").eq("workspace_id", ws.id).eq("name", name).maybeSingle();
+    if (found) {
+      clientIds.push(found.id);
+      continue;
+    }
+    const { data, error } = await db.from("clients").insert({ workspace_id: ws.id, name }).select("id").single();
+    if (error) throw new Error(`Could not add client ${name}: ${error.message}`);
+    clientIds.push(data.id);
+  }
+
+  // The standard task groups and tasks. Every workspace has the standard groups (migration
+  // 0029); the standard tasks are added by name when missing, and the old six seed tasks are
+  // archived, so the picker shows the standard list.
+  const groupRows = check(await db.from("task_groups").select("id, name").eq("workspace_id", ws.id), "read the task groups");
+  const groupId = new Map((groupRows ?? []).map((g) => [g.name as string, g.id as string]));
+  const existingTasks = check(await db.from("tasks").select("id, name").eq("workspace_id", ws.id), "read the tasks") ?? [];
+  const taskByName = new Map<string, string>();
+  for (const t of STANDARD_TASKS) {
+    const found = existingTasks.find((x) => x.name === t.name);
+    const fields = {
+      description: t.description,
+      group_id: groupId.get(t.group),
+      sort_order: standardSortOrder(t),
+      billable_default: t.billable,
+      is_standard: true,
+      add_to_new_projects: false,
+      archived_at: null,
+    };
+    if (found) {
+      check(await db.from("tasks").update(fields).eq("id", found.id), `update the task ${t.name}`);
+      taskByName.set(t.name, found.id as string);
+    } else {
+      const row = check(await db.from("tasks").insert({ workspace_id: ws.id, name: t.name, ...fields }).select("id").single(), `add the task ${t.name}`);
+      taskByName.set(t.name, row!.id as string);
+    }
+  }
+  check(
+    await db.from("tasks").update({ archived_at: new Date().toISOString(), is_standard: false, add_to_new_projects: false }).eq("workspace_id", ws.id).in("name", OLD_TASKS),
+    "archive the old seed tasks",
+  );
+  const kindOfKey = (key: string) => kindOfProjectType(PROJECTS.find((p) => p.key === key)?.type);
+  /** The standard task a seed label is logged as on a project. */
+  const taskFor = (label: string, projectKey: string) => taskByName.get(TASK_FOR[label][kindOfKey(projectKey)])!;
+
+  // Projects, their tasks, assignments, budgets and terms
+  const projectIds = new Map<string, string>();
+  for (const p of PROJECTS) {
+    const clientId = clientIds[p.client];
+    const budget = BUDGETS[p.key];
+    const fields = {
+      open_to_all: p.open,
+      archived_at: null,
+      budget_minutes: budget ? budget.hours * 60 : null,
+      budget_cents: budget?.dollars ? budget.dollars * 100 : null,
+      starts_on: budget ? addMonths(current, budget.startMonth) : null,
+      ends_on: budget ? monthEndOf(addMonths(current, budget.endMonth)) : null,
+    };
+    const { data: found } = await db
+      .from("projects")
+      .select("id")
+      .eq("workspace_id", ws.id)
+      .eq("client_id", clientId)
+      .eq("name", p.name)
+      .maybeSingle();
+    let id = found?.id as string | undefined;
+    if (id) {
+      check(await db.from("projects").update(fields).eq("id", id), `update ${p.name}`);
+    } else {
+      const data = check(
+        await db
+          .from("projects")
+          .insert({ workspace_id: ws.id, client_id: clientId, name: p.name, type: p.type, ...fields })
+          .select("id")
+          .single(),
+        `add ${p.name}`,
+      );
+      id = data!.id as string;
+    }
+    projectIds.set(p.key, id);
+
+    // The project's tasks: the standard list for its kind.
+    const kind = kindOfProjectType(p.type);
+    const wanted = standardTasksOf(kind).map((t) => taskByName.get(t.name)!);
+    check(await db.from("project_tasks").delete().eq("project_id", id).not("task_id", "in", `(${wanted.join(",")})`), `clear the tasks of ${p.name}`);
+    const { error: ptError } = await db.from("project_tasks").upsert(
+      standardTasksOf(kind).map((t) => ({ project_id: id, task_id: taskByName.get(t.name)!, workspace_id: ws.id, billable: kind === "client" ? t.billable : false })),
+      { onConflict: "project_id,task_id", ignoreDuplicates: true },
+    );
+    if (ptError) throw new Error(`Could not add tasks to ${p.name}: ${ptError.message}`);
+
+    if (p.assigned) {
+      const { error } = await db
+        .from("project_members")
+        .upsert({ project_id: id, member_id: member.id, workspace_id: ws.id }, { onConflict: "project_id,member_id", ignoreDuplicates: true });
+      if (error) throw new Error(`Could not assign ${p.name}: ${error.message}`);
+    } else {
+      const { error } = await db.from("project_members").delete().eq("project_id", id).eq("member_id", member.id);
+      if (error) throw new Error(`Could not unassign ${p.name}: ${error.message}`);
+    }
+    for (const key of p.people ?? []) {
+      check(
+        await db
+          .from("project_members")
+          .upsert({ project_id: id, member_id: people.get(key)!, workspace_id: ws.id }, { onConflict: "project_id,member_id", ignoreDuplicates: true }),
+        `assign ${key} to ${p.name}`,
+      );
+    }
+
+    const terms = TERMS[p.key];
+    if (terms) {
+      check(await db.from("retainer_terms").delete().eq("project_id", id), `clear the terms of ${p.name}`);
+      check(
+        await db.from("retainer_terms").insert(
+          terms.map((t) => ({
+            workspace_id: ws.id,
+            project_id: id,
+            effective_from: addMonths(current, t.from),
+            monthly_minutes: t.hours * 60,
+            monthly_fee_cents: t.fee === null ? null : t.fee * 100,
+            rollover_months: t.rollover,
+          })),
+        ),
+        `add the terms of ${p.name}`,
+      );
+    }
+  }
+
+  // Clear the seeded people's entries on the seeded projects, from the first history month to the end of this week.
+  check(
+    await db
+      .from("time_entries")
+      .delete()
+      .eq("workspace_id", ws.id)
+      .in("member_id", [...people.values()])
+      .in("project_id", [...projectIds.values()])
+      .gte("entry_date", firstMonth)
+      .lte("entry_date", days[6]),
+    "clear the seeded entries",
+  );
+
+  // This week's entries for the E2E user, drawn on the calendar.
+  const weekRows = ENTRIES.map((e) => {
+    const date = days[e.day];
+    const start = e.start ? minutesOf(e.start) : null;
+    return {
+      workspace_id: ws.id,
+      member_id: member.id,
+      project_id: projectIds.get(e.project)!,
+      task_id: taskFor(e.task, e.project),
+      entry_date: date,
+      minutes: e.minutes,
+      note: e.note,
+      starts_at: start !== null ? zonedToUtc(date, start, ws.timezone) : null,
+      ends_at: start !== null ? zonedToUtc(date, start + e.minutes, ws.timezone) : null,
+      source: "manual",
+    };
+  });
+
+  // Minutes the week's entries already put in each project and month.
+  const weekMinutes = new Map<string, number>();
+  for (const r of weekRows) {
+    const key = `${r.project_id}|${monthOf(r.entry_date)}`;
+    weekMinutes.set(key, (weekMinutes.get(key) ?? 0) + r.minutes);
+  }
+
+  // History, up to the day before this week.
+  const historyEnd = addDays(days[0], -1);
+  const offDays = new Map<string, Set<string>>();
+  for (const t of TIME_OFF) {
+    const list = workdays(addMonths(current, t.month), historyEnd);
+    for (const n of t.days) {
+      const d = list[n - 1];
+      if (!d) continue;
+      const set = offDays.get(t.person) ?? new Set();
+      set.add(d);
+      offDays.set(t.person, set);
+    }
+  }
+
+  type Row = (typeof weekRows)[number];
+  const history: Row[] = [];
+  const rand = sequence(20261130);
+  const elapsed = weekdaysBetween(current, today);
+  const total = weekdaysBetween(current, monthEndOf(current));
+  const share = elapsed / total;
+  const shapeNotes: string[] = [];
+
+  for (const [key, plan] of Object.entries(HISTORY)) {
+    const projectId = projectIds.get(key)!;
+    const terms = TERMS[key];
+    for (let offset = FIRST; offset <= 0; offset++) {
+      const month = addMonths(current, offset);
+      let minutes: number;
+      if (terms) {
+        const t = [...terms].filter((x) => x.from <= offset).at(-1)!;
+        let factor = offset < 0 ? plan.months[offset - FIRST] : 1;
+        if (offset === 0) {
+          // The current month: hours used so far, as a share of the base allotment.
+          if (plan.shape === "over") factor = 1.3;
+          else if (plan.shape === "under") factor = 0.33;
+          else if (plan.shape === "projected_over") {
+            if (share < 0.8) factor = share * 1.25;
+            else {
+              factor = 0.97;
+              shapeNotes.push("No retainer can be projected over on the month's last working days; Social retainer is on track.");
+            }
+          } else factor = Math.min(0.9, share * 0.95 + 0.05);
+        }
+        minutes = Math.round(t.hours * 60 * factor);
+      } else {
+        minutes = Math.round((offset === 0 ? (CURRENT_HOURS[key] ?? 0) : plan.months[offset - FIRST]) * 60);
+      }
+      minutes -= weekMinutes.get(`${projectId}|${month}`) ?? 0;
+      if (minutes <= 0) continue;
+
+      const weights = Object.entries(plan.people);
+      const weightSum = weights.reduce((s, [, w]) => s + w, 0);
+      for (const [personKey, weight] of weights) {
+        const memberId = people.get(personKey)!;
+        const off = offDays.get(personKey) ?? new Set<string>();
+        const dates = workdays(month, historyEnd).filter((d) => !off.has(d) && d >= firstMonth);
+        if (dates.length === 0) continue;
+        const parts = chunks((minutes * weight) / weightSum, rand);
+        parts.forEach((m, i) => {
+          const date = dates[Math.floor((i * dates.length) / parts.length + rand() * 0.9) % dates.length];
+          const task = plan.tasks[Math.floor(rand() * plan.tasks.length)];
+          const notes = NOTES[task];
+          history.push({
+            workspace_id: ws.id,
+            member_id: memberId,
+            project_id: projectId,
+            task_id: taskFor(task, key),
+            entry_date: date,
+            minutes: m,
+            note: notes[Math.floor(rand() * notes.length)],
+            starts_at: null,
+            ends_at: null,
+            source: "manual",
+          });
+        });
+      }
+    }
+  }
+
+  // Platform build fills each person's complete weeks to between 75% and 95% of their hours
+  // after time off, on weekdays, at most 4 hours a day.
+  const offProject = projectIds.get("off")!;
+  for (const [personKey, memberId] of people) {
+    const weekly = RATES[personKey].weeklyHours * 60;
+    for (let start = weekOf(firstMonth, ws.week_starts_on === 0 ? 0 : 1)[0]; addDays(start, 6) < days[0]; start = addDays(start, 7)) {
+      const end = addDays(start, 6);
+      const mine = history.filter((r) => r.member_id === memberId && r.entry_date >= start && r.entry_date <= end);
+      const off = (offDays.get(personKey) ?? new Set()).size
+        ? [...(offDays.get(personKey) ?? [])].filter((d) => d >= start && d <= end).length * (weekly / 5)
+        : 0;
+      const logged = mine.filter((r) => r.project_id !== offProject).reduce((sum, r) => sum + r.minutes, 0);
+      let extra = Math.round(((weekly - off) * (0.75 + rand() * 0.2) - logged) / 15) * 15;
+      const free = [0, 1, 2, 3, 4].map((d) => addDays(start, d)).filter((d) => d >= firstMonth && !(offDays.get(personKey)?.has(d) ?? false));
+      for (const d of free) {
+        if (extra <= 0) break;
+        const m = Math.min(extra, 240);
+        const task = ["Development", "Design", "Strategy"][Math.floor(rand() * 3)];
+        history.push({
+          workspace_id: ws.id,
+          member_id: memberId,
+          project_id: projectIds.get("platform")!,
+          task_id: taskFor(task, "platform"),
+          entry_date: d,
+          minutes: m,
+          note: NOTES[task][Math.floor(rand() * NOTES[task].length)],
+          starts_at: null,
+          ends_at: null,
+          source: "manual",
+        });
+        extra -= m;
+      }
+    }
+  }
+
+  // Jordan works more than 110% of capacity for five weeks in a row: weeks 8 to 4 before this
+  // one are topped up to 120% of 32 hours with Website redesign (or Internal operations before
+  // that project starts).
+  const jordanId = people.get("jordan")!;
+  for (let w = 8; w >= 4; w--) {
+    const start = addDays(days[0], -7 * w);
+    const end = addDays(start, 6);
+    const logged = history
+      .filter((r) => r.member_id === jordanId && r.entry_date >= start && r.entry_date <= end && r.project_id !== projectIds.get("off"))
+      .reduce((sum, r) => sum + r.minutes, 0);
+    let extra = Math.round(RATES.jordan.weeklyHours * 60 * 1.2) - logged;
+    const project = start >= addMonths(current, BUDGETS.web.startMonth) ? "web" : "ops";
+    for (let d = 0; d < 5 && extra > 0; d++) {
+      const m = Math.min(extra, 240);
+      history.push({
+        workspace_id: ws.id,
+        member_id: jordanId,
+        project_id: projectIds.get(project)!,
+        task_id: taskFor(project === "web" ? "Development" : "Meetings", project),
+        entry_date: addDays(start, d),
+        minutes: m,
+        note: project === "web" ? "Launch fixes" : "Planning session",
+        starts_at: null,
+        ends_at: null,
+        source: "manual",
+      });
+      extra -= m;
+    }
+  }
+
+  // Time off: a full day of the person's daily capacity.
+  for (const [personKey, set] of offDays) {
+    const daily = (RATES[personKey].weeklyHours * 60) / 5;
+    for (const d of set) {
+      history.push({
+        workspace_id: ws.id,
+        member_id: people.get(personKey)!,
+        project_id: projectIds.get("off")!,
+        task_id: taskByName.get("Vacation")!,
+        entry_date: d,
+        minutes: daily,
+        note: "Day off",
+        starts_at: null,
+        ends_at: null,
+        source: "manual",
+      });
+    }
+  }
+
+  // When each entry was written: the evening of its date for most people, 4 to 9 days later for
+  // Riley in the last six months (never after now). Entries older than six months are marked as
+  // imported, as the Harvest history is in the real workspace.
+  const importedBefore = addMonths(current, -6);
+  const now = new Date().toISOString();
+  const dated = history.map((r) => {
+    const late = r.member_id === people.get("riley") && r.entry_date >= importedBefore ? 4 + Math.floor(rand() * 6) : 0;
+    const created = zonedToUtc(addDays(r.entry_date, late), 17 * 60 + Math.floor(rand() * 90), ws.timezone);
+    return { ...r, created_at: created < now ? created : now, source: r.entry_date < importedBefore ? "import" : r.source };
+  });
+
+  const rows = [...weekRows.map((r) => ({ ...r, created_at: now })), ...dated];
+  for (let i = 0; i < rows.length; i += 500) {
+    check(await db.from("time_entries").insert(rows.slice(i, i + 500)), "add entries");
+  }
+
+  // Contracts on the five retainers. Replaced on each run; their notices go with them (cascade).
+  const contractOf: Record<string, { starts: number; ends: number | null; renewal: string; term: number | null; notice: number; owner: string | null }> = {
+    seo: { starts: -345, ends: 20, renewal: "manual", term: null, notice: 30, owner: "jordan" },
+    paid: { starts: -320, ends: 45, renewal: "manual", term: null, notice: 30, owner: "e2e" },
+    social: { starts: -345, ends: 20, renewal: "auto", term: 12, notice: 30, owner: "riley" },
+    analytics: { starts: -285, ends: 80, renewal: "manual", term: null, notice: 30, owner: null },
+    report: { starts: -200, ends: null, renewal: "manual", term: null, notice: 30, owner: null },
+  };
+  for (const [key, c] of Object.entries(contractOf)) {
+    const projectId = projectIds.get(key)!;
+    check(await db.from("project_contracts").delete().eq("project_id", projectId), `clear the contracts of ${key}`);
+    const starts = addDays(today, c.starts);
+    const rowsToAdd: Record<string, unknown>[] = [];
+    if (key === "seo") {
+      // An earlier one-year contract, so the Contract tab has history.
+      const earlierStart = addDays(starts, -365);
+      rowsToAdd.push({
+        workspace_id: ws.id,
+        project_id: projectId,
+        starts_on: earlierStart,
+        ends_on: addDays(starts, -1),
+        renewal: "manual",
+        notice_days: 30,
+        notes: "First year.",
+      });
+    }
+    rowsToAdd.push({
+      workspace_id: ws.id,
+      project_id: projectId,
+      starts_on: starts,
+      ends_on: c.ends === null ? null : addDays(today, c.ends),
+      renewal: c.renewal,
+      renewal_term_months: c.term,
+      notice_days: c.notice,
+      owner_member_id: c.owner ? people.get(c.owner)! : null,
+      notes: c.renewal === "auto" ? "Renews for 12 months unless either side gives 30 days' notice." : "",
+      document_url: key === "paid" ? "https://example.com/agreements/paid-search.pdf" : null,
+    });
+    for (const row of rowsToAdd) check(await db.from("project_contracts").insert(row), `add a contract to ${key}`);
+  }
+
+  // Groups: teams with their people and projects, project groups, and a parent client.
+  for (const t of TEAMS) {
+    let team = check(await db.from("teams").select("id").eq("workspace_id", ws.id).eq("name", t.name).maybeSingle(), `read team ${t.name}`);
+    if (team) check(await db.from("teams").update({ color: t.color, archived_at: null }).eq("id", team.id), `update team ${t.name}`);
+    else team = check(await db.from("teams").insert({ workspace_id: ws.id, name: t.name, color: t.color }).select("id").single(), `add team ${t.name}`);
+    const teamId = team!.id as string;
+    check(
+      await db.from("team_members").upsert(
+        t.people.map((key) => ({ team_id: teamId, member_id: people.get(key)!, workspace_id: ws.id })),
+        { onConflict: "team_id,member_id", ignoreDuplicates: true },
+      ),
+      `fill team ${t.name}`,
+    );
+    check(
+      await db.from("project_teams").upsert(
+        t.projects.map((key) => ({ project_id: projectIds.get(key)!, team_id: teamId, workspace_id: ws.id })),
+        { onConflict: "project_id,team_id", ignoreDuplicates: true },
+      ),
+      `assign team ${t.name}`,
+    );
+  }
+  for (const [i, g] of PROJECT_GROUPS.entries()) {
+    let group = check(await db.from("project_groups").select("id").eq("workspace_id", ws.id).eq("name", g.name).maybeSingle(), `read group ${g.name}`);
+    if (group) check(await db.from("project_groups").update({ color: g.color, sort_order: i + 1, archived_at: null }).eq("id", group.id), `update group ${g.name}`);
+    else group = check(await db.from("project_groups").insert({ workspace_id: ws.id, name: g.name, color: g.color, sort_order: i + 1 }).select("id").single(), `add group ${g.name}`);
+    check(
+      await db.from("project_group_links").upsert(
+        g.projects.map((key) => ({ project_id: projectIds.get(key)!, group_id: group!.id, workspace_id: ws.id })),
+        { onConflict: "project_id,group_id", ignoreDuplicates: true },
+      ),
+      `fill group ${g.name}`,
+    );
+  }
+  let parent = check(await db.from("clients").select("id").eq("workspace_id", ws.id).eq("name", PARENT_CLIENT).maybeSingle(), "read the parent client");
+  if (!parent) parent = check(await db.from("clients").insert({ workspace_id: ws.id, name: PARENT_CLIENT }).select("id").single(), "add the parent client");
+  check(await db.from("clients").update({ archived_at: null, parent_id: null }).eq("id", parent!.id), "keep the parent client top-level");
+  for (const i of CHILD_CLIENTS) {
+    check(await db.from("clients").update({ parent_id: parent!.id }).eq("id", clientIds[i]), `set the parent of ${CLIENTS[i]}`);
+  }
+
+  const minutes = rows.reduce((s, e) => s + e.minutes, 0);
+  console.log(
+    `Seeded ${SLUG}: ${CLIENTS.length + 1} clients (${CHILD_CLIENTS.length} under ${PARENT_CLIENT}), ${PROJECTS.length} projects, ` +
+      `${taskByName.size} standard tasks, ${TEAMS.length} teams, ${PROJECT_GROUPS.length} project groups, ${people.size} people, ` +
+      `${rows.length} entries from ${firstMonth} to ${days[6]} (${Math.floor(minutes / 60)} hours).`,
+  );
+  for (const note of shapeNotes) console.log(note);
+}
+
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});

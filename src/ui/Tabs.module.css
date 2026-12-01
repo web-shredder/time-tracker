@@ -1,0 +1,70 @@
+/*
+  Tabs are a segmented pill, as in the Atlas proofs (Browse / Action): a sunken
+  track with the selected tab raised on white. Track radius pill, inner pills
+  pill too (concentric at any padding).
+*/
+.root {
+  min-width: 0;
+}
+
+.list {
+  display: inline-flex;
+  max-width: 100%;
+  gap: var(--space-1);
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.list::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: calc(var(--control-height) - 4px);
+  padding: 0 var(--control-pad);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex: none;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-selected="true"] {
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(31, 32, 27, 0.08), inset 0 0 0 1px rgba(31, 32, 27, 0.04);
+}
+
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.count {
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.sm .tab {
+  height: calc(var(--control-height-sm) - 4px);
+  padding: 0 var(--control-pad-sm);
+}
+
+.panel {
+  padding-top: var(--space-5);
+}

@@ -1,0 +1,684 @@
+/*
+  Trends: Agency, Client and Team health. One white card per section on the paper ground, a
+  15px section title, one figure line under it, then at most one chart. Charts are hand-built
+  SVG: x positions in percent so the plot fills its card at any width, y in pixels, labels in
+  HTML-sized SVG text (12px, ink tokens). Colors are the report tokens (reports.module.css):
+  lavender for billable or the measure, warm gray for non-billable or under, coral past a limit,
+  ink for the reference line.
+*/
+
+.trendNav {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+}
+
+.trendNavLink {
+  display: inline-flex;
+  align-items: center;
+  height: calc(var(--control-height-sm) - 4px);
+  padding: 0 var(--control-pad-sm);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.trendNavLink:hover {
+  color: var(--text);
+}
+
+.trendNavLink[aria-current="page"] {
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(31, 32, 27, 0.08), inset 0 0 0 1px rgba(31, 32, 27, 0.04);
+}
+
+.rangeSelect {
+  width: 152px;
+}
+
+/* What changed */
+.changes {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.changesTitle {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  letter-spacing: 0;
+}
+
+.changeList {
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.change {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  font-size: var(--text-md);
+  line-height: var(--text-md-lh);
+}
+
+.change svg {
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.changeLink {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.changeLink:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Sections */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+@media (max-width: 1199px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.panel {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.panelWide {
+  grid-column: 1 / -1;
+}
+
+.panelHead {
+  display: grid;
+  gap: 2px;
+}
+
+.panelTitle {
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+}
+
+.panelFigure {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-variant-numeric: tabular-nums;
+}
+
+.panelFigure strong {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.caveat {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+/* Charts */
+.chart {
+  position: relative;
+  min-width: 0;
+}
+
+.plot {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.axisText {
+  fill: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.axisYear {
+  fill: var(--text-faint);
+  font-size: 11px;
+}
+
+.valueText {
+  fill: var(--text);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.valueTextMuted {
+  fill: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gridLine {
+  stroke: var(--line-grid);
+  stroke-width: 1;
+}
+
+.baseLine {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.refLine {
+  stroke: var(--viz-tick);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.refText {
+  fill: var(--text);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+}
+
+.seriesLine {
+  stroke: var(--viz-fill);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.seriesLineInk {
+  stroke: var(--viz-projection);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.seriesDot {
+  fill: var(--viz-fill);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.seriesDotInk {
+  fill: var(--viz-projection);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.fillBillable {
+  fill: var(--viz-fill);
+}
+
+.fillOther {
+  fill: var(--viz-short);
+}
+
+.fillOver {
+  fill: var(--viz-over);
+}
+
+.fillUnder {
+  fill: var(--viz-under);
+}
+
+.fillNeutral {
+  fill: color-mix(in oklab, var(--text) 18%, transparent);
+}
+
+.partial {
+  opacity: 0.45;
+}
+
+.hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.hitLink:focus-visible {
+  outline: none;
+}
+
+.hitLink:focus-visible .hit,
+.hitLink:hover .hit {
+  fill: color-mix(in oklab, var(--text) 5%, transparent);
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% - 12px);
+  translate: -50% 0;
+  display: grid;
+  gap: 2px;
+  min-width: 140px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-ui);
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.tooltipTitle {
+  font-weight: var(--weight-medium);
+}
+
+/* A row of figures under a chart, one per column, aligned with the bars. */
+.figureRow {
+  display: grid;
+  align-items: baseline;
+  column-gap: 0;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.figureRowLabel {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  margin-top: var(--space-2);
+}
+
+.figureCell {
+  min-width: 0;
+  overflow: hidden;
+  text-align: center;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.figureCellMuted {
+  color: var(--text-faint);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.swatchBillable {
+  background: var(--viz-fill);
+}
+
+.swatchOther {
+  background: var(--viz-short);
+}
+
+.swatchOver {
+  background: var(--viz-over);
+}
+
+.swatchUnder {
+  background: var(--viz-under);
+}
+
+.swatchNeutral {
+  background: color-mix(in oklab, var(--text) 18%, transparent);
+}
+
+.swatchLine {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.swatchInk {
+  background: var(--viz-projection);
+}
+
+/* Internal projects: a ranked list with a sparkline per row. */
+.rankList {
+  list-style: none;
+  display: grid;
+}
+
+.rankRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px 64px;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 40px;
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+}
+
+.rankRow:last-child {
+  box-shadow: none;
+}
+
+.rankName {
+  display: grid;
+  min-width: 0;
+}
+
+.rankSub {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.rankFigure {
+  text-align: right;
+}
+
+/* Sparklines in table rows and lists. */
+.spark {
+  display: block;
+  overflow: visible;
+}
+
+.sparkBar {
+  fill: var(--viz-fill);
+}
+
+.sparkBarOther {
+  fill: var(--viz-short);
+}
+
+.sparkBarOver {
+  fill: var(--viz-over);
+}
+
+.sparkCap {
+  stroke: var(--text-muted);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+}
+
+/* Health tables */
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text);
+}
+
+.flag svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.signals .flag {
+  align-items: flex-start;
+}
+
+.signals .flag svg {
+  margin-top: 0;
+}
+
+.flagMore {
+  color: var(--text-muted);
+  margin-left: var(--space-2);
+}
+
+.signals {
+  display: grid;
+  gap: 2px;
+  white-space: normal;
+  line-height: var(--text-xs-lh);
+  padding: var(--space-2) 0;
+}
+
+.deltaUp,
+.deltaDown,
+.deltaFlat {
+  margin-left: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.twoLine {
+  display: grid;
+  line-height: var(--text-xs-lh);
+}
+
+.twoLine > :last-child {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.detailsTables {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-2) 0 var(--space-4);
+}
+
+@media (max-width: 1023px) {
+  .detailsTables {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.miniTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.miniTable th {
+  height: 28px;
+  padding: 0 var(--space-3);
+  text-align: right;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  box-shadow: inset 0 -1px 0 var(--line);
+  white-space: nowrap;
+}
+
+.miniTable th:first-child,
+.miniTable td:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+
+.miniTable td {
+  height: 28px;
+  padding: 0 var(--space-3);
+  text-align: right;
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+  white-space: nowrap;
+}
+
+.miniTable tr:last-child td {
+  box-shadow: none;
+}
+
+.attention {
+  font-size: var(--text-md);
+  line-height: var(--text-md-lh);
+  max-width: 110ch;
+}
+
+.attentionName {
+  font-weight: var(--weight-medium);
+}
+
+@media (max-width: 767px) {
+  .phoneHide {
+    visibility: hidden;
+  }
+
+  .rangeSelect {
+    flex: 1;
+    width: auto;
+  }
+
+  .changes {
+    padding: var(--space-4);
+  }
+
+  .panel {
+    padding: var(--space-4);
+  }
+
+  .rankRow {
+    grid-template-columns: minmax(0, 1fr) 96px 56px;
+    gap: var(--space-3);
+  }
+}
+
+/* Compare groups: one row per project group, one small chart per measure on a shared scale. */
+.compare {
+  display: grid;
+  min-width: 0;
+}
+
+.compareHead,
+.compareRow {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+  align-items: end;
+}
+
+.compare[data-fees] .compareHead,
+.compare[data-fees] .compareRow {
+  grid-template-columns: minmax(140px, 200px) repeat(3, minmax(0, 1fr));
+}
+
+.compareHead {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.compareRow {
+  padding: var(--space-4) 0 var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.compareRow:last-child {
+  border-bottom: 0;
+}
+
+.compareName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  align-self: center;
+  font-weight: var(--weight-medium);
+}
+
+.compareName > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compareCell {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.compareFigure {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+  font-weight: var(--weight-heading);
+  font-variant-numeric: tabular-nums;
+  min-height: var(--text-lg-lh);
+}
+
+.compareUnit {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  color: var(--text-muted);
+}
+
+.compareChart {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.compareBar {
+  fill: var(--project-marker);
+}
+
+.compareLine {
+  stroke: var(--project-marker);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.compareDot {
+  fill: var(--project-marker);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+/* The measure's name inside each cell, on phones only, where the header row is hidden. */
+.compareLabel {
+  display: none;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+@media (max-width: 767px) {
+  .compareHead {
+    display: none;
+  }
+
+  .compareLabel {
+    display: block;
+  }
+
+  .compareRow,
+  .compare[data-fees] .compareRow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+}

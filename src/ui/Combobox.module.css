@@ -1,0 +1,210 @@
+.root {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.input {
+  padding-right: var(--space-8);
+  text-overflow: ellipsis;
+}
+
+/* The selected option's mark sits inside the input, before its text. */
+.leading {
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.root[data-leading] .input {
+  padding-left: calc(var(--space-3) + var(--mark-16) + var(--space-3));
+}
+
+.optionLeading {
+  display: flex;
+  flex: none;
+}
+
+.group {
+  position: absolute;
+  right: var(--space-8);
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.chevron {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  margin-top: -7px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+/*
+  The list is a glass popover (the global .glass-menu class), solid inside a dialog.
+  Radius 14 with 4px padding, so options take 10 (concentric). A long list scrolls;
+  a short one fits. --shift moves it left to stay on screen; data-up opens it above the field.
+*/
+.panel {
+  --list-pad: 4px;
+  position: absolute;
+  z-index: var(--z-popover);
+  top: calc(100% + var(--space-2));
+  left: var(--shift, 0px);
+  min-width: max(100%, 240px);
+  display: flex;
+  flex-direction: column;
+  padding: var(--list-pad);
+  border-radius: var(--radius-md);
+  animation: pop var(--duration) var(--ease);
+}
+
+.panel[data-up] {
+  top: auto;
+  bottom: calc(100% + var(--space-2));
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.list {
+  max-height: min(360px, 56dvh, var(--list-max, 100dvh));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Two columns of groups on wide screens; the first group (Recent) and a filtered list span both. */
+/* A large panel over busy content reads better opaque than as glass. */
+.panel[data-layout="columns"] {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  width: 472px;
+  max-width: calc(100vw - 2 * var(--space-4));
+}
+
+.panel[data-layout="columns"] .list {
+  max-height: min(520px, 70dvh, var(--list-max, 100dvh));
+}
+
+/* The two columns sit side by side from 640px; on a phone they stack into one list. */
+@media (min-width: 640px) {
+  .panel[data-layout="columns"] .list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--space-1);
+    align-items: start;
+  }
+
+  .panel[data-layout="columns"] .list > .section {
+    grid-column: 1 / -1;
+  }
+}
+
+.column > .section + .section,
+.list > .section ~ .column {
+  margin-top: var(--space-2);
+}
+
+/* The active option's description: what belongs in the task, then its nearest neighbor. */
+.details {
+  margin: var(--space-1) calc(-1 * var(--list-pad)) calc(-1 * var(--list-pad));
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+  min-height: calc(3 * var(--text-xs-lh) + 2 * var(--space-3));
+  text-wrap: pretty;
+}
+
+.detailsName {
+  display: block;
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.section + .section {
+  margin-top: var(--space-2);
+}
+
+.heading {
+  padding: 6px var(--space-3) var(--space-1);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 30px;
+  padding: 0 var(--space-3);
+  border-radius: calc(var(--radius-md) - var(--list-pad));
+  cursor: pointer;
+  color: var(--text);
+}
+
+.option[aria-selected="true"] {
+  background: color-mix(in oklab, var(--text) 8%, transparent);
+}
+
+.optionMeta {
+  flex: none;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-faint);
+}
+
+.optionLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check {
+  color: var(--text);
+  flex: none;
+}
+
+.empty {
+  padding: 6px var(--space-3);
+  color: var(--text-muted);
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+/* A trailing action such as "New project": set apart from the options by a rule. */
+.option[data-action] {
+  margin-top: var(--space-1);
+  box-shadow: 0 -1px 0 var(--line);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  font-weight: var(--weight-medium);
+}
+
+.option[data-action] .optionLeading {
+  color: var(--text-muted);
+}

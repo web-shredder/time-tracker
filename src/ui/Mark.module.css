@@ -1,0 +1,112 @@
+/*
+  Avatar (a person) and Logo (a client or workspace). Both are a fixed box, so nothing moves
+  while the image loads or when it fails and the initial takes its place.
+*/
+
+.mark {
+  --mark: var(--mark-20);
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--mark);
+  height: var(--mark);
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-weight: var(--weight-heading);
+  line-height: 1;
+  letter-spacing: 0;
+  user-select: none;
+  /* Sit on the text's center line in flex rows that align to the baseline. */
+  vertical-align: middle;
+}
+
+.mark[data-size="16"] {
+  --mark: var(--mark-16);
+  font-size: var(--text-2xs);
+}
+
+.mark[data-size="20"] {
+  --mark: var(--mark-20);
+  font-size: var(--text-2xs);
+}
+
+.mark[data-size="24"] {
+  --mark: var(--mark-24);
+  font-size: var(--text-xs);
+}
+
+.mark[data-size="32"] {
+  --mark: var(--mark-32);
+  font-size: var(--text-sm);
+}
+
+.mark img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* A person: round, initials on a neutral fill under the photo. */
+.avatar {
+  border-radius: 50%;
+  background: var(--bg-active);
+  color: var(--text-muted);
+}
+
+.avatar img {
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.avatar[data-loaded] .initials {
+  visibility: hidden;
+}
+
+/* A client or workspace: a rounded square. The image is contained on a white tile, so a
+   transparent or dark icon reads in both themes; with no image, the first letter on the
+   item's color. */
+.logo {
+  border-radius: var(--radius-xs);
+  background: var(--project-fill, var(--bg-active));
+  color: var(--project-text, var(--text));
+}
+
+.logo[data-size="24"],
+.logo[data-size="32"] {
+  border-radius: var(--radius-sm);
+}
+
+.logo[data-image] {
+  background: var(--white);
+}
+
+.logo img {
+  object-fit: contain;
+  padding: 1px;
+}
+
+.logo[data-size="24"] img {
+  padding: 2px;
+}
+
+.logo[data-size="32"] img {
+  padding: 3px;
+}
+
+/* The ring sits above the image, so a white icon edge still has a border. */
+.logo[data-image]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(31, 32, 27, 0.1);
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .mark {
+    border: 1px solid CanvasText;
+  }
+}

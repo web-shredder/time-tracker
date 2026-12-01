@@ -1,0 +1,220 @@
+/*
+  Sign-in and workspace creation. One left-aligned column on the paper ground, with the
+  product name above a single question per page. The fields sit in one solid white card;
+  the ground carries the dither and two solid brand shapes, as in the app frame.
+*/
+
+.page {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: var(--space-5) var(--gutter) var(--space-5) calc(var(--gutter) + clamp(0px, 12vw, 200px));
+  background-color: var(--bg);
+  background-image: var(--dither);
+  background-size: 180px 180px;
+  overflow: hidden;
+}
+
+.page::before,
+.page::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Lavender block and lime disc on the right, away from the form. */
+.page::before {
+  right: clamp(-160px, -6vw, -40px);
+  top: 18%;
+  width: clamp(240px, 30vw, 520px);
+  aspect-ratio: 1;
+  border-radius: var(--radius-stage);
+  background: var(--ground-shape-a);
+  rotate: -8deg;
+}
+
+.page::after {
+  right: clamp(120px, 22vw, 520px);
+  bottom: -120px;
+  width: clamp(180px, 18vw, 320px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ground-shape-b);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-tight);
+}
+
+.mark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+
+.main {
+  align-self: center;
+  display: grid;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 400px;
+  padding: var(--space-10) 0;
+}
+
+.card {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  border-radius: var(--radius-dialog);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.intro {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* The one 28px title in the product. */
+.title {
+  font-size: 28px;
+  line-height: 32px;
+  letter-spacing: -0.025em;
+}
+
+.lede {
+  color: var(--text-muted);
+}
+
+.actions {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.wide {
+  width: 100%;
+  height: var(--control-height-lg);
+}
+
+.alert {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-ui);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.error {
+  color: var(--danger-text);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-5);
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+.sectionTitle {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.list {
+  list-style: none;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.listLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--row-height);
+  padding: 0 var(--space-4);
+  margin: 0 calc(-1 * var(--space-4));
+  border-radius: var(--radius-pill);
+  font-weight: var(--weight-medium);
+}
+
+.listLink:hover {
+  background: var(--bg-hover);
+}
+
+.slug {
+  color: var(--text-faint);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.prefixed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.prefix {
+  color: var(--text-faint);
+}
+
+.credit {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-faint);
+}
+
+.credit a:hover {
+  color: var(--text-muted);
+  text-decoration: underline;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  color: var(--text-muted);
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding-left: var(--gutter);
+  }
+
+  .main {
+    align-self: start;
+    padding-top: var(--space-10);
+  }
+
+  .card {
+    padding: var(--space-5);
+  }
+
+  .page::before {
+    top: auto;
+    bottom: -80px;
+    right: -120px;
+  }
+
+  .page::after {
+    display: none;
+  }
+}
