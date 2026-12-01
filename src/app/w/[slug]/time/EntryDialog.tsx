@@ -12,7 +12,10 @@ import { Field, Input, Textarea } from "@/ui/Field";
 import { IconButton } from "@/ui/IconButton";
 import { IconDuplicate } from "@/ui/icons";
 import { Logo } from "@/ui/Logo";
-import { parseTimeInput, timeInputValue } from "./format";
+import { utcToZoned } from "@/domain/zoned";
+import { IconNoticeSoon } from "@/ui/icons";
+import type { EventChange } from "./calendar/useCalendar";
+import { clock, parseTimeInput, timeInputValue, weekdayShort } from "./format";
 import { projectOptions } from "./projectOptions";
 import { TaskPicker, taskForProject } from "./TaskPicker";
 import styles from "./time.module.css";
@@ -42,6 +45,11 @@ type Props = {
   onDelete: (entry: Entry) => void;
   /** Reads the picker again after a project is created from it. */
   onProjectCreated?: () => Promise<void>;
+  /** The entry's calendar event moved or changed length since it was logged. */
+  calendarChange?: EventChange | null;
+  timezone?: string;
+  /** "update" moves the entry to the event's time; "keep" stops offering the change. */
+  onCalendarChange?: (entry: Entry, mode: "update" | "keep") => void;
 };
 
 export function EntryDialog(props: Props) {
@@ -58,7 +66,7 @@ export function EntryDialog(props: Props) {
   );
 }
 
-function EntryForm({ state, projects, projectLabel, notesRequired, onClose, onSave, onDuplicate, onDelete, onProjectCreated }: Props & { state: DialogState }) {
+function EntryForm({ state, projects, projectLabel, notesRequired, onClose, onSave, onDuplicate, onDelete, onProjectCreated, calendarChange, timezone, onCalendarChange }: Props & { state: DialogState }) {
   const create = useCreate();
   // A project created from the picker, shown selected until the refreshed picker lists it.
   const [created, setCreated] = useState<CreatedProject | null>(null);
@@ -138,6 +146,9 @@ function EntryForm({ state, projects, projectLabel, notesRequired, onClose, onSa
         if (values) onSave(values, state.entry);
       }}
     >
+      {calendarChange && state.entry && timezone && onCalendarChange ? (
+        <CalendarChangeNotice change={calendarChange} timezone={timezone} onUpdate={() => onCalendarChange(state.entry!, "update")} onKeep={() => onCalendarChange(state.entry!, "keep")} />
+      ) : null}
       <Field label="Project" error={errors.project}>
         <Combobox
           options={options}
@@ -219,5 +230,28 @@ function EntryForm({ state, projects, projectLabel, notesRequired, onClose, onSa
         </div>
       </div>
     </form>
+  );
+}
+
+/** "Calendar event changed": the event's new time, with Update entry and Keep. Never applied without a click. */
+function CalendarChangeNotice({ change, timezone, onUpdate, onKeep }: { change: EventChange; timezone: string; onUpdate: () => void; onKeep: () => void }) {
+  const s = utcToZoned(change.startsAt, timezone);
+  const e = utcToZoned(change.endsAt, timezone);
+  const end = e.date === s.date ? e.minutes : 1440;
+  return (
+    <div className={styles.changeNotice} role="status">
+      <IconNoticeSoon size={16} aria-hidden="true" />
+      <p>
+        Calendar event changed: now {weekdayShort(s.date)} {Number(s.date.slice(8, 10))}, {clock(s.minutes)} to {clock(end)}. Update the entry?
+      </p>
+      <div className={styles.changeActions}>
+        <Button size="sm" variant="secondary" onClick={onKeep}>
+          Keep
+        </Button>
+        <Button size="sm" variant="primary" onClick={onUpdate}>
+          Update entry
+        </Button>
+      </div>
+    </div>
   );
 }

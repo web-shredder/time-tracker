@@ -195,7 +195,8 @@ export async function loadPicker(
   return { projects, labels };
 }
 
-export const ENTRY_COLUMNS = "id, member_id, project_id, task_id, entry_date, minutes, note, starts_at, ends_at";
+export const ENTRY_COLUMNS =
+  "id, member_id, project_id, task_id, entry_date, minutes, note, starts_at, ends_at, calendar_id, calendar_event_id, calendar_starts_at, calendar_ends_at";
 
 export type EntryRow = {
   id: string;
@@ -207,6 +208,10 @@ export type EntryRow = {
   note: string;
   starts_at: string | null;
   ends_at: string | null;
+  calendar_id?: string | null;
+  calendar_event_id?: string | null;
+  calendar_starts_at?: string | null;
+  calendar_ends_at?: string | null;
 };
 
 /** Converts a database row to the calendar shape. Times that do not fall on the entry's date draw as untimed. */
@@ -232,6 +237,15 @@ export function toEntry(row: EntryRow, timezone: string): Entry {
     note: row.note,
     start,
     end,
+    calendar:
+      row.calendar_id && row.calendar_event_id
+        ? {
+            calendarId: row.calendar_id,
+            eventId: row.calendar_event_id,
+            startsAt: row.calendar_starts_at ? new Date(row.calendar_starts_at).toISOString() : null,
+            endsAt: row.calendar_ends_at ? new Date(row.calendar_ends_at).toISOString() : null,
+          }
+        : null,
   };
 }
 

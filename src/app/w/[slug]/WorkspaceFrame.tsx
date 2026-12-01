@@ -1,6 +1,11 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import Link from "next/link";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { IconDeleteAccount, IconInstallation, IconRemovePerson } from "@/ui/icons";
+import { RemovePersonDialog } from "./_deletion/RemovePerson";
+import { DeleteAccountDialog } from "./_deletion/DeleteAccount";
+import { GoogleMark } from "./time/calendar/GoogleMark";
 import { Shell, type ShellProps } from "@/ui/Shell";
 import { IconButton } from "@/ui/IconButton";
 import { IconAssistant } from "@/ui/icons";
@@ -43,6 +48,9 @@ export function WorkspaceFrame({
   inbox,
   timezone,
   timerWindowAuto,
+  calendarEnabled = false,
+  memberId,
+  installAdmin = false,
   ...props
 }: Omit<ShellProps, "timer" | "timerBottom" | "topEndExtra" | "accountItems" | "aside" | "asideOpen" | "beforeSignOut"> & {
   inbox: Inbox;
@@ -50,8 +58,24 @@ export function WorkspaceFrame({
   timezone: string;
   /** The person's "Open the timer window when a timer starts" setting. */
   timerWindowAuto: boolean;
+  /** Google Calendar is set up on this server: the account menu links to the person's calendar settings. */
+  calendarEnabled?: boolean;
+  /** The person's member id here, for "Leave workspace". */
+  memberId: string;
+  /** The person is an installation administrator: the account menu links to Installation. */
+  installAdmin?: boolean;
 }) {
   const a = useAssistant();
+  const [dialog, setDialog] = useState<"leave" | "account" | null>(null);
+  // Back from signing in again for an account deletion: reopen its dialog.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("confirm") !== "delete-account") return;
+    url.searchParams.delete("confirm");
+    window.history.replaceState(null, "", url);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- opened once from the URL after a redirect
+    setDialog("account");
+  }, []);
   return (
     // CreateProvider is outside the timer window so the window's New project item can open the
     // dialog in this tab.
@@ -60,7 +84,31 @@ export function WorkspaceFrame({
     <CommandMenuProvider slug={props.workspace.slug} role={props.role} projects={a?.setup.projects ?? []}>
     <Shell
       {...props}
-      accountItems={(className) => <TimerWindowSetting className={className} />}
+      accountItems={(className) => (
+        <>
+          {calendarEnabled ? (
+            <Link href={`/w/${props.workspace.slug}/calendar`} role="menuitem" className={className}>
+              <GoogleMark size={16} />
+              <span>Google Calendar</span>
+            </Link>
+          ) : null}
+          <TimerWindowSetting className={className} />
+          {installAdmin ? (
+            <Link href="/install" role="menuitem" className={className}>
+              <IconInstallation size={16} />
+              <span>Installation</span>
+            </Link>
+          ) : null}
+          <button type="button" role="menuitem" className={className} onClick={() => setDialog("leave")}>
+            <IconRemovePerson size={16} />
+            <span>Leave workspace</span>
+          </button>
+          <button type="button" role="menuitem" className={className} onClick={() => setDialog("account")}>
+            <IconDeleteAccount size={16} />
+            <span>Delete account</span>
+          </button>
+        </>
+      )}
       timer={<TopBarTimer />}
       timerBottom={(className) => <BottomBarTimer className={className} />}
       topEndExtra={
@@ -74,6 +122,18 @@ export function WorkspaceFrame({
       asideOpen={a?.open ?? false}
       beforeSignOut={clearAssistantStorage}
     />
+    {dialog === "leave" ? (
+      <RemovePersonDialog
+        slug={props.workspace.slug}
+        workspaceName={props.workspace.name}
+        memberId={memberId}
+        callerRole={props.role}
+        onClose={() => setDialog(null)}
+      />
+    ) : null}
+    {dialog === "account" ? (
+      <DeleteAccountDialog returnTo={`/w/${props.workspace.slug}/time?confirm=delete-account`} onClose={() => setDialog(null)} />
+    ) : null}
     </CommandMenuProvider>
     </TimerWindowProvider>
     </CreateProvider>

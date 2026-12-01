@@ -10,8 +10,11 @@ type Sql = (query: string, params?: unknown[]) => Promise<Row[]>;
 export type TestDb = {
   /** Runs SQL as the superuser. Without params, the query may hold several statements; the last statement's rows are returned. */
   sql: Sql;
-  /** Runs fn in a transaction as the authenticated role with request.jwt.claims sub = userId. Rolls back if fn throws. */
-  asUser<T>(userId: string, fn: (sql: Sql) => Promise<T>): Promise<T>;
+  /**
+   * Runs fn in a transaction as the authenticated role with request.jwt.claims sub = userId, plus
+   * any extra claims (such as amr, the sign-in time). Rolls back if fn throws.
+   */
+  asUser<T>(userId: string, fn: (sql: Sql) => Promise<T>, claims?: Record<string, unknown>): Promise<T>;
   close(): Promise<void>;
 };
 
@@ -68,10 +71,10 @@ export async function makeDb(options: MakeDbOptions = {}): Promise<TestDb> {
 
   return {
     sql: runner(pg),
-    asUser(userId, fn) {
+    asUser(userId, fn, claims) {
       return pg.transaction(async (tx) => {
         await tx.query("select set_config('request.jwt.claims', $1, true)", [
-          JSON.stringify({ sub: userId, role: "authenticated" }),
+          JSON.stringify({ ...claims, sub: userId, role: "authenticated" }),
         ]);
         await tx.exec("set local role authenticated");
         return fn(runner(tx));

@@ -27,6 +27,7 @@
     "migrate": "tsx scripts/migrate.ts",
     "dev-user": "tsx --conditions=react-server scripts/dev-user.ts",
     "seed-dev": "tsx --conditions=react-server scripts/seed-dev.ts",
+    "seed-calendar-dev": "tsx --conditions=react-server scripts/seed-calendar-dev.ts",
     "harvest:import": "tsx scripts/harvest-import.ts",
     "harvest:reconcile": "tsx scripts/harvest-reconcile.ts",
     "standardize-tasks": "tsx scripts/standardize-tasks.ts",

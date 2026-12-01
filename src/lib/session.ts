@@ -23,6 +23,8 @@ export type Session = {
   userId: string;
   email: string;
   memberships: Membership[];
+  /** When the person's account is scheduled for deletion (migration 0040), its due date; else null. */
+  accountDeletionDueAt: string | null;
 };
 
 type MemberRow = {
@@ -45,12 +47,15 @@ export const getSession = cache(async (): Promise<Session | null> => {
   } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const { data, error } = await supabase
-    .from("members")
-    .select("id, role, avatar_url, workspace:workspaces!inner(id, slug, name, logo_path)")
-    .eq("user_id", user.id)
-    .is("archived_at", null)
-    .returns<MemberRow[]>();
+  const [{ data, error }, due] = await Promise.all([
+    supabase
+      .from("members")
+      .select("id, role, avatar_url, workspace:workspaces!inner(id, slug, name, logo_path)")
+      .eq("user_id", user.id)
+      .is("archived_at", null)
+      .returns<MemberRow[]>(),
+    supabase.rpc("account_deletion_status"),
+  ]);
   if (error) throw new Error(`Could not read memberships: ${error.message}`);
 
   const memberships = (data ?? [])
@@ -66,7 +71,12 @@ export const getSession = cache(async (): Promise<Session | null> => {
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  return { userId: user.id, email: user.email ?? "", memberships };
+  return {
+    userId: user.id,
+    email: user.email ?? "",
+    memberships,
+    accountDeletionDueAt: typeof due.data === "string" ? due.data : null,
+  };
 });
 
 /**
@@ -79,6 +89,8 @@ export async function requireMember(slug: string): Promise<Membership> {
   if (!session) {
     redirect(`/sign-in?next=${encodeURIComponent(`/w/${slug}/time`)}`);
   }
+  // A person whose account is scheduled for deletion first decides on /account: cancel or keep it.
+  if (session.accountDeletionDueAt) redirect("/account");
   const membership = session.memberships.find((m) => m.slug === slug);
   if (!membership) notFound();
   return membership;

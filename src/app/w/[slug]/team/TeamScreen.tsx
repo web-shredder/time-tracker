@@ -7,6 +7,7 @@ import type { Role } from "@/lib/session";
 import type { TeamListRow } from "@/server/lists";
 import { formatHours, formatMoney, parseMoney } from "@/domain/money";
 import { archiveMember, inviteMember, updateMember } from "@/server/members";
+import { RemovePersonDialog } from "../_deletion/RemovePerson";
 import { addMemberRate } from "@/server/rates";
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
@@ -72,7 +73,10 @@ export function TeamScreen({
   seesCost,
   week,
   currentWeek,
+  workspaceName = "",
 }: {
+  /** For the Remove person dialog. */
+  workspaceName?: string;
   slug: string;
   teams: TeamView[];
   rows: TeamRow[];
@@ -91,6 +95,7 @@ export function TeamScreen({
   const [view, setView] = useUrlState({ q: "", status: "active", sort: "name", dir: "asc", tab: "people", team: "", in: "" });
   const [inviting, setInviting] = useState<number | null>(null);
   const [editing, setEditing] = useState<{ row: TeamRow; key: number } | null>(null);
+  const [removing, setRemoving] = useState<TeamRow | null>(null);
   const [rating, setRating] = useState<{ row: TeamRow; key: number } | null>(null);
   const canManage = role === "owner" || role === "admin";
 
@@ -379,7 +384,22 @@ export function TeamScreen({
       ) : null}
 
       {inviting !== null ? <InviteDialog key={inviting} slug={slug} role={role} onClose={() => setInviting(null)} /> : null}
-      {editing ? <EditDialog key={editing.key} slug={slug} role={role} row={editing.row} onClose={() => setEditing(null)} /> : null}
+      {editing ? (
+        <EditDialog
+          key={editing.key}
+          slug={slug}
+          role={role}
+          row={editing.row}
+          onClose={() => setEditing(null)}
+          onRemove={() => {
+            setRemoving(editing.row);
+            setEditing(null);
+          }}
+        />
+      ) : null}
+      {removing ? (
+        <RemovePersonDialog slug={slug} workspaceName={workspaceName} memberId={removing.id} callerRole={role} onClose={() => setRemoving(null)} />
+      ) : null}
       {rating ? (
         <RatesDialog
           key={rating.key}
@@ -446,7 +466,9 @@ function InviteDialog({ slug, role, onClose }: { slug: string; role: Role; onClo
   );
 }
 
-function EditDialog({ slug, role, row, onClose }: { slug: string; role: Role; row: TeamRow; onClose: () => void }) {
+function EditDialog({ slug, role, row, onClose, onRemove }: { slug: string; role: Role; row: TeamRow; onClose: () => void; onRemove: () => void }) {
+  // Owners and admins remove people; an admin cannot remove an owner. A person leaves from the account menu.
+  const canRemove = !row.isMe && (role === "owner" || (role === "admin" && row.role !== "owner"));
   const { run, pending } = useRun();
   const [name, setName] = useState(row.name);
   const [newRole, setNewRole] = useState<Role>(row.role);
@@ -462,9 +484,8 @@ function EditDialog({ slug, role, row, onClose }: { slug: string; role: Role; ro
       description={row.email}
       footer={
         <div className={manageStyles.footerSplit}>
-          {row.isMe ? (
-            <span />
-          ) : (
+          <div className={manageStyles.footerEnd}>
+          {row.isMe ? null : (
             <Button
               variant="quiet"
               disabled={pending}
@@ -480,6 +501,12 @@ function EditDialog({ slug, role, row, onClose }: { slug: string; role: Role; ro
               {row.archived ? "Restore person" : "Archive person"}
             </Button>
           )}
+          {canRemove ? (
+            <Button variant="dangerQuiet" disabled={pending} onClick={onRemove}>
+              Remove person
+            </Button>
+          ) : null}
+          </div>
           <div className={manageStyles.footerEnd}>
             <Button variant="quiet" onClick={onClose}>
               Cancel

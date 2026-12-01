@@ -3,9 +3,19 @@ import { NextResponse, type NextRequest } from "next/server";
 import { safeNext } from "@/lib/safe-next";
 import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
 
-/** Paths that need a signed-in person. Workspace membership is checked by each page. */
-function needsSession(pathname: string): boolean {
-  return pathname.startsWith("/w/") || pathname === "/start" || pathname.startsWith("/start/");
+/**
+ * Paths that need a signed-in person. Workspace membership is checked by each page. Every other
+ * path is reachable signed out, including the public home (/), /privacy and /terms, which Google
+ * requires to be public for the OAuth consent screen.
+ */
+export function needsSession(pathname: string): boolean {
+  return (
+    pathname.startsWith("/w/") ||
+    pathname === "/start" ||
+    pathname.startsWith("/start/") ||
+    pathname === "/account" ||
+    pathname === "/install"
+  );
 }
 
 /**
@@ -45,6 +55,17 @@ export async function proxy(request: NextRequest) {
     url.search = "";
     const next = safeNext(`${pathname}${search}`);
     if (next) url.searchParams.set("next", next);
+    const redirect = NextResponse.redirect(url);
+    for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
+    return redirect;
+  }
+
+  // The home page is a static page for signed-out visitors. A signed-in person goes on through
+  // /sign-in, which sends them to their first workspace or to /start.
+  if (signedIn && pathname === "/") {
+    const url = request.nextUrl.clone();
+    url.pathname = "/sign-in";
+    url.search = "";
     const redirect = NextResponse.redirect(url);
     for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
     return redirect;

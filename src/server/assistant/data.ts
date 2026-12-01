@@ -1,5 +1,10 @@
 import "server-only";
 import { listEntries, pickerFor } from "@/server/entries";
+import { suggestionsFor } from "@/domain/gcal/suggest";
+import { getCalendarData } from "@/server/calendar/actions";
+import { calendarEnabled } from "@/server/calendar/config";
+import { loadWorkspace, membershipFor } from "@/server/time-data";
+import { createServerSupabase } from "@/lib/supabase/server";
 import { listMissingTime, loadCapacityReport } from "@/server/reports/capacity";
 import { loadEfficiencyReport } from "@/server/reports/efficiency";
 import { loadReportOptions } from "@/server/reports/options";
@@ -26,6 +31,37 @@ export function logData(slug: string, memberId: string): LogData {
       const r = await listEntries(slug, memberId, from, to);
       return r.ok ? { ok: true, value: r.entries } : r;
     },
+    // The person's own calendar, through the same server action and pure rules as the Time screen.
+    ...(calendarEnabled()
+      ? {
+          async calendar(from: string, to: string) {
+            const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+            if (!(days >= 0 && days <= 31)) return { ok: false as const, error: "Choose at most 31 days." };
+            const [cal, entries, picker] = await Promise.all([getCalendarData(slug, from, to, "auto"), listEntries(slug, memberId, from, to), pickerFor(slug, memberId)]);
+            if (!cal.ok) return cal;
+            if (!entries.ok) return entries;
+            if (!picker.ok) return picker;
+            const membership = await membershipFor(slug);
+            if (!membership) return { ok: false as const, error: "You are not a member of this workspace." };
+            const workspace = await loadWorkspace(await createServerSupabase(), membership.workspaceId);
+            const usable = new Map(picker.projects.map((p) => [p.id, new Set(p.tasks.map((t) => t.id))]));
+            const suggestions =
+              cal.data.status === "connected"
+                ? suggestionsFor({
+                    events: cal.data.events,
+                    entries: entries.entries.map((e) => ({ id: e.id, entryDate: e.entryDate, start: e.start, end: e.end, minutes: e.minutes, calendarEventId: e.calendar?.eventId ?? null, calendarId: e.calendar?.calendarId ?? null })),
+                    rules: cal.data.rules,
+                    prefs: cal.data.prefs,
+                    timezone: workspace.timezone,
+                    from,
+                    to,
+                    usable: (p, t) => usable.get(p)?.has(t) === true,
+                  })
+                : [];
+            return { ok: true as const, value: { status: cal.data.status, suggestions, labels: picker.labels } };
+          },
+        }
+      : {}),
   };
 }
 

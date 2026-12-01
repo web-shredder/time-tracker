@@ -14,6 +14,16 @@ export type Entry = {
   /** null for an entry without start and end times. */
   start: number | null;
   end: number | null;
+  /** The Google Calendar event the entry was logged from, with the event's times then. */
+  calendar?: EntryCalendarLink | null;
+};
+
+export type EntryCalendarLink = {
+  calendarId: string;
+  eventId: string;
+  /** ISO instants of the event when it was logged, or when the person last kept the entry as it is. */
+  startsAt: string | null;
+  endsAt: string | null;
 };
 
 export type SaveEntryInput = {

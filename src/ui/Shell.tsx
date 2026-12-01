@@ -44,6 +44,8 @@ export type ShellProps = {
   current?: ShellSection;
   /** Runs in the browser just before the sign-out request, such as clearing stored conversations. */
   beforeSignOut?: () => void;
+  /** Shown at the top of the content column on every screen, such as a scheduled deletion. */
+  banner?: ReactNode;
   /** Server action or URL for Sign out. Defaults to a POST to /auth/sign-out. */
   signOutAction?: string | ((formData: FormData) => void | Promise<void>);
   children: ReactNode;
@@ -81,6 +83,7 @@ export function Shell({
   current,
   signOutAction = "/auth/sign-out",
   beforeSignOut,
+  banner,
   children,
 }: ShellProps) {
   const pathname = usePathname();
@@ -179,7 +182,10 @@ export function Shell({
       </nav>
 
       <main className={styles.main}>
-        <div className={styles.content}>{children}</div>
+        <div className={styles.content}>
+          {banner}
+          {children}
+        </div>
       </main>
 
       {aside && asideOpen ? <div className={styles.aside}>{aside}</div> : null}

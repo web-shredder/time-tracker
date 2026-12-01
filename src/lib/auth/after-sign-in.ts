@@ -15,6 +15,10 @@ export async function afterSignIn(
   const { error } = await supabase.rpc("claim_memberships");
   if (error) throw new Error(`Could not link memberships: ${error.message}`);
 
+  // An account scheduled for deletion: signing in again is how the person cancels it.
+  const { data: due } = await supabase.rpc("account_deletion_status");
+  if (typeof due === "string") return "/account";
+
   const { data, error: readError } = await supabase
     .from("members")
     .select("workspace:workspaces!inner(slug, name)")

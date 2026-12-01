@@ -17,11 +17,13 @@ import { updateAssistantLimit } from "@/server/assistant/settings";
 import { updateNoticeSettings } from "@/server/notices/settings";
 import type { HolidayRow } from "@/server/holidays";
 import { Holidays } from "./Holidays";
+import { DeleteWorkspace, type PendingDeletion } from "../_deletion/DeleteWorkspace";
+import deletionStyles from "../_deletion/deletion.module.css";
 import { DEADLINE_MILESTONES, END_MILESTONES, type NoticeSettings } from "@/domain/contracts";
 import { Switch } from "@/ui/Switch";
 import { Button } from "@/ui/Button";
 import { IconButton } from "@/ui/IconButton";
-import { IconClose, IconDelete, IconFetch, IconImport, IconLock, IconUnlock, IconUploadImage } from "@/ui/icons";
+import { IconClose, IconDelete, IconFetch, IconExport, IconImport, IconLock, IconUnlock, IconUploadImage } from "@/ui/icons";
 import { Logo } from "@/ui/Logo";
 import { Dialog } from "@/ui/Dialog";
 import { Field, Input } from "@/ui/Field";
@@ -45,6 +47,8 @@ export function SettingsScreen({
   slug,
   canEdit,
   canImport,
+  isOwner = false,
+  pendingDeletion = null,
   workspace,
   timezones,
   domains,
@@ -78,6 +82,10 @@ export function SettingsScreen({
   assistant: { spentCents: number; limitCents: number } | null;
   /** Owner only: the import writes cost rates. */
   canImport: boolean;
+  /** Owner only: the Delete workspace section. */
+  isOwner?: boolean;
+  /** The workspace's scheduled deletion, or null. */
+  pendingDeletion?: PendingDeletion | null;
   logo: WorkspaceLogoInfo;
   workspace: Workspace;
   timezones: string[];
@@ -136,6 +144,28 @@ export function SettingsScreen({
               </Link>
             </div>
           </Section>
+        ) : null}
+        {canEdit ? (
+          <Section title="Data export" note="One ZIP of CSV files, for a backup or before a deletion.">
+            <p className={styles.note}>
+              Clients, projects, tasks, people, rates, time entries, retainer terms, contracts, billed amounts, teams, project groups and holidays.
+              Google Calendar data is personal and not included.
+            </p>
+            <div>
+              <a href={`/api/w/${slug}/export`} download className={styles.actionLink}>
+                <IconExport size={16} />
+                Download all data
+              </a>
+            </div>
+            {isOwner ? null : <p className={styles.note}>Cost rates are included for owners only.</p>}
+          </Section>
+        ) : null}
+        {isOwner ? (
+          <div className={deletionStyles.dangerSection}>
+            <Section title="Delete workspace">
+              <DeleteWorkspace slug={slug} workspaceName={workspace.name} pending={pendingDeletion} />
+            </Section>
+          </div>
         ) : null}
       </div>
     </div>

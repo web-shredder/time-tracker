@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { passwordSignInAllowed } from "@/lib/auth/password-sign-in";
 import { safeNext } from "@/lib/safe-next";
 import { getSession } from "@/lib/session";
+import { LegalLinks } from "../_public/PublicFrame";
 import { Brand, Credit } from "./brand";
 import { GoogleButton } from "./google-button";
 import { PasswordForm } from "./password-form";
@@ -24,6 +25,14 @@ export default async function SignInPage({ searchParams }: Props) {
   const params = await searchParams;
   const next = safeNext(typeof params.next === "string" ? params.next : null);
   const errorKey = typeof params.error === "string" ? params.error : null;
+  const notice =
+    params.reauth === "1"
+      ? "Sign in again to confirm the deletion. You return to the page you were on."
+      : params.account === "scheduled"
+        ? "Your account is scheduled for deletion in 7 days. Sign in before then to cancel it."
+        : params.account === "deleted"
+          ? "Your account is deleted."
+          : null;
 
   const session = await getSession();
   if (session) {
@@ -39,6 +48,11 @@ export default async function SignInPage({ searchParams }: Props) {
           <h1 className={styles.title}>Sign in</h1>
           <p className={styles.lede}>Log hours to clients and projects, one week at a time.</p>
         </div>
+        {notice ? (
+          <p role="status" className={styles.alert}>
+            {notice}
+          </p>
+        ) : null}
         {errorKey ? (
           <p role="alert" className={styles.alert}>
             {ERRORS[errorKey] ?? ERRORS.callback}
@@ -49,7 +63,10 @@ export default async function SignInPage({ searchParams }: Props) {
           {passwordSignInAllowed() ? <PasswordForm next={next} /> : null}
         </div>
       </main>
-      <Credit />
+      <div className={styles.footer}>
+        <LegalLinks className={styles.credit} />
+        <Credit />
+      </div>
     </div>
   );
 }

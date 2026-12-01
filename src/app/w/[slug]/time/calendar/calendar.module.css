@@ -1,0 +1,652 @@
+/*
+  Google Calendar suggestions on the Time screen. A suggestion is an outline, never a fill: a
+  dashed hairline in a neutral ink over the column, with the calendar glyph, so a logged entry
+  (a flat project-color shape) and an event with nothing logged read apart at a glance, on the
+  white columns and on the lavender today column alike. A remembered event carries one warm
+  black check, the single control that logs it.
+*/
+
+.suggestion {
+  --suggest-line: color-mix(in oklab, var(--text) 38%, transparent);
+  position: absolute;
+  display: flex;
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--surface) 72%, transparent);
+  box-shadow: inset 0 0 0 1px transparent;
+  outline: 1px dashed var(--suggest-line);
+  outline-offset: -1px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  z-index: 0;
+}
+
+.suggestion:hover,
+.suggestion:focus-within {
+  z-index: 2;
+  background: var(--surface);
+  --suggest-line: color-mix(in oklab, var(--text) 60%, transparent);
+}
+
+.suggestion[data-remembered] {
+  color: var(--text);
+}
+
+/* Not accepted: the outline and text step back. */
+.suggestion[data-tentative] {
+  --suggest-line: color-mix(in oklab, var(--text) 24%, transparent);
+}
+
+.suggestion[data-tentative] .suggestionTitle {
+  color: var(--text-faint);
+}
+
+.suggestionOpen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  padding: 2px 6px;
+  border-radius: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.suggestionOpen:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.suggestionTop {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The project's marker color, the same small square the day list draws beside a project. */
+.suggestionMarker {
+  display: block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--project-marker);
+}
+
+.suggestionGlyph {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.suggestionTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-medium);
+}
+
+.suggestionMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.suggestionMetaText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.suggestion[data-size="sm"] .suggestionOpen {
+  padding-top: 1px;
+  padding-bottom: 0;
+}
+
+.suggestion[data-size="xs"] {
+  border-radius: var(--radius-xs);
+  font-size: var(--text-2xs);
+  line-height: 10px;
+}
+
+.suggestion[data-size="xs"] .suggestionOpen {
+  padding-top: 0;
+  padding-bottom: 0;
+  justify-content: center;
+}
+
+.suggestion[data-size="xs"] .suggestionGlyph {
+  display: none;
+}
+
+/* The check and the x sit at the block's top right. */
+.suggestionActions {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 2px 2px 0 0;
+}
+
+.suggestion[data-size="xs"] .suggestionActions {
+  padding: 0;
+  align-items: center;
+}
+
+.logButton,
+.dismissButton {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+}
+
+.suggestion[data-size="xs"] .logButton,
+.suggestion[data-size="xs"] .dismissButton {
+  width: 14px;
+  height: 14px;
+}
+
+.logButton {
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+}
+
+.logButton:hover {
+  background: color-mix(in oklab, var(--bg-inverse) 82%, var(--surface));
+}
+
+.dismissButton {
+  color: var(--text-faint);
+  opacity: 0;
+}
+
+.dismissButton:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.suggestion:hover .dismissButton,
+.suggestion:focus-within .dismissButton,
+.suggestionChip:hover .dismissButton,
+.suggestionChip:focus-within .dismissButton {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .dismissButton {
+    opacity: 1;
+  }
+}
+
+.logButton:focus-visible,
+.dismissButton:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* The strip beside an entry that overlaps the event: glyph or check, the title in the tooltip. */
+.suggestion[data-narrow] {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 0;
+}
+
+.suggestion[data-narrow] .suggestionOpen {
+  flex: 1;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 1px 0 0;
+  color: var(--text-faint);
+}
+
+.suggestion[data-narrow] .logButton {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+}
+
+/* All-day events in the No start row. */
+.suggestionChip {
+  --suggest-line: color-mix(in oklab, var(--text) 38%, transparent);
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 22px;
+  padding-right: 2px;
+  border-radius: var(--radius-xs);
+  outline: 1px dashed var(--suggest-line);
+  outline-offset: -1px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.suggestionChip .suggestionOpen {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 4px 0 6px;
+}
+
+/* The panel beside a suggestion. Glass: it floats over the calendar. */
+.floating {
+  position: fixed;
+  z-index: var(--z-popover);
+  width: 360px;
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  padding: var(--space-5);
+  border-radius: var(--radius-md);
+  animation: float-in var(--duration) var(--ease);
+}
+
+.floating:focus {
+  outline: none;
+}
+
+@keyframes float-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating {
+    animation: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .floating {
+    top: auto !important;
+    left: var(--frame-inset) !important;
+    right: var(--frame-inset);
+    bottom: calc(var(--bottom-bar-height) + var(--frame-inset) * 2 + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: calc(100dvh - 120px);
+    border-radius: var(--radius-panel);
+  }
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.panelHead {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.panelGlyph {
+  margin-top: 2px;
+  color: var(--text-faint);
+}
+
+.panelTitleBlock {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.panelTitle {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+  font-weight: var(--weight-heading);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.panelWhen {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-variant-numeric: tabular-nums;
+}
+
+.notAccepted {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.panelRow {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.remember {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.remember input {
+  margin-top: 3px;
+  accent-color: var(--text);
+}
+
+.remember q {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.panelFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.panelSecondary {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* The day list's group of calendar events. */
+.dayGroup {
+  --list-pad: 4px;
+  display: grid;
+  max-width: 960px;
+  padding: var(--list-pad);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.dayGroupHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-2) var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+}
+
+.dayGroupList {
+  list-style: none;
+  display: grid;
+}
+
+/* The same columns as the entries above: marker, text, time, duration; then the two actions. */
+.dayRow {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto 56px 60px;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 48px;
+  padding: 4px var(--space-2) 4px var(--space-3);
+  border-radius: calc(var(--radius-card) - var(--list-pad));
+}
+
+.dayRow:hover {
+  background: var(--bg-hover);
+}
+
+/* A dashed square for an event without a project; the project's color once it is remembered. */
+.dayRowMarker {
+  align-self: start;
+  width: 10px;
+  height: 10px;
+  margin-top: 7px;
+  border-radius: 3px;
+  outline: 1px dashed color-mix(in oklab, var(--text) 45%, transparent);
+  outline-offset: -1px;
+}
+
+.dayRow[data-remembered] .dayRowMarker {
+  outline: none;
+  background: var(--project-marker);
+}
+
+.dayRowOpen {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  padding: 2px 0;
+  text-align: left;
+  border-radius: var(--radius-xs);
+}
+
+.dayRowOpen:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.dayRowTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-weight: var(--weight-medium);
+}
+
+.dayRowTitle span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dayRowMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.dayRowMeta span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dayRowTime {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dayRowDuration {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.dayRowActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.dayRowActions .logButton {
+  width: 28px;
+  height: 28px;
+}
+
+.dayRowActions .dismissButton {
+  width: 28px;
+  height: 28px;
+  opacity: 1;
+}
+
+@media (max-width: 767px) {
+  .dayRow {
+    grid-template-columns: 10px minmax(0, 1fr) 40px 60px;
+    gap: var(--space-3);
+  }
+  .dayRowTime {
+    display: none;
+  }
+}
+
+/* The one line when the connection needs the person. */
+.notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  color: var(--text-muted);
+}
+
+/* "Log all" review list. */
+.review {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.reviewSection {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.reviewHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-weight: var(--weight-medium);
+}
+
+.reviewList {
+  list-style: none;
+  display: grid;
+  border-radius: var(--radius-ui);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.reviewRow {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.2fr) 52px;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: 6px var(--space-4) 6px var(--space-3);
+}
+
+.reviewRow + .reviewRow {
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+.reviewRow input[type="checkbox"] {
+  accent-color: var(--text);
+  width: 16px;
+  height: 16px;
+}
+
+.reviewEvent {
+  display: grid;
+  min-width: 0;
+}
+
+.reviewTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-medium);
+}
+
+.reviewWhen {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-variant-numeric: tabular-nums;
+}
+
+.reviewAssign {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.reviewAssign > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reviewTask {
+  color: var(--text-muted);
+}
+
+.reviewPickers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.reviewDuration {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.reviewError {
+  grid-column: 2 / -1;
+  color: var(--danger-text);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.reviewRow[data-unremembered] {
+  grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.6fr) 52px;
+}
+
+@media (max-width: 767px) {
+  .reviewRow,
+  .reviewRow[data-unremembered] {
+    grid-template-columns: 20px minmax(0, 1fr) 48px;
+  }
+  .reviewAssign,
+  .reviewPickers {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+  .reviewDuration {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+/* Google "G" mark on the connect control. */
+.gMark {
+  flex: none;
+}

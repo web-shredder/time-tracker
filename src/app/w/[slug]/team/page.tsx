@@ -79,5 +79,5 @@ export default async function TeamPage({ params, searchParams }: PageProps<"/w/[
 
   const week: WeekTimeData = missing.ok ? missing : { ok: false, error: missing.error, weekStart };
 
-  return <TeamScreen slug={slug} teams={teams} rows={rows} rates={rateRows} role={m.role} seesRates={seesRates} seesCost={seesCost} week={week} currentWeek={currentWeek} />;
+  return <TeamScreen slug={slug} teams={teams} rows={rows} rates={rateRows} role={m.role} seesRates={seesRates} seesCost={seesCost} week={week} currentWeek={currentWeek} workspaceName={m.name} />;
 }

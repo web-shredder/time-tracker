@@ -28,10 +28,11 @@ To start, a person can paste this prompt into their agent:
 11. Optional: the assistant
 12. Optional: import from Harvest
 13. Optional: branding
-14. Create the first workspace in production
-15. Updating
-16. Verify the install
-17. Troubleshooting
+14. Optional: Google Calendar suggestions
+15. Create the first workspace in production
+16. Updating
+17. Verify the install
+18. Troubleshooting
 
 ## 1. Prerequisites
 
@@ -298,7 +299,34 @@ With no brand variables the app shows "Agency time tracker" with the default mar
 
 `NEXT_PUBLIC_` values are built into the browser code, so deploy again after changing them.
 
-## 14. Create the first workspace in production
+## 14. Optional: Google Calendar suggestions
+
+Each person can connect their own Google Calendar from the Time screen. Their events then show on the calendar as outlined suggestions, and a click logs one as an entry; the app remembers the project and task for events with the same name. The app asks Google only for `https://www.googleapis.com/auth/calendar.events.readonly` (read events), plus `calendar.calendarlist.readonly` when a person chooses calendars other than their primary one. Without the three variables below, the feature is hidden.
+
+**Ask the human** to do the Google Cloud part (their console, their consent screen):
+
+1. In the Google Cloud project of the OAuth client (the sign-in client from step 7 works, or a new Web application client): APIs & Services > Library > Google Calendar API > Enable.
+2. APIs & Services > Credentials > the OAuth client > Authorized redirect URIs: add `<APP_URL>/api/google/calendar/callback` for production (for example `https://time.example.com/api/google/calendar/callback`) and `http://localhost:3000/api/google/calendar/callback` for local development. Save.
+3. Google Auth Platform > Data access (or OAuth consent screen > Scopes): add `.../auth/calendar.events.readonly` and `.../auth/calendar.calendarlist.readonly`.
+
+Know before you turn it on: the calendar scopes are Google "sensitive" scopes. With the consent screen's audience set to External and people outside the app's own Google Workspace organization connecting, Google shows its unverified-app warning before the consent screen and allows at most 100 people until the operator completes Google's app verification (APIs & Services > OAuth consent screen > Publish and verify). With the audience set to Internal, only people in that Google Workspace organization can connect, and there is no warning and no limit.
+
+Then set the variables in `.env.local` and production without printing them (`GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` are the OAuth client's ID and secret):
+
+```sh
+printf 'CALENDAR_TOKEN_KEY=%s\n' "$(openssl rand -base64 32)" >> .env.local
+for v in GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET CALENDAR_TOKEN_KEY; do
+  grep "^$v=" .env.local | cut -d= -f2- | tr -d '\n' | npx vercel env add "$v" production --force
+done
+pnpm migrate --via database
+npx vercel deploy --prod
+```
+
+`CALENDAR_TOKEN_KEY` encrypts the stored Google tokens (AES-256-GCM). Keep it; changing it means every person connects again. Set `APP_URL` in production so the redirect URI matches the one in Google Cloud.
+
+Expected: the Time screen shows "Connect Google Calendar". Clicking it opens Google's consent screen with the person's account chosen; after Allow, the Time screen says "Google Calendar connected." and shows their unlogged events this week. `curl -s -o /dev/null -w '%{http_code}\n' https://<url>/api/google/calendar/start` prints `302` (to sign-in) when the variables are set and `404` when they are not. To see suggestions locally without Google, run `pnpm seed-calendar-dev` after `pnpm seed-dev`; it adds invented events for the E2E user in the `e2e` workspace only.
+
+## 15. Create the first workspace in production
 
 **Ask the human** to open the production URL, sign in with Google, and create the workspace on the Create a workspace screen (a Workspace name and a Web address such as `acme`). The person who creates a workspace is its owner.
 
@@ -306,7 +334,7 @@ To let colleagues join without invitations, the owner adds the company email dom
 
 Expected: the workspace's Time screen at `https://<production-url>/w/<slug>/time`.
 
-## 15. Updating
+## 16. Updating
 
 ```sh
 git pull
@@ -318,7 +346,7 @@ npx vercel deploy --prod      # or pnpm build && restart the server elsewhere
 
 Run the migrations before deploying the new code. Migrations only add to the schema in order, and the script skips files already applied.
 
-## 16. Verify the install
+## 17. Verify the install
 
 Run each check and compare with the expected result.
 
@@ -334,14 +362,21 @@ Run each check and compare with the expected result.
 | Google sign-in | **Ask the human** to sign in on the production URL | the browser shows `/start` or the Time screen |
 | Assistant (if set up) | ask it "How many hours did I log this week?" | a number from the entries |
 | Email (if set up) | Settings > Notices | "Email delivery: on." |
+| Google Calendar (if set up) | `curl -s -o /dev/null -w '%{http_code}\n' https://<url>/api/google/calendar/start` | `302` |
 
 Report the results to the human as a table with each check and its result.
 
-## 17. Troubleshooting
+## 18. Troubleshooting
 
 **Migrations or the Harvest import fail partway through a long run, or statements seem to run outside the transaction.** Supabase's transaction pooler (port 6543) can drop a connection in the middle of a long transaction; in this project's history an import connection dropped after about 35 minutes. The scripts move port 6543 to 5432 (the session pooler on the same host). If your `DATABASE_URL` uses another host or port, set `MIGRATE_DATABASE_URL` (migrations) or `IMPORT_DATABASE_URL` (import) to a session-mode or direct connection string.
 
 **Google sign-in returns to the sign-in page with an error, or Google shows `redirect_uri_mismatch`.** Two allow lists must match. In Google Cloud the redirect URI must be exactly `https://<project-ref>.supabase.co/auth/v1/callback`. In Supabase, Authentication > URL Configuration > Redirect URLs must include the app's origin with `/**`, for example `https://time.example.com/**`; otherwise Supabase sends people to the Site URL instead of `/auth/callback`, and the app does not receive the sign-in code. Add each origin you use (localhost, the Vercel preview or production URL, the custom domain).
+
+**Connect Google Calendar shows "Error 400: redirect_uri_mismatch".** The OAuth client in Google Cloud does not list `<APP_URL>/api/google/calendar/callback` exactly (scheme, host, path). Add it, or set `APP_URL` to the origin that is listed.
+
+**Google shows "This app isn't verified".** The calendar scopes are sensitive and the consent screen's audience is External. People can continue through "Advanced" while the app has fewer than 100 people; complete Google's verification for more, or use an Internal audience (see step 14).
+
+**A person sees "Google Calendar stopped sharing your events".** Google refused the saved access (the person removed it in their Google Account, changed their password, or the refresh token expired). Reconnect on the same line. On a consent screen in Testing status, Google expires refresh tokens after 7 days.
 
 **A new custom domain answers with a certificate error.** Vercel issues the certificate only after the DNS record uses Vercel's address. Check the record with `dig +short time.example.com` and the status with `npx vercel domains inspect time.example.com`, then wait; issuance usually takes minutes after DNS is correct.
 

@@ -227,7 +227,9 @@ export async function standardizeTasks(
        from public.time_entries e
        join public.tasks t on t.id = e.task_id
        join public.projects p on p.id = e.project_id
-       where e.workspace_id = $1`,
+       where e.workspace_id = $1
+       -- A fixed order, so a tie in minutes for merged_into goes to the task used most recently.
+       order by e.entry_date desc, e.id`,
       [ws],
     );
     const ids: string[] = [];

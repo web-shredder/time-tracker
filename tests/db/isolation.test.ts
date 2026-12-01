@@ -21,6 +21,9 @@ const WORKSPACE_TABLES = [
   "month_locks",
   "project_billings",
   "audit_log",
+  "calendar_connections",
+  "calendar_events",
+  "calendar_rules",
 ];
 
 describe("workspace isolation", () => {

@@ -10,6 +10,9 @@ import { cleanWidths } from "@/domain/table-widths";
 import { TimerProvider } from "./timer/Timer";
 import { AssistantProvider } from "./assistant/AssistantProvider";
 import { WorkspaceFrame } from "./WorkspaceFrame";
+import { calendarEnabled } from "@/server/calendar/config";
+import { DeletionBanner } from "./_deletion/DeletionBanner";
+import { installAdminEmails } from "@/server/install/admins";
 
 // Reads the session and the workspace slug, so the workspace frame renders per request and an
 // unknown workspace answers with a real 404.
@@ -61,6 +64,27 @@ export default async function WorkspaceLayout({
   }
   const email = session?.email ?? "";
 
+  // A scheduled deletion (migration 0040): a banner on every screen, with who scheduled it.
+  const { data: deletion } = await supabase
+    .from("workspaces")
+    .select("deletion_due_at, deletion_requested_by")
+    .eq("id", membership.workspaceId)
+    .maybeSingle();
+  let banner: React.ReactNode = null;
+  if (deletion?.deletion_due_at) {
+    const { data: by } = deletion.deletion_requested_by
+      ? await supabase.from("members").select("name").eq("id", deletion.deletion_requested_by).maybeSingle()
+      : { data: null };
+    banner = (
+      <DeletionBanner
+        slug={slug}
+        dueAt={deletion.deletion_due_at as string}
+        requestedBy={(by?.name as string | undefined) || "An owner"}
+        isOwner={membership.role === "owner"}
+      />
+    );
+  }
+
   // The person's most recent project, named so the assistant can resolve it: the project name
   // alone when only one project the person can log to has it, otherwise with the client.
   const recent = picker.projects.find((p) => p.id === latest?.project_id) ?? null;
@@ -101,6 +125,10 @@ export default async function WorkspaceLayout({
             inbox={inbox}
             timezone={workspace.timezone}
             timerWindowAuto={prefs?.timer_window_auto === true}
+            calendarEnabled={calendarEnabled()}
+            banner={banner}
+            memberId={membership.memberId}
+            installAdmin={installAdminEmails().includes(email.toLowerCase())}
           >
             {children}
           </WorkspaceFrame>

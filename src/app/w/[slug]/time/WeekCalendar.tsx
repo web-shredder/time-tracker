@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { formatDuration, isLongEntry } from "@/domain/duration";
 import { layoutDay } from "@/domain/layout";
+import type { Suggestion } from "@/domain/gcal/suggest";
 import type { Entry, Labels } from "@/server/time-types";
 import { Logo } from "@/ui/Logo";
 import { Tooltip } from "@/ui/Tooltip";
 import { projectColorStyle } from "@/ui/projectColors";
 import { clock, dayOfMonth, hourLabel, weekdayShort } from "./format";
 import styles from "./time.module.css";
+import { SuggestionBlock, SuggestionChip, type SuggestionActions } from "./calendar/SuggestionBlock";
+import { IconNoticeSoon } from "@/ui/icons";
 
 const HOUR = 44;
 /** One calendar slot, in minutes: the shortest height an entry is drawn. */
@@ -34,7 +37,50 @@ type Props = {
   onCreate: (date: string, start: number, end: number) => void;
   onOpen: (entry: Entry) => void;
   onChange: (entry: Entry, patch: EntryPatch) => void;
+  /** Calendar events with no entry, drawn as outlines; entries keep their width over them. */
+  suggestions?: Suggestion[];
+  suggestionActions?: SuggestionActions;
+  /** Entries whose calendar event moved or changed length since they were logged. */
+  changed?: Set<string>;
 };
+
+/** Width of the strip a suggestion narrows to beside an overlapping entry, and the gap after it. */
+const STRIP = 20;
+const STRIP_GAP = 3;
+
+type SuggestionPlace = { s: Suggestion; start: number; drawnEnd: number; column: number; columns: number; narrow: boolean };
+
+/**
+ * Places the day's timed suggestions. A suggestion that overlaps an entry becomes a thin strip at
+ * the column's right edge (strips that overlap each other step left); the others share the
+ * column with each other. Returns how far each entry must stay from the right edge.
+ */
+function placeSuggestions(
+  list: Suggestion[],
+  timed: { entry: { id: string }; start: number; drawnEnd: number }[],
+): { places: SuggestionPlace[]; inset: Map<string, number> } {
+  const items = list
+    .filter((s) => s.start !== null && s.end !== null)
+    .map((s) => ({ id: s.key, s, start: s.start!, end: s.end! }));
+  const overlaps = (a0: number, a1: number, b0: number, b1: number) => a0 < b1 && b0 < a1;
+  const narrowSet = new Set(
+    items.filter((i) => timed.some((t) => overlaps(i.start, Math.max(i.end, i.start + SLOT), t.start, t.drawnEnd))).map((i) => i.id),
+  );
+  const places: SuggestionPlace[] = [];
+  for (const group of [items.filter((i) => !narrowSet.has(i.id)), items.filter((i) => narrowSet.has(i.id))]) {
+    const layout = layoutDay(group, { minMinutes: SLOT });
+    for (const p of layout.timed) {
+      places.push({ s: p.entry.s, start: p.start, drawnEnd: p.drawnEnd, column: p.column, columns: p.columns, narrow: narrowSet.has(p.entry.id) });
+    }
+  }
+  const inset = new Map<string, number>();
+  for (const t of timed) {
+    let lanes = 0;
+    for (const p of places) if (p.narrow && overlaps(p.start, p.drawnEnd, t.start, t.drawnEnd)) lanes = Math.max(lanes, p.column + 1);
+    if (lanes > 0) inset.set(t.entry.id, lanes * (STRIP + STRIP_GAP));
+  }
+  return { places, inset };
+}
 
 type Drag =
   | { kind: "create"; date: string; anchor: number; current: number }
@@ -317,6 +363,16 @@ export function WeekCalendar(props: Props) {
     return map;
   }, [days, shown]);
 
+  const suggestionsByDay = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof placeSuggestions> & { untimed: Suggestion[] }>();
+    for (const day of days) {
+      const list = (props.suggestions ?? []).filter((x) => x.date === day);
+      const layout = byDay.get(day)!;
+      map.set(day, { ...placeSuggestions(list, layout.timed), untimed: list.filter((x) => x.start === null) });
+    }
+    return map;
+  }, [days, byDay, props.suggestions]);
+
   const cols = `var(--gutter-col) ${capacities.map((c) => (c > 0 ? "minmax(0, 1fr)" : "minmax(0, 0.6fr)")).join(" ")}`;
   const draggingId = drag && drag.kind !== "create" ? drag.entry.id : null;
 
@@ -408,6 +464,9 @@ export function WeekCalendar(props: Props) {
                     chip
                   );
                 })}
+                {props.suggestionActions
+                  ? suggestionsByDay.get(day)!.untimed.map((x) => <SuggestionChip key={x.key} s={x} labels={labels} actions={props.suggestionActions!} />)
+                  : null}
               </div>
             ))}
           </div>
@@ -437,8 +496,20 @@ export function WeekCalendar(props: Props) {
                 data-today={day === today ? "" : undefined}
                 onPointerDown={(ev) => onGridPointerDown(ev, day)}
               >
+                {props.suggestionActions
+                  ? suggestionsByDay.get(day)!.places.map((p) => {
+                      const height = ((p.drawnEnd - p.start) / 60) * HOUR;
+                      const top = (p.start / 60) * HOUR + 1;
+                      const h = height < 20 ? Math.max(height - 1, 10) : Math.max(height - 2, 14);
+                      const style = p.narrow
+                        ? { top, height: h, right: 2 + p.column * (STRIP + STRIP_GAP), width: STRIP }
+                        : { top, height: h, left: `calc(${(p.column * 100) / p.columns}% + 2px)`, width: `calc(${100 / p.columns}% - ${p.columns > 1 ? 3 : 6}px)` };
+                      return <SuggestionBlock key={p.s.key} s={p.s} labels={labels} style={style} height={height} narrow={p.narrow} actions={props.suggestionActions!} />;
+                    })
+                  : null}
                 {layout.timed.map((p) => {
                   const e = p.entry;
+                  const inset = suggestionsByDay.get(day)!.inset.get(e.id) ?? 0;
                   const label = labels.projects[e.projectId];
                   const height = ((p.drawnEnd - p.start) / 60) * HOUR;
                   const width = 100 / p.columns;
@@ -458,8 +529,8 @@ export function WeekCalendar(props: Props) {
                         top: (p.start / 60) * HOUR + 1,
                         // One slot is 11px: a block that short keeps a 1px gap to the next slot instead of growing into it.
                         height: height < 20 ? Math.max(height - 1, 10) : Math.max(height - 2, 14),
-                        left: `calc(${p.column * width}% + 2px)`,
-                        width: `calc(${width}% - ${p.columns > 1 ? 3 : 6}px)`,
+                        left: `calc(${p.column * width}% + 2px - ${(p.column * inset) / p.columns}px)`,
+                        width: `calc(${width}% - ${(p.columns > 1 ? 3 : 6) + inset / p.columns}px)`,
                       }}
                       data-narrow={p.columns > 1 ? "" : undefined}
                       title={`${short ? `${name}, ${formatDuration(e.minutes)}` : name}${e.note ? `: ${e.note}` : ""}${taskTip(labels, e.taskId)}`}
@@ -471,6 +542,9 @@ export function WeekCalendar(props: Props) {
                     >
                       <span className={styles.blockTop}>
                         <span className={styles.blockProject}>{label?.name ?? "Project"}</span>
+                        {props.changed?.has(e.id) ? (
+                          <IconNoticeSoon size={12} aria-label="Calendar event changed" className={styles.blockChanged} />
+                        ) : null}
                         {short ? null : <span className={styles.blockDuration}>{formatDuration(e.minutes)}</span>}
                       </span>
                       <span className={styles.blockMeta}>

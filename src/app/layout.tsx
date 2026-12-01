@@ -18,6 +18,8 @@ const hostGrotesk = Host_Grotesk({
 export const metadata: Metadata = {
   title: brand.name,
   icons: { icon: brand.iconUrl, apple: brand.appleIconUrl },
+  // Only the public home, privacy and terms pages are indexed; each of them overrides this.
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({

@@ -10,7 +10,18 @@ import type { Entry, Labels, Person, PickerProject, SaveEntryInput } from "@/ser
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
 import { IconButton } from "@/ui/IconButton";
-import { IconAdd, IconCopy, IconNext, IconPrevious } from "@/ui/icons";
+import { IconAdd, IconCopy, IconFetch, IconMarkAllRead, IconNext, IconPrevious } from "@/ui/icons";
+import { buttonClass } from "@/ui/Button";
+import type { Suggestion } from "@/domain/gcal/suggest";
+import { applyCalendarChange, dismissCalendarEvent, hideCalendarTitle, logCalendarEvents } from "@/server/calendar/actions";
+import type { CalendarData, LogItem } from "@/server/calendar/types";
+import { DaySuggestions } from "./calendar/DaySuggestions";
+import { GoogleMark } from "./calendar/GoogleMark";
+import { LogAllDialog } from "./calendar/LogAllDialog";
+import { SuggestionPanel, type LogValues } from "./calendar/SuggestionPanel";
+import type { SuggestionActions } from "./calendar/SuggestionBlock";
+import { useCalendar } from "./calendar/useCalendar";
+import calStyles from "./calendar/calendar.module.css";
 import { Select } from "@/ui/Select";
 import { Tabs } from "@/ui/Tabs";
 import { useToast } from "@/ui/Toast";
@@ -38,6 +49,15 @@ type Props = {
   people: Person[];
   canPickPerson: boolean;
   initial: { date: string; view: View | null; personId: string; entries: Entry[]; picker: Picker };
+  /** The person's Google Calendar data for the first week, or null when the feature is off. */
+  calendar: CalendarData | null;
+};
+
+const CALENDAR_MESSAGES: Record<string, { message: string; tone?: "error" }> = {
+  connected: { message: "Google Calendar connected." },
+  denied: { message: "Google Calendar was not connected." },
+  scope: { message: "Google Calendar was not connected: allow reading calendar events on Google's screen.", tone: "error" },
+  failed: { message: "Google Calendar could not be connected. Try again.", tone: "error" },
 };
 
 const PHONE = "(max-width: 767px)";
@@ -118,6 +138,26 @@ export function TimeScreen(props: Props) {
   const weekTotal = weekEntries.reduce((s, e) => s + e.minutes, 0);
   const weekCapacity = capacities.reduce((s, c) => s + c, 0);
   const dayTotal = totals[date] ?? 0;
+
+  // ---- Google Calendar suggestions: the viewer's own events, on their own screen only.
+  const ownScreen = personId === viewerId;
+  const cal = useCalendar({
+    slug,
+    from: days[0],
+    to: days[6],
+    active: ownScreen && props.calendar !== null,
+    timezone,
+    entries,
+    projects: picker.projects,
+    initial: props.calendar,
+  });
+  const calStatus = props.calendar === null ? "off" : (cal.data?.status ?? "disconnected");
+  const [panel, setPanel] = useState<{ s: Suggestion; rect: DOMRect; el: HTMLElement } | null>(null);
+  const [logAll, setLogAll] = useState(false);
+  const [logAllErrors, setLogAllErrors] = useState<Record<string, string>>({});
+  const [logAllBusy, setLogAllBusy] = useState(false);
+  const changedIds = useMemo(() => new Set(cal.changes.keys()), [cal.changes]);
+  const recentProjectIds = useMemo(() => picker.projects.filter((p) => (p.recentTaskIds?.length ?? 0) > 0).map((p) => p.id), [picker.projects]);
 
   // The quick entry row is this screen's project picker, so the idle top bar timer is one start
   // button that starts from the row's project and task.
@@ -304,6 +344,156 @@ export function TimeScreen(props: Props) {
     [slug, toast, create],
   );
 
+  /**
+   * Logs calendar events. Each one shows at once as an entry linked to its event, so its
+   * suggestion goes away; a refused one comes back with the reason.
+   */
+  const logEvents = useCallback(
+    async (items: (LogItem & { key: string })[], show: (s: Suggestion) => EntryValues | null, list: Suggestion[]) => {
+      const temps = new Map<string, Entry>();
+      for (const item of items) {
+        const sug = list.find((x) => x.key === item.key);
+        const values = sug ? show(sug) : null;
+        if (!sug || !values) continue;
+        temps.set(item.key, { ...values, id: `tmp-${++tempId}`, memberId: personId, calendar: { calendarId: sug.calendarId, eventId: sug.eventId, startsAt: null, endsAt: null } });
+      }
+      setEntries((e) => [...e, ...temps.values()]);
+      const res = await logCalendarEvents(
+        slug,
+        items.map((i) => ({ calendarId: i.calendarId, eventId: i.eventId, projectId: i.projectId, taskId: i.taskId, minutes: i.minutes, note: i.note, remember: i.remember })),
+      );
+      const tempIds = new Set([...temps.values()].map((t) => t.id));
+      if (!res.ok) {
+        setEntries((e) => e.filter((x) => !tempIds.has(x.id)));
+        toast.show({ message: res.error, tone: "error" });
+        return { added: [] as Entry[], errors: Object.fromEntries(items.map((i) => [i.key, res.error])) as Record<string, string> };
+      }
+      const added = res.results.flatMap((r) => (r.ok ? [r.entry] : []));
+      const errors: Record<string, string> = {};
+      for (const r of res.results) if (!r.ok) errors[r.key] = r.error;
+      setEntries((e) => [...e.filter((x) => !tempIds.has(x.id)), ...added]);
+      return { added, errors };
+    },
+    [slug, personId, toast],
+  );
+
+  const valuesFor = useCallback(
+    (s: Suggestion, v: { projectId: string; taskId: string; minutes: number; note: string }): EntryValues => ({
+      projectId: v.projectId,
+      taskId: v.taskId,
+      entryDate: s.date,
+      minutes: v.minutes,
+      note: v.note,
+      start: s.start,
+      end: s.start !== null ? Math.min(1440, s.start + v.minutes) : null,
+    }),
+    [],
+  );
+
+  const undoAdded = useCallback(
+    (added: Entry[]) => {
+      for (const entry of added) {
+        setEntries((list) => list.filter((e) => e.id !== entry.id));
+        void deleteEntry(slug, entry.id).then((r) => {
+          if (!r.ok) {
+            setEntries((list) => [...list, entry]);
+            toast.show({ message: r.error, tone: "error" });
+          }
+        });
+      }
+    },
+    [slug, toast],
+  );
+
+  const logOne = useCallback(
+    async (s: Suggestion, v: LogValues | null) => {
+      const choice = v ?? (s.rule && s.minutes !== null ? { projectId: s.rule.projectId, taskId: s.rule.taskId, minutes: s.minutes, note: s.note, remember: false } : null);
+      if (!choice) return;
+      const item = { key: s.key, calendarId: s.calendarId, eventId: s.eventId, projectId: choice.projectId, taskId: choice.taskId, minutes: choice.minutes, note: choice.note, remember: choice.remember };
+      const { added, errors } = await logEvents([item], (x) => valuesFor(x, choice), [s]);
+      if (errors[s.key]) {
+        toast.show({ message: errors[s.key], tone: "error" });
+        return;
+      }
+      if (choice.remember) void cal.reload();
+      const label = picker.labels.projects[choice.projectId]?.name ?? "the project";
+      toast.show({
+        message: `Logged ${formatDuration(choice.minutes)} to ${label}.`,
+        duration: 6000,
+        action: { label: "Undo", onClick: () => undoAdded(added) },
+      });
+    },
+    [logEvents, valuesFor, toast, picker.labels, undoAdded, cal],
+  );
+
+  /** Sets "Not work" on one event, on screen first. Returns false when the server refused. */
+  const setDismissed = useCallback(
+    async (s: Suggestion, dismissed: boolean) => {
+      const set = (value: boolean) =>
+        cal.patch((d) => ({ ...d, events: d.events.map((e) => (e.calendarId === s.calendarId && e.googleEventId === s.eventId ? { ...e, dismissed: value } : e)) }));
+      set(dismissed);
+      const r = await dismissCalendarEvent(slug, s.calendarId, s.eventId, dismissed);
+      if (r.ok) return true;
+      set(!dismissed);
+      toast.show({ message: r.error, tone: "error" });
+      return false;
+    },
+    [cal, slug, toast],
+  );
+
+  const dismissOne = useCallback(
+    async (s: Suggestion) => {
+      if (await setDismissed(s, true)) {
+        toast.show({ message: "Event hidden.", duration: 6000, action: { label: "Undo", onClick: () => void setDismissed(s, false) } });
+      }
+    },
+    [setDismissed, toast],
+  );
+
+  /** "Never suggest events named X", or its undo. */
+  const setHidden = useCallback(
+    async (s: Suggestion, hidden: boolean) => {
+      const r = await hideCalendarTitle(slug, s.title, hidden);
+      if (!r.ok) {
+        toast.show({ message: r.error, tone: "error" });
+        return false;
+      }
+      await cal.reload();
+      return true;
+    },
+    [cal, slug, toast],
+  );
+
+  const hideName = useCallback(
+    async (s: Suggestion) => {
+      if (!(await setHidden(s, true))) return;
+      toast.show({
+        message: `Events named "${s.title.length > 40 ? `${s.title.slice(0, 37)}...` : s.title}" are hidden.`,
+        duration: 6000,
+        action: { label: "Undo", onClick: () => void setHidden(s, false) },
+      });
+    },
+    [setHidden, toast],
+  );
+
+  const suggestionActions: SuggestionActions = {
+    onOpen: (s, el) => setPanel({ s, el, rect: el.getBoundingClientRect() }),
+    onLog: (s) => void logOne(s, null),
+    onDismiss: (s) => void dismissOne(s),
+  };
+
+  // The person comes back from Google's consent screen with ?calendar=...: say what happened once.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("calendar");
+    if (!result) return;
+    params.delete("calendar");
+    const rest = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+    const m = CALENDAR_MESSAGES[result];
+    if (m) toast.show({ message: m.message, tone: m.tone });
+  }, [toast]);
+
   /** Reads the person's projects again, after a project is created from a picker. */
   const refreshPicker = useCallback(async () => {
     const r = await pickerFor(slug, personId);
@@ -451,6 +641,34 @@ export function TimeScreen(props: Props) {
     return true;
   }
 
+  // "Log all" covers what is on screen: the week, or the selected day in day view.
+  const visibleSuggestions = view === "day" ? cal.suggestions.filter((x) => x.date === date) : cal.suggestions;
+  const rememberedCount = visibleSuggestions.filter((x) => x.rule && x.minutes !== null).length;
+
+  async function submitLogAll(items: (LogItem & { key: string })[]) {
+    setLogAllBusy(true);
+    const { added, errors } = await logEvents(
+      items,
+      (x) => {
+        const item = items.find((i) => i.key === x.key)!;
+        return valuesFor(x, { projectId: item.projectId, taskId: item.taskId, minutes: x.minutes ?? 0, note: item.note });
+      },
+      visibleSuggestions,
+    );
+    setLogAllBusy(false);
+    setLogAllErrors(errors);
+    if (items.some((i) => i.remember)) void cal.reload();
+    const failed = Object.keys(errors).length;
+    if (failed === 0) setLogAll(false);
+    if (added.length > 0) {
+      toast.show({
+        message: `Logged ${added.length} ${added.length === 1 ? "entry" : "entries"}.${failed ? ` ${failed} not logged.` : ""}`,
+        duration: 6000,
+        action: { label: "Undo", onClick: () => undoAdded(added) },
+      });
+    }
+  }
+
   const stepLabel = view === "day" ? "day" : "week";
   const isAuto = viewParam === null;
 
@@ -505,6 +723,37 @@ export function TimeScreen(props: Props) {
             />
           </div>
           <span className={styles.spacer} />
+          {calStatus === "disconnected" && ownScreen ? (
+            <a href={`/api/google/calendar/start?w=${encodeURIComponent(slug)}`} className={buttonClass("secondary", "sm")}>
+              <GoogleMark size={16} className={calStyles.gMark} />
+              <span>Connect Google Calendar</span>
+            </a>
+          ) : null}
+          {calStatus === "connected" && ownScreen ? (
+            <>
+              {rememberedCount >= 2 ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<IconMarkAllRead size={16} />}
+                  onClick={() => {
+                    setLogAllErrors({});
+                    setLogAll(true);
+                  }}
+                >
+                  Log all <span className="tabular">{rememberedCount}</span>
+                </Button>
+              ) : null}
+              <IconButton
+                size="sm"
+                variant="secondary"
+                icon={<IconFetch size={16} />}
+                label="Refresh Google Calendar events"
+                loading={cal.syncing}
+                onClick={() => void cal.refresh()}
+              />
+            </>
+          ) : null}
           <IconButton
             size="sm"
             variant="secondary"
@@ -534,6 +783,16 @@ export function TimeScreen(props: Props) {
           </Button>
         </div>
       </header>
+
+      {calStatus === "reconnect" && ownScreen ? (
+        <p className={calStyles.notice}>
+          <GoogleMark size={14} className={calStyles.gMark} />
+          <span>Google Calendar stopped sharing your events with this app.</span>
+          <a href={`/api/google/calendar/start?w=${encodeURIComponent(slug)}`} className={buttonClass("secondary", "sm")}>
+            Reconnect
+          </a>
+        </p>
+      ) : null}
 
       <div className={styles.quickWrap}>
         <QuickEntry
@@ -577,6 +836,9 @@ export function TimeScreen(props: Props) {
             onCreate={(d, s, e) => openNew(d, s, e)}
             onOpen={openEdit}
             onChange={onCalendarChange}
+            suggestions={cal.suggestions}
+            suggestionActions={ownScreen ? suggestionActions : undefined}
+            changed={changedIds}
           />
         </div>
       ) : null}
@@ -591,6 +853,7 @@ export function TimeScreen(props: Props) {
             onSelect={(d) => go({ date: d }, "replace")}
           />
           <DayList date={date} entries={entries} labels={picker.labels} capacity={capacityOn(date, weekly)} onOpen={openEdit} />
+          {ownScreen ? <DaySuggestions date={date} suggestions={cal.suggestions} labels={picker.labels} actions={suggestionActions} /> : null}
         </div>
       ) : null}
 
@@ -609,6 +872,59 @@ export function TimeScreen(props: Props) {
         onProjectCreated={async () => {
           await refreshPicker();
         }}
+        calendarChange={dialog?.entry ? (cal.changes.get(dialog.entry.id) ?? null) : null}
+        timezone={timezone}
+        onCalendarChange={async (entry, mode) => {
+          const r = await applyCalendarChange(slug, entry.id, mode);
+          if (!r.ok) {
+            toast.show({ message: r.error, tone: "error" });
+            return;
+          }
+          setEntries((list) => list.map((e) => (e.id === entry.id ? r.entry : e)));
+          setDialog(null);
+          toast.show({ message: mode === "update" ? "Entry updated to the event's time." : "Entry kept as it is." });
+        }}
+      />
+
+      {panel ? (
+        <SuggestionPanel
+          key={panel.s.key}
+          suggestion={panel.s}
+          anchor={panel.rect}
+          returnFocus={panel.el}
+          projects={picker.projects}
+          clientDomains={cal.data?.clientDomains ?? {}}
+          recentProjectIds={recentProjectIds}
+          notesRequired={notesRequired}
+          onClose={() => setPanel(null)}
+          onLog={(values) => {
+            setPanel(null);
+            void logOne(panel.s, values);
+          }}
+          onNotWork={() => {
+            setPanel(null);
+            void dismissOne(panel.s);
+          }}
+          onNeverSuggest={() => {
+            setPanel(null);
+            void hideName(panel.s);
+          }}
+        />
+      ) : null}
+
+      <LogAllDialog
+        open={logAll}
+        title={view === "day" ? `Log calendar events on ${dayTitle(date)}` : "Log calendar events this week"}
+        suggestions={visibleSuggestions}
+        labels={picker.labels}
+        projects={picker.projects}
+        clientDomains={cal.data?.clientDomains ?? {}}
+        recentProjectIds={recentProjectIds}
+        notesRequired={notesRequired}
+        errors={logAllErrors}
+        busy={logAllBusy}
+        onClose={() => setLogAll(false)}
+        onSubmit={(items) => void submitLogAll(items)}
       />
     </section>
   );

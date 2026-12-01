@@ -44,12 +44,12 @@ export type MemberInput = {
   tracksTime?: boolean;
 };
 
-type Target = { id: string; role: Role; archived_at: string | null; user_id: string | null };
+type Target = { id: string; role: Role; archived_at: string | null; user_id: string | null; removed_at: string | null };
 
 async function readTarget(ctx: Ctx, id: string): Promise<Target | null> {
   const { data } = await ctx.db
     .from("members")
-    .select("id, role, archived_at, user_id")
+    .select("id, role, archived_at, user_id, removed_at")
     .eq("workspace_id", ctx.m.workspaceId)
     .eq("id", id)
     .maybeSingle();
@@ -79,7 +79,7 @@ export async function updateMember(slug: string, id: string, input: MemberInput)
   if (!hours.ok) return fail(`Weekly hours: ${hours.error}.`);
 
   const target = await readTarget(c.ctx, id);
-  if (!target) return fail("That person is no longer in the workspace.");
+  if (!target || target.removed_at) return fail("That person is no longer in the workspace.");
   if (target.role === "owner" && c.ctx.m.role !== "owner") return fail("Only an owner can change an owner.");
   if (input.role !== target.role) {
     const roleError = checkRole(c.ctx, input.role);
@@ -110,7 +110,7 @@ export async function archiveMember(slug: string, id: string, archived = true): 
   if (!c.ok) return c;
   if (!isId(id)) return fail("Choose a person.");
   const target = await readTarget(c.ctx, id);
-  if (!target) return fail("That person is no longer in the workspace.");
+  if (!target || target.removed_at) return fail("That person is no longer in the workspace.");
   if (target.role === "owner" && c.ctx.m.role !== "owner") return fail("Only an owner can change an owner.");
   if (archived && target.id === c.ctx.m.memberId) return fail("You cannot archive yourself.");
   if (archived && target.role === "owner" && !target.archived_at && !(await anotherOwner(c.ctx, id))) {

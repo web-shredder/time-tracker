@@ -103,7 +103,7 @@ describe("task groups", () => {
   it("a new workspace gets the standard groups and its standard tasks point at them", async () => {
     const user = randomUUID();
     await db.sql(`insert into auth.users (id, email, email_confirmed_at) values ($1, 'new@n.example.com', now())`, [user]);
-    const [{ id }] = await db.asUser(user, (sql) => sql(`select app.create_workspace('New', 'new-ws') as id`));
+    const [{ id }] = await db.asUser(user, (sql) => sql(`select public.create_workspace('New', 'new-ws') as id`));
     const tasks = await db.sql(
       `select t.name, g.name as group_name from public.tasks t join public.task_groups g on g.id = t.group_id where t.workspace_id = $1`,
       [id],

@@ -69,6 +69,8 @@ export async function loadTeamList(db: SupabaseClient, m: Membership): Promise<T
     .from("members")
     .select("id, name, email, role, weekly_capacity_minutes, tracks_time, archived_at, user_id, avatar_url")
     .eq("workspace_id", m.workspaceId)
+    // A removed person (migration 0040) is an anonymized row kept for their entries, not a person to manage.
+    .is("removed_at", null)
     .order("name");
   if (error) throw new Error(`Could not read people: ${error.message}`);
   return (data ?? []).map((r) => ({

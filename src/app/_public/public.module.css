@@ -1,0 +1,433 @@
+/*
+  Public pages: the home page for signed-out visitors, the privacy policy and the terms.
+  Same ground, type and density as sign-in. The home page keeps the app's 13px base; the two
+  long-form pages set 15px body text on a 68-character measure (.doc below).
+*/
+
+.page {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--space-8);
+  padding: var(--space-5) var(--gutter);
+  background-color: var(--bg);
+}
+
+/* The home page's ground: the dither and the two solid shapes of the sign-in page. */
+.ground {
+  background-image: var(--dither);
+  background-size: 180px 180px;
+  overflow: hidden;
+  padding-left: calc(var(--gutter) + clamp(0px, 12vw, 200px));
+}
+
+.ground::before,
+.ground::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.ground::before {
+  right: clamp(-160px, -6vw, -40px);
+  top: 18%;
+  width: clamp(240px, 30vw, 520px);
+  aspect-ratio: 1;
+  border-radius: var(--radius-stage);
+  background: var(--ground-shape-a);
+  rotate: -8deg;
+}
+
+.ground::after {
+  right: clamp(120px, 22vw, 520px);
+  bottom: -120px;
+  width: clamp(180px, 18vw, 320px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ground-shape-b);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-tight);
+}
+
+.mark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+
+.headerLink {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-height);
+  padding: 0 var(--control-pad);
+  border-radius: var(--radius-pill);
+  font-weight: var(--weight-medium);
+}
+
+.headerLink:hover {
+  background: var(--bg-hover);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-faint);
+}
+
+.legalLinks {
+  display: flex;
+  gap: var(--space-5);
+}
+
+.legalLinks a,
+.credit {
+  color: var(--text-muted);
+}
+
+.legalLinks a:hover,
+.credit:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* Home page. */
+
+.home {
+  align-self: center;
+  display: grid;
+  gap: var(--space-8);
+  width: 100%;
+  max-width: 520px;
+  padding: var(--space-8) 0;
+}
+
+.intro {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* The one 28px title, as on sign-in. */
+.title {
+  font-size: 28px;
+  line-height: 32px;
+  letter-spacing: -0.025em;
+}
+
+.lede {
+  font-size: var(--text-md);
+  line-height: 22px;
+  color: var(--text-muted);
+}
+
+.features {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  border-radius: var(--radius-dialog);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.feature {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.feature dt {
+  font-weight: var(--weight-strong);
+}
+
+.feature dd {
+  color: var(--text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.signIn {
+  height: var(--control-height-lg);
+  padding: 0 var(--space-6);
+}
+
+.textLink {
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line-strong);
+}
+
+.textLink:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
+/* Privacy policy and terms: long-form reading. */
+
+.doc {
+  justify-self: center;
+  width: 100%;
+  max-width: 68ch;
+  font-size: 15px;
+  line-height: 24px;
+  padding-bottom: var(--space-10);
+}
+
+.doc > * + * {
+  margin-top: var(--space-5);
+}
+
+.doc h1 {
+  font-size: 28px;
+  line-height: 32px;
+  letter-spacing: -0.025em;
+}
+
+.doc h2 {
+  margin-top: var(--space-10);
+  font-size: var(--text-2xl);
+  line-height: var(--text-2xl-lh);
+  letter-spacing: var(--tracking-display);
+  scroll-margin-top: var(--space-5);
+}
+
+.doc h3 {
+  margin-top: var(--space-7);
+  font-family: var(--font-sans);
+  font-size: var(--text-xl);
+  line-height: var(--text-xl-lh);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0;
+}
+
+.doc h2 + *,
+.doc h3 + * {
+  margin-top: var(--space-3);
+}
+
+.doc ul {
+  padding-left: 1.25em;
+}
+
+.doc li + li {
+  margin-top: var(--space-3);
+}
+
+.doc a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line-strong);
+}
+
+.doc a:hover {
+  text-decoration-color: currentColor;
+}
+
+.doc strong {
+  font-weight: var(--weight-strong);
+}
+
+.meta {
+  color: var(--text-muted);
+}
+
+.quote {
+  padding-left: var(--space-5);
+  font-style: italic;
+  color: var(--text);
+}
+
+/* The note for self-hosters, shown while the operator variables are unset. */
+.setupNote {
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--accent-faint);
+  box-shadow: inset 0 0 0 1px var(--accent-soft);
+  color: var(--text);
+  font-size: var(--text-md);
+  line-height: 22px;
+}
+
+.setupNote p + p {
+  margin-top: var(--space-3);
+}
+
+.toc {
+  padding: var(--space-5) 0;
+  box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line);
+}
+
+.doc .tocTitle {
+  margin-top: 0;
+  letter-spacing: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: var(--text-md-lh);
+  font-weight: var(--weight-strong);
+}
+
+.toc ol {
+  margin-top: var(--space-3);
+  padding-left: 2em;
+  columns: 2;
+  column-gap: var(--space-8);
+  font-size: var(--text-md);
+  line-height: 22px;
+}
+
+.toc li {
+  break-inside: avoid;
+}
+
+.toc li + li {
+  margin-top: var(--space-2);
+}
+
+.doc .toc a {
+  text-decoration: none;
+  color: var(--text-muted);
+}
+
+.doc .toc a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-md);
+  line-height: 20px;
+}
+
+.table th,
+.table td {
+  padding: var(--space-3) var(--space-4) var(--space-3) 0;
+  text-align: left;
+  vertical-align: top;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.table th {
+  font-weight: var(--weight-strong);
+}
+
+@media (max-width: 767px) {
+  .ground {
+    padding-left: var(--gutter);
+  }
+
+  .home {
+    align-self: start;
+    padding-top: var(--space-5);
+  }
+
+  .features {
+    padding: var(--space-5);
+  }
+
+  .ground::before {
+    top: auto;
+    bottom: -80px;
+    right: -120px;
+  }
+
+  .ground::after {
+    display: none;
+  }
+
+  .toc ol {
+    columns: 1;
+  }
+
+  .table th,
+  .table td {
+    display: block;
+    padding-right: 0;
+    box-shadow: none;
+  }
+
+  .table tr {
+    display: block;
+    padding: var(--space-3) 0;
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+
+  .table td {
+    padding-top: 0;
+    color: var(--text-muted);
+  }
+
+  .table thead {
+    display: none;
+  }
+}
+
+@media print {
+  .page {
+    display: block;
+    padding: 0;
+    background: none;
+  }
+
+  .header,
+  .footer,
+  .toc,
+  .setupNote {
+    display: none;
+  }
+
+  .doc {
+    max-width: none;
+    font-size: 11pt;
+    line-height: 1.45;
+    color: #000;
+  }
+
+  .doc h2 {
+    margin-top: 18pt;
+    break-after: avoid;
+  }
+
+  .doc h3 {
+    break-after: avoid;
+  }
+
+  .doc a {
+    color: #000;
+    text-decoration: none;
+  }
+
+  .doc a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 9pt;
+  }
+}

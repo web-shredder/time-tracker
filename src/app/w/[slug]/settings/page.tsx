@@ -75,6 +75,16 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
   const timezone = ws.data.timezone as string;
   const months = lastMonths(timezone).map((month) => ({ month, lock: lockByMonth.get(month) ?? null }));
   const email = session?.email ?? "";
+
+  // A scheduled deletion (migration 0040) and the name of the owner who asked.
+  // Read on its own, so the page still opens where migration 0040 is not applied yet.
+  const { data: del } = await db.from("workspaces").select("deletion_due_at, deletion_requested_by").eq("id", m.workspaceId).maybeSingle();
+  const dueAt = (del?.deletion_due_at as string | null | undefined) ?? null;
+  let requestedBy = "an owner";
+  if (dueAt && del?.deletion_requested_by) {
+    const { data: by } = await db.from("members").select("name").eq("id", del.deletion_requested_by as string).maybeSingle();
+    if (by?.name) requestedBy = by.name as string;
+  }
   const myDomain = email.includes("@") ? email.split("@").pop()!.toLowerCase() : "";
 
   return (
@@ -83,6 +93,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
       canEdit={canEdit}
       assistant={assistantSpend(spend.data)}
       canImport={m.role === "owner"}
+      isOwner={m.role === "owner"}
+      pendingDeletion={dueAt ? { dueAt, requestedBy } : null}
       logo={{
         slug,
         name: ws.data.name as string,

@@ -121,6 +121,12 @@ export async function seedTwoWorkspaces(db: TestDb): Promise<Fixture> {
       values ('${b.workspaceId}', '${b.projectId}', '2026-03-01', 480000, 'B billed');
     insert into public.audit_log (workspace_id, actor_member_id, action, entity, entity_id, detail)
       values ('${b.workspaceId}', '${b.memberId}', 'probe', 'clients', '${b.clientId}', '{}');
+    insert into public.calendar_connections (member_id, workspace_id, refresh_token_ciphertext)
+      values ('${b.memberId}', '${b.workspaceId}', 'v1.iv.ct.tag');
+    insert into public.calendar_events (member_id, workspace_id, calendar_id, google_event_id, title, starts_at, ends_at)
+      values ('${b.memberId}', '${b.workspaceId}', 'primary', 'b-event', 'B meeting', '2026-03-02T15:00:00Z', '2026-03-02T16:00:00Z');
+    insert into public.calendar_rules (member_id, workspace_id, match_kind, match_value, project_id, task_id)
+      values ('${b.memberId}', '${b.workspaceId}', 'title', 'b meeting', '${b.projectId}', '${b.taskId}');
   `);
 
   return { a, b };

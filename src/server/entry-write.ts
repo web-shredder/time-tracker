@@ -5,19 +5,21 @@ import { utcToZoned } from "@/domain/zoned";
 import type { Membership } from "@/lib/session";
 import { friendlyDbError, validateEntryInput } from "./entry-rules";
 import { ENTRY_COLUMNS, toEntry, type EntryRow, type WorkspaceSettings } from "./time-data";
-import type { Entry, Result, SaveEntryInput } from "./time-types";
+import type { Entry, EntryCalendarLink, Result, SaveEntryInput } from "./time-types";
 
 export type EntryContext = { membership: Membership; supabase: SupabaseClient; workspace: WorkspaceSettings };
 
 /**
  * Validates and writes one entry with the caller's own Supabase session, so row-level security
  * and the month-lock trigger decide. Updates when `input.id` is set; otherwise inserts with
- * `source`. Shared by saveEntry (manual or assistant) and stopTimer (timer).
+ * `source`. Shared by saveEntry (manual or assistant), stopTimer (timer) and the calendar
+ * suggestions (calendar), which pass the event the new entry is logged from as `link`.
  */
 export async function writeEntry(
   ctx: EntryContext,
   input: SaveEntryInput,
-  source: "manual" | "timer" | "assistant",
+  source: "manual" | "timer" | "assistant" | "calendar",
+  link?: EntryCalendarLink,
 ): Promise<Result<{ entry: Entry }>> {
   // An imported entry over one day (migration 0011) may keep a duration up to one week when it is
   // edited. Every other entry, and every new one, stays within one day.
@@ -79,9 +81,16 @@ export async function writeEntry(
 
   const { data, error } = await ctx.supabase
     .from("time_entries")
-    .insert({ ...row, source })
+    .insert({
+      ...row,
+      source,
+      ...(link
+        ? { calendar_id: link.calendarId, calendar_event_id: link.eventId, calendar_starts_at: link.startsAt, calendar_ends_at: link.endsAt }
+        : {}),
+    })
     .select(ENTRY_COLUMNS)
     .returns<EntryRow[]>();
+  if (error?.code === "23505" && link) return { ok: false, error: "This calendar event is already logged." };
   if (error) return { ok: false, error: friendlyDbError(error, "The entry could not be saved. Try again.") };
   if (!data || data.length === 0) return { ok: false, error: "The entry could not be saved. Try again." };
   return { ok: true, entry: toEntry(data[0], ctx.workspace.timezone) };

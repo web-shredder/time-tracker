@@ -1043,3 +1043,31 @@
 .chip[data-long] {
   cursor: pointer;
 }
+
+/* An entry whose calendar event moved: a small clock glyph in the block, and a notice in the dialog. */
+.blockChanged {
+  flex: none;
+  margin-left: auto;
+  opacity: 0.8;
+}
+
+.changeNotice {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-ui);
+  background: var(--accent-faint);
+  color: var(--text);
+}
+
+.changeNotice svg {
+  margin-top: 2px;
+  color: var(--accent-text);
+}
+
+.changeActions {
+  grid-column: 2;
+  display: flex;
+  gap: var(--space-2);
+}

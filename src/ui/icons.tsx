@@ -5,6 +5,8 @@
 import type { LucideIcon, LucideProps } from "lucide-react";
 import {
   GripVertical,
+  ServerCog,
+  UserX,
   Tag,
   UsersRound,
   ListTree,
@@ -66,6 +68,9 @@ import {
   CircleDashed,
   ChartLine,
   Globe,
+  CalendarDays,
+  EyeOff,
+  Ban,
 } from "lucide-react";
 
 function make(Glyph: LucideIcon, defaultSize = 16) {
@@ -145,3 +150,12 @@ export const IconGroups = make(Tag);
 export const IconAddTeam = make(UsersRound);
 export const IconDrag = make(GripVertical);
 export const IconTree = make(ListTree);
+
+/* Google Calendar suggestions */
+export const IconCalendarEvent = make(CalendarDays);
+/** "Not work": hide one calendar event. */
+export const IconNotWork = make(EyeOff);
+/** "Never suggest events named ...". */
+export const IconNeverSuggest = make(Ban);
+export const IconInstallation = make(ServerCog);
+export const IconDeleteAccount = make(UserX);

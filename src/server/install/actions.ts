@@ -1,0 +1,41 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { fail, type Result } from "@/server/act";
+
+// The Installation page's actions. Each calls a database function with the caller's own session;
+// the function checks the caller's confirmed address against app.install_admins (migration 0040).
+
+async function call(fn: string, args: Record<string, unknown>): Promise<Result> {
+  const db = await createServerSupabase();
+  const { error } = await db.rpc(fn, args);
+  if (error) {
+    if (["42501", "22023", "23505", "P0001"].includes(error.code ?? "")) return fail(error.message);
+    console.error("Installation action failed", error.code, error.message);
+    return fail("Could not save the change. Try again.");
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function setCreationMode(mode: "open" | "invite"): Promise<Result> {
+  return call("install_set_creation_mode", { mode });
+}
+
+export async function addCreator(email: string): Promise<Result> {
+  return call("install_add_creator", { email: String(email ?? "") });
+}
+
+export async function removeCreator(email: string): Promise<Result> {
+  return call("install_remove_creator", { email: String(email ?? "") });
+}
+
+export async function createWorkspaceFor(input: { name: string; slug: string; ownerEmail: string; ownerName: string }): Promise<Result> {
+  return call("install_create_workspace", {
+    name: String(input?.name ?? "").trim(),
+    slug: String(input?.slug ?? "").trim().toLowerCase(),
+    owner_email: String(input?.ownerEmail ?? ""),
+    owner_name: String(input?.ownerName ?? ""),
+  });
+}

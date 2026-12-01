@@ -1,0 +1,213 @@
+/*
+  Deletion dialogs, the Settings section and the read-only banner. Plain and exact: one ledger of
+  what is deleted with real counts, one sentence on what is kept, then the typed confirmation.
+  Danger color only on the final button and the banner's soft fill.
+*/
+
+/* What is deleted: label left, count right, hairline rows like the Settings lists. */
+.ledger {
+  display: grid;
+  margin: 0;
+  border-radius: var(--radius-card);
+  background: var(--bg-sunken);
+  padding: var(--space-2) var(--space-5);
+}
+
+.ledgerRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-5);
+  min-height: 36px;
+  padding: var(--space-3) 0;
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+}
+
+.ledgerRow:last-child {
+  box-shadow: none;
+}
+
+.ledgerRow dt {
+  color: var(--text-muted);
+}
+
+.ledgerRow dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.heading {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.text {
+  color: var(--text-muted);
+  max-width: 64ch;
+}
+
+.textStrong {
+  color: var(--text);
+}
+
+.block {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* The sign-in check: a quiet row with its action. */
+.reauth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.reauth p {
+  flex: 1 1 240px;
+  color: var(--text);
+}
+
+/* Two choices for removing a person: radio cards. */
+.choices {
+  display: grid;
+  gap: var(--space-3);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  cursor: pointer;
+}
+
+.choice:has(input:checked) {
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+
+.choice:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.choice input {
+  margin: 3px 0 0;
+  accent-color: var(--text);
+}
+
+.choiceTitle {
+  font-weight: var(--weight-medium);
+}
+
+.choiceText {
+  grid-column: 2;
+  color: var(--text-muted);
+}
+
+/* The workspace list in the account dialog. */
+.places {
+  list-style: none;
+  display: grid;
+  margin: 0;
+  padding: 0;
+}
+
+.place {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4) 0;
+  box-shadow: inset 0 -1px 0 var(--line-grid);
+}
+
+.place:last-child {
+  box-shadow: none;
+}
+
+.placeHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.placeName {
+  font-weight: var(--weight-medium);
+}
+
+.placeRole {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.placeText {
+  color: var(--text-muted);
+}
+
+.placeBlocked {
+  color: var(--danger-text);
+}
+
+.inlineLinks {
+  margin-top: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+
+.link {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--line-strong);
+}
+
+/* The banner on every screen of a workspace scheduled for deletion. */
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  margin-bottom: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--danger-soft);
+  color: var(--text);
+}
+
+.banner p {
+  flex: 1 1 320px;
+}
+
+.bannerStrong {
+  font-weight: var(--weight-medium);
+}
+
+/* Settings: the Delete workspace section sits apart from the others. */
+.dangerSection {
+  margin-top: var(--space-7);
+}
+
+.actionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

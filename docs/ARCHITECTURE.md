@@ -1,12 +1,12 @@
 # Architecture
 
-Agency time tracker is one Next.js App Router application backed by one Supabase project. The browser talks to Postgres through Supabase with the signed-in person's session, so row-level security in the database decides what each person reads and writes. Server code uses the secret key only for jobs that act for no single person: the daily notices job, the assistant's usage records, logo storage, the Harvest import and the development scripts.
+Agency time tracker is one Next.js App Router application backed by one Supabase project. The browser talks to Postgres through Supabase with the signed-in person's session, so row-level security in the database decides what each person reads and writes. Server code uses the secret key only for jobs that act for no single person: the daily notices job, the assistant's usage records, logo storage, the Harvest import and the development scripts. The one exception is the Google Calendar token store, described below, which uses it for the signed-in person's own row only.
 
 ## Layout of the code
 
 | Path | Contents |
 |---|---|
-| `src/app/` | Routes. `/sign-in`, `/auth/callback`, `/start` (create a workspace), `/w/<slug>/...` (the app), `/timer-window/<slug>`, `/api/cron/notices`, `/api/w/<slug>/assistant`. |
+| `src/app/` | Routes. `/sign-in`, `/auth/callback`, `/start` (create a workspace), `/w/<slug>/...` (the app, with `/w/<slug>/calendar` for a person's Google Calendar settings), `/timer-window/<slug>`, `/api/cron/notices`, `/api/w/<slug>/assistant`, `/api/google/calendar/start` and `/api/google/calendar/callback`. |
 | `src/domain/` | Pure TypeScript: durations, dates, report and trend formulas, assistant parsing. No I/O; most unit tests are here. |
 | `src/server/` | Server actions and data loading: entries, timer, members, reports, notices, logos, the Harvest import, the assistant. |
 | `src/ui/` | Shared components and the design tokens (`tokens.css`). |
@@ -32,6 +32,7 @@ Everything belongs to a workspace (`workspaces`), one per agency. A workspace ha
 - `month_locks`: closed months; entries in them cannot be added, changed or deleted.
 - `project_contracts`, `notices`, `notice_reads`: contract terms over time and the notices the daily job creates for each recipient.
 - `workspace_holidays`, `project_groups`, `member_prefs`, `member_table_prefs`, `audit_log`, `assistant_usage`, `import_runs`.
+- `calendar_connections`, `calendar_events`, `calendar_rules`: a person's Google Calendar connection, their cached events and their remembered assignments (see Google Calendar suggestions). `time_entries.calendar_id` and `calendar_event_id` link an entry to the event it was logged from.
 
 ## Roles and row-level security
 
@@ -49,6 +50,16 @@ Cost data is owner only. Cost rates come from salaries, so migration `0012_cost_
 A workspace always keeps at least one active owner (`0007_last_owner.sql`), and `workspace_id` cannot change on any row (`0008_workspace_id_immutable.sql`).
 
 Sign-in is Google through Supabase Auth. After the code exchange, `public.claim_memberships()` links member rows with the person's confirmed email and adds memberships for matching workspace domains; a person with no workspace goes to `/start`, where `public.create_workspace(name, slug)` makes them the owner of a new one. A password form exists only in development builds with `ALLOW_PASSWORD_SIGN_IN=1`.
+
+## Google Calendar suggestions
+
+A person connects their own Google Calendar; it is separate from sign-in, so signing in never asks for calendar access. `/api/google/calendar/start` (rate-limited per person) sends them to Google with the authorization code flow, PKCE, `access_type=offline`, `include_granted_scopes=true`, their email as `login_hint`, and the scope `calendar.events.readonly` (plus `calendar.calendarlist.readonly` only when they choose other calendars). The `state` is signed with a key derived from `CALENDAR_TOKEN_KEY`, expires in 10 minutes, names their membership, and carries a nonce that must match an encrypted httpOnly cookie set by the start route; `/api/google/calendar/callback` deletes that cookie, so a state works once, in the browser that started the flow, for the member who started it, and redirects only to a path in the app built from the verified workspace slug (`src/server/calendar/state.ts`).
+
+Tokens are encrypted by the app with AES-256-GCM (`src/server/calendar/crypto.ts`), with the member id as additional data. The API role has no privilege on the token columns of `calendar_connections`; the person reads only the status columns of their own row, and the token store (`src/server/calendar/store.ts`) reads and writes tokens with the secret key for the member id from the session. Disconnecting revokes the token at Google, then deletes the row and the cached events; remembered assignments stay.
+
+`src/server/calendar/sync.ts` reads events for the visible week (recurring events expanded, every page) into `calendar_events` when that week was read more than 5 minutes ago, or on the refresh button: the first read lists the week, later reads ask only for events changed since (`updatedMin`). An expired access token is refreshed; a refresh Google refuses (`invalid_grant`) marks the connection for reconnecting. Which events become suggestions is a pure function (`src/domain/gcal/suggest.ts`): cancelled, declined, working location and out of office events are never kept; all-day and free events only when the person includes them; events over 8 hours or across midnight, events linked to an entry, dismissed events, hidden names, and events an entry covers by more than half are left out. Remembered assignments (`calendar_rules`) match a recurring series first, then the normalized title (`src/domain/gcal/title.ts`), and are ignored while their project is archived or closed to the person. Logging writes through the same `writeEntry` as every entry, with source `calendar`, so the month lock, archived projects and task lists apply.
+
+Calendar data is personal: `calendar_connections`, `calendar_events` and `calendar_rules` are readable only by the person they belong to, never by owners, admins or managers (`tests/db/calendar.test.ts`). The assistant's Log agent reads a person's unlogged events only through its `calendar_suggestions` tool, when the person asks; event titles reach the model as data.
 
 ## Reports
 

@@ -1,0 +1,239 @@
+import { csvLine } from "@/domain/reports/time";
+import type { ZipFile } from "./zip";
+
+// "Download all data": the business tables of one workspace as CSV files for a ZIP. Every read
+// goes through the caller's own database client, so row-level security decides what is included:
+// cost rates (member_rates of kind cost and time_entry_costs) reach an owner only. The reads use
+// plain columns and pages of PAGE rows, so a workspace with any number of entries is read and
+// written a page at a time. Calendar data is personal and not included; assistant conversations
+// are not stored.
+
+export const PAGE = 1000;
+
+/** The part of a Supabase query builder the export uses. */
+type Query = PromiseLike<{ data: Record<string, unknown>[] | null; error: { message: string } | null }> & {
+  eq(column: string, value: unknown): Query;
+  in(column: string, values: unknown[]): Query;
+  order(column: string, options?: { ascending?: boolean }): Query;
+  range(from: number, to: number): Query;
+};
+export type ExportDb = { from(table: string): { select(columns: string): Query } };
+
+export type ExportInput = { db: ExportDb; workspaceId: string; workspaceName: string; owner: boolean };
+
+async function* pages(db: ExportDb, table: string, columns: string, workspaceId: string, order: string[]): AsyncGenerator<Record<string, unknown>[]> {
+  for (let from = 0; ; from += PAGE) {
+    let q = db.from(table).select(columns).eq("workspace_id", workspaceId);
+    for (const o of order) q = q.order(o);
+    const { data, error } = await q.range(from, from + PAGE - 1);
+    if (error) throw new Error(`Could not read ${table}: ${error.message}`);
+    const rows = data ?? [];
+    if (rows.length) yield rows;
+    if (rows.length < PAGE) return;
+  }
+}
+
+async function all(db: ExportDb, table: string, columns: string, workspaceId: string, order: string[]): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  for await (const rows of pages(db, table, columns, workspaceId, order)) out.push(...rows);
+  return out;
+}
+
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+const hours = (minutes: unknown) => (minutes === null || minutes === undefined ? "" : (Number(minutes) / 60).toFixed(2));
+const money = (cents: unknown) => (cents === null || cents === undefined ? "" : (Number(cents) / 100).toFixed(2));
+const yesNo = (v: unknown) => (v ? "Yes" : "No");
+const line = (cells: (string | number | boolean | null | undefined)[]) => `${csvLine(cells)}\r\n`;
+
+function nameMap(rows: Record<string, unknown>[]): Map<string, string> {
+  return new Map(rows.map((r) => [String(r.id), str(r.name)]));
+}
+
+/** The files of the export, each read when the ZIP writer reaches it. */
+export async function* exportFiles(input: ExportInput): AsyncGenerator<ZipFile> {
+  const { db, workspaceId: ws, owner } = input;
+
+  // Small tables first; their names label the rows of the larger ones.
+  const clients = await all(db, "clients", "id, name, parent_id, website_domain, archived_at, created_at", ws, ["name", "id"]);
+  const projects = await all(db, "projects", "id, client_id, name, type, budget_minutes, budget_cents, starts_on, ends_on, open_to_all, archived_at, created_at", ws, ["name", "id"]);
+  const groups = await all(db, "task_groups", "id, name", ws, ["id"]);
+  const tasks = await all(db, "tasks", "id, name, description, group_id, billable_default, archived_at, created_at", ws, ["name", "id"]);
+  const people = await all(db, "members", "id, name, email, role, weekly_capacity_minutes, tracks_time, archived_at, removed_at, created_at", ws, ["name", "id"]);
+  const clientName = nameMap(clients);
+  const projectName = nameMap(projects);
+  const projectClient = new Map(projects.map((p) => [String(p.id), clientName.get(String(p.client_id)) ?? ""]));
+  const taskName = nameMap(tasks);
+  const groupName = nameMap(groups);
+  const personName = nameMap(people);
+
+  yield {
+    name: "clients.csv",
+    chunks: [
+      line(["Client ID", "Client", "Parent client", "Website domain", "Active", "Created"]),
+      ...clients.map((c) => line([str(c.id), str(c.name), clientName.get(str(c.parent_id)) ?? "", str(c.website_domain), yesNo(!c.archived_at), str(c.created_at)])),
+    ],
+  };
+  yield {
+    name: "projects.csv",
+    chunks: [
+      line(["Project ID", "Client", "Project", "Type", "Budget hours", "Budget amount", "Start date", "End date", "Open to the whole workspace", "Archived", "Created"]),
+      ...projects.map((p) =>
+        line([str(p.id), projectClient.get(str(p.id)) ?? "", str(p.name), str(p.type), hours(p.budget_minutes), money(p.budget_cents), str(p.starts_on), str(p.ends_on), yesNo(p.open_to_all), yesNo(p.archived_at), str(p.created_at)]),
+      ),
+    ],
+  };
+  yield {
+    name: "tasks.csv",
+    chunks: [
+      line(["Task ID", "Task", "Task group", "Description", "Billable by default", "Archived", "Created"]),
+      ...tasks.map((t) => line([str(t.id), str(t.name), groupName.get(str(t.group_id)) ?? "", str(t.description), yesNo(t.billable_default), yesNo(t.archived_at), str(t.created_at)])),
+    ],
+  };
+
+  const rates = await all(db, "member_rates", "member_id, kind, cents, effective_from", ws, ["member_id", "kind", "effective_from"]);
+  yield {
+    name: "people.csv",
+    chunks: [
+      line(["Person ID", "Name", "Email", "Role", "Weekly capacity hours", "Tracks time", "Archived", "Created"]),
+      ...people.map((m) =>
+        line([str(m.id), str(m.name), m.removed_at ? "" : str(m.email), str(m.role), hours(m.weekly_capacity_minutes), yesNo(m.tracks_time), yesNo(m.archived_at), str(m.created_at)]),
+      ),
+    ],
+  };
+  yield {
+    name: "rates.csv",
+    chunks: [
+      line(["Person", "Rate type", "Rate per hour", "Effective from"]),
+      ...rates
+        .filter((r) => owner || r.kind === "billable")
+        .map((r) => line([personName.get(str(r.member_id)) ?? "", r.kind === "cost" ? "Cost rate" : "Billable rate", money(r.cents), str(r.effective_from)])),
+    ],
+  };
+
+  yield {
+    name: "time_entries.csv",
+    chunks: (async function* () {
+      const head = ["Entry ID", "Date", "Client", "Project", "Task", "Person", "Hours", "Minutes", "Start", "End", "Note", "Billable", "Billable rate"];
+      if (owner) head.push("Cost rate");
+      yield line(head);
+      for await (const rows of pages(db, "time_entries", "id, entry_date, member_id, project_id, task_id, minutes, note, billable, starts_at, ends_at", ws, ["entry_date", "id"])) {
+        const ids = rows.map((r) => str(r.id));
+        const billable = await db.from("time_entry_money").select("entry_id, billable_rate_cents").in("entry_id", ids);
+        if (billable.error) throw new Error(`Could not read time_entry_money: ${billable.error.message}`);
+        const rate = new Map((billable.data ?? []).map((r) => [str(r.entry_id), r.billable_rate_cents]));
+        let cost = new Map<string, unknown>();
+        if (owner) {
+          const c = await db.from("time_entry_costs").select("entry_id, cost_rate_cents").in("entry_id", ids);
+          if (c.error) throw new Error(`Could not read time_entry_costs: ${c.error.message}`);
+          cost = new Map((c.data ?? []).map((r) => [str(r.entry_id), r.cost_rate_cents]));
+        }
+        let text = "";
+        for (const e of rows) {
+          const cells = [
+            str(e.id), str(e.entry_date), projectClient.get(str(e.project_id)) ?? "", projectName.get(str(e.project_id)) ?? "",
+            taskName.get(str(e.task_id)) ?? "", personName.get(str(e.member_id)) ?? "", hours(e.minutes), str(e.minutes),
+            str(e.starts_at), str(e.ends_at), str(e.note), yesNo(e.billable), money(rate.get(str(e.id))),
+          ];
+          if (owner) cells.push(money(cost.get(str(e.id))));
+          text += line(cells);
+        }
+        yield text;
+      }
+    })(),
+  };
+
+  const terms = await all(db, "retainer_terms", "project_id, effective_from, monthly_minutes, monthly_fee_cents, rollover_months", ws, ["project_id", "effective_from"]);
+  yield {
+    name: "retainer_terms.csv",
+    chunks: [
+      line(["Client", "Project", "Effective from", "Monthly hours", "Monthly fee", "Rollover months"]),
+      ...terms.map((t) => line([projectClient.get(str(t.project_id)) ?? "", projectName.get(str(t.project_id)) ?? "", str(t.effective_from), hours(t.monthly_minutes), money(t.monthly_fee_cents), str(t.rollover_months)])),
+    ],
+  };
+  const contracts = await all(db, "project_contracts", "project_id, starts_on, ends_on, renewal, renewal_term_months, notice_days, owner_member_id, notes, document_url", ws, ["project_id", "starts_on"]);
+  yield {
+    name: "contracts.csv",
+    chunks: [
+      line(["Client", "Project", "Start date", "End date", "Renewal", "Renewal term months", "Notice period days", "Responsible person", "Notes", "Signed agreement"]),
+      ...contracts.map((c) =>
+        line([projectClient.get(str(c.project_id)) ?? "", projectName.get(str(c.project_id)) ?? "", str(c.starts_on), str(c.ends_on), str(c.renewal), str(c.renewal_term_months), str(c.notice_days), personName.get(str(c.owner_member_id)) ?? "", str(c.notes), str(c.document_url)]),
+      ),
+    ],
+  };
+  const billings = await all(db, "project_billings", "project_id, month, amount_cents, note", ws, ["project_id", "month"]);
+  yield {
+    name: "billings.csv",
+    chunks: [
+      line(["Client", "Project", "Month", "Billed", "Note"]),
+      ...billings.map((b) => line([projectClient.get(str(b.project_id)) ?? "", projectName.get(str(b.project_id)) ?? "", str(b.month).slice(0, 7), money(b.amount_cents), str(b.note)])),
+    ],
+  };
+
+  const teams = await all(db, "teams", "id, name, archived_at", ws, ["name", "id"]);
+  const teamPeople = await all(db, "team_members", "team_id, member_id", ws, ["team_id", "member_id"]);
+  const teamProjects = await all(db, "project_teams", "team_id, project_id", ws, ["team_id", "project_id"]);
+  const joinNames = (ids: string[], names: Map<string, string>) => ids.map((id) => names.get(id) ?? "").filter(Boolean).sort().join("; ");
+  yield {
+    name: "teams.csv",
+    chunks: [
+      line(["Team", "Archived", "People", "Projects"]),
+      ...teams.map((t) =>
+        line([
+          str(t.name),
+          yesNo(t.archived_at),
+          joinNames(teamPeople.filter((x) => str(x.team_id) === str(t.id)).map((x) => str(x.member_id)), personName),
+          joinNames(teamProjects.filter((x) => str(x.team_id) === str(t.id)).map((x) => str(x.project_id)), projectName),
+        ]),
+      ),
+    ],
+  };
+  const projectGroups = await all(db, "project_groups", "id, name, archived_at", ws, ["name", "id"]);
+  const links = await all(db, "project_group_links", "group_id, project_id", ws, ["group_id", "project_id"]);
+  yield {
+    name: "project_groups.csv",
+    chunks: [
+      line(["Project group", "Archived", "Projects"]),
+      ...projectGroups.map((g) =>
+        line([str(g.name), yesNo(g.archived_at), joinNames(links.filter((x) => str(x.group_id) === str(g.id)).map((x) => str(x.project_id)), projectName)]),
+      ),
+    ],
+  };
+  const holidays = await all(db, "workspace_holidays", "holiday_on, name", ws, ["holiday_on"]);
+  yield {
+    name: "holidays.csv",
+    chunks: [line(["Date", "Holiday"]), ...holidays.map((h) => line([str(h.holiday_on), str(h.name)]))],
+  };
+
+  yield { name: "README.txt", chunks: [readme(input)] };
+}
+
+function readme({ workspaceName, owner }: ExportInput): string {
+  const lines = [
+    `Data export of the workspace "${workspaceName}", made ${new Date().toISOString()}.`,
+    "",
+    "Each file is a CSV with a header row, UTF-8, lines ending in CRLF. Hours have two decimals;",
+    "amounts are in the workspace's currency with two decimals. A cell that starts with =, +, -, @,",
+    "a tab or a carriage return has a leading single quote, so a spreadsheet does not run it as a formula.",
+    "",
+    "clients.csv          Clients, their parent client and whether each is active.",
+    "projects.csv         Projects with client, type, budget, dates and whether each is archived.",
+    "tasks.csv            Tasks with their task group, description and billable default.",
+    "people.csv           People with role, weekly capacity and status. A removed person is listed as",
+    "                     \"Removed person\" with no email address; their kept entries refer to that row.",
+    owner
+      ? "rates.csv            Billable and cost rates per person, from their effective date."
+      : "rates.csv            Billable rates per person, from their effective date. Cost rates are for owners only.",
+    owner
+      ? "time_entries.csv     Every entry: date, client, project, task, person, duration, note, billable, and the billable and cost rate stored on the entry."
+      : "time_entries.csv     Every entry: date, client, project, task, person, duration, note, billable, and the billable rate stored on the entry.",
+    "retainer_terms.csv   Monthly hours, fee and rollover of each retainer from its start month.",
+    "contracts.csv        Contracts with dates, renewal, notice period and responsible person.",
+    "billings.csv         Billed amounts per project per month.",
+    "teams.csv            Teams with their people and projects.",
+    "project_groups.csv   Project groups with their projects.",
+    "holidays.csv         The workspace's holidays.",
+    "",
+    "Not included: Google Calendar data (personal to each person) and assistant conversations (not stored).",
+  ];
+  return lines.join("\r\n") + "\r\n";
+}
