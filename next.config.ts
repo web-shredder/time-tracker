@@ -33,6 +33,8 @@ const nextConfig: NextConfig = {
   // only the functions that draw a PDF carry them.
   outputFileTracingIncludes: {
     "/api/cron/invoices": ["./src/server/documents/fonts/*.ttf"],
+    // The demo refresh draws the sample receipt (src/server/demo/billing.ts).
+    "/api/cron/demo": ["./src/server/documents/fonts/*.ttf"],
     "/api/w/[slug]/documents/[kind]/[id]/pdf": ["./src/server/documents/fonts/*.ttf"],
     "/invoice/[token]/pdf": ["./src/server/documents/fonts/*.ttf"],
     "/estimate/[token]/pdf": ["./src/server/documents/fonts/*.ttf"],

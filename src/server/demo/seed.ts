@@ -16,6 +16,8 @@ import { addMonths, monthOf } from "@/domain/reports/dates";
 import { kindOfProjectType, STANDARD_TASKS, standardSortOrder, standardTasksOf } from "@/domain/tasks/standard";
 import { todayIn } from "@/domain/week";
 import { addDays, zonedToUtc } from "@/domain/zoned";
+import { clearBilling } from "@/server/invoicing/sample-writer";
+import { seedDemoBilling, type DemoBillingResult } from "./billing";
 
 // Writes the public demo's sample data (src/domain/demo/sample.ts) with the secret key: the
 // workspace with slug "demo", its people, clients, projects, tasks, teams and groups (matched by
@@ -33,6 +35,7 @@ export type DemoSeedResult = {
   hours: number;
   usage: number;
   notices: number;
+  billing: DemoBillingResult;
 };
 
 type Db = SupabaseClient;
@@ -131,8 +134,11 @@ export async function seedDemo(db: Db, opts: { today?: string; log?: (line: stri
     tasks.set(t.name, row.id);
   }
 
-  // The dated rows go first, so nothing below runs into a closed month or an old budget.
+  // The dated rows go first, so nothing below runs into a closed month or an old budget. The
+  // invoices go before the billed amounts: deleting them takes their invoiced amounts out of the
+  // project months, which a delete of project_billings alone keeps.
   must(await db.from("month_locks").delete().eq("workspace_id", wsId), "reopen the months");
+  await clearBilling(db, wsId);
   for (const table of ["audit_log", "time_entries", "timers", "usage_entries", "project_billings", "project_contracts", "notices", "retainer_terms", "workspace_holidays", "model_prices"]) {
     must(await db.from(table).delete().eq("workspace_id", wsId), `clear ${table}`);
   }
@@ -292,6 +298,9 @@ export async function seedDemo(db: Db, opts: { today?: string; log?: (line: stri
     must(await db.from("project_group_links").insert(g.projects.map((k) => ({ group_id: group.id, project_id: projects.get(k)!, workspace_id: wsId }))), `fill group ${g.name}`);
   }
 
+  // Invoices, estimates and expenses, after the entries and billed amounts they draw on.
+  const billing = await seedDemoBilling(db, { wsId, today, plan, clients, projects, people });
+
   // Notices from the contracts and budgets, as the daily job makes them; never emailed.
   must(await db.rpc("run_contract_notices", { p_ws: wsId, p_today: today, p_dry_run: false }), "make the contract notices");
   must(await db.rpc("run_project_budget_notices", { p_ws: wsId, p_today: today, p_dry_run: false }), "make the budget notices");
@@ -316,5 +325,6 @@ export async function seedDemo(db: Db, opts: { today?: string; log?: (line: stri
     hours: Math.round(minutes / 60),
     usage: plan.usage.length,
     notices: noticeCount ?? 0,
+    billing,
   };
 }
