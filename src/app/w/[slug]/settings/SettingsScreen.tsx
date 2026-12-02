@@ -125,7 +125,7 @@ export function SettingsScreen({
           </div>
         </Section>
         {modules ? (
-          <Section title="Modules" note="Optional parts of the app. Each is off until an owner or admin turns it on.">
+          <Section title="Modules" id="modules" note="Optional parts of the app. Each is off until an owner or admin turns it on.">
             <ModulesSection slug={slug} canEdit={canEdit} modules={modules} />
           </Section>
         ) : null}
@@ -425,9 +425,9 @@ function AssistantLimit({ slug, assistant }: { slug: string; assistant: { spentC
   );
 }
 
-function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+function Section({ title, note, id, children }: { title: string; note?: string; id?: string; children: ReactNode }) {
   return (
-    <section className={styles.section}>
+    <section className={styles.section} id={id}>
       <div className={styles.sectionHead}>
         <h2 className={styles.sectionTitle}>{title}</h2>
         {note ? <p className={styles.note}>{note}</p> : null}

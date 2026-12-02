@@ -393,6 +393,41 @@
   flex: none;
 }
 
+/* "Other Features": a row that opens the optional modules' sections beneath it. */
+.navLink[data-group] {
+  width: 100%;
+  text-align: start;
+}
+
+.groupChevron {
+  flex: none;
+  margin-inline-start: auto;
+  transition: transform var(--duration-fast) var(--ease);
+}
+
+.navLink[aria-expanded="true"] > .groupChevron {
+  transform: rotate(180deg);
+}
+
+.navSub {
+  list-style: none;
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  padding-inline-start: var(--space-4);
+}
+
+.navSub[hidden] {
+  display: none;
+}
+
+.offTag {
+  margin-inline-start: auto;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+}
+
 .navFoot {
   margin-top: auto;
 }

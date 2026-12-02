@@ -36,6 +36,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
+  LayoutGrid,
   Clock,
   Copy,
   CopyPlus,
@@ -198,6 +199,7 @@ export const IconForecast = make(CalendarRange);
 export const IconResendInvite = make(MailPlus);
 
 // Invoices, estimates and expenses.
+export const IconFeatures = make(LayoutGrid);
 export const IconInvoices = make(ReceiptText);
 export const IconEstimates = make(FilePen);
 export const IconExpenses = make(Receipt);
