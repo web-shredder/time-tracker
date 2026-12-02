@@ -79,6 +79,21 @@ The interface uses one word for each thing, and the same word on each screen. Wr
 | Markup | The percent added to AI cost to give the billable amount of AI usage on a billable task. Empty: AI usage is not billed. | Field "Markup on AI cost" | margin (that is fees minus cost), surcharge |
 | API token | A secret an owner or admin creates for scripts and agents to post AI usage. Shown once; the tracker keeps only a hash. Stops working when revoked or when its creator is no longer an owner or admin. | Settings "API tokens"; "Create token", "Revoke token", "Copy token"; columns "Created by", "Last used" | API key, secret key, password, personal access token (that is Asana's) |
 
+## Invoicing terms
+
+Invoices, Estimates and Expenses are optional modules (added 2026-12-01). With a module off, none of its words appear.
+
+| Term | Means | Use | Do not use |
+|---|---|---|---|
+| Module | An optional part of the app that an owner or admin turns on for the workspace: Invoices, Estimates or Expenses. Off by default. | Settings section "Modules"; switch labels "Invoices", "Estimates", "Expenses" | feature, add-on, plugin |
+| Invoice | A bill sent to a client, with a number, lines, a due date and a state. Once sent, its amount for a project and month is that project's revenue for the month. | "New invoice", "Send invoice", "Send again", "Record payment"; states "Draft", "Sent", "Overdue", "Paid", "Written off" | bill, statement, receipt |
+| Estimate (document) | A price sent to a client to accept or decline online, turned into an invoice or a project. In the navigation and its own screens it is "Estimate"; beside Asana task hours or the Standard hourly rate for estimates, call it "estimate for a client". | "New estimate", "Send estimate", "Accept estimate", "Decline", "Make invoice", "Make project" | quote, proposal, bid |
+| Expense | Money a person spent for a project, with a category, a date, an amount and an optional receipt, billable or not. | "Add expense", "Edit expense"; column "Billable", "Receipt" | cost (that is pay times hours), charge, purchase |
+| Uninvoiced | Billable work on no invoice to today: hourly time at rate, retainer months with time and no billed amount, the unbilled part of a fixed fee, and billable expenses. | Tab "Uninvoiced"; column "To invoice" | unbilled, outstanding (that is unpaid invoices) |
+| Invoiced (marker) | The icon on a Billing cell or an entry that a sent invoice decides. Change the amount on the invoice. | Icon with tooltip "From sent invoices"; entry note "Billed on INV-1041" | locked, final |
+| Payment | Money a client paid against an invoice, recorded by a person. The app does not take payments. | "Record payment", "Delete payment"; column "Paid" | charge, transaction, collect |
+| Public link | The private web address of one invoice or estimate that the client opens without signing in. | "Copy link", "Make a new link" | share link, portal |
+
 ## Rules for interface strings
 
 - American English.

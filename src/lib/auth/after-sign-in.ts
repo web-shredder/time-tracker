@@ -1,5 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cookies } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
+import { DEMO_COOKIE } from "../demo/token";
 import { safeNext } from "../safe-next";
 
 /**
@@ -12,6 +15,14 @@ export async function afterSignIn(
   userId: string,
   next: string | null | undefined,
 ): Promise<string> {
+  // Signing in replaces a visit to the public demo: its cookie goes, so the demo's pages no longer
+  // open as the demo in this browser.
+  try {
+    (await cookies()).delete(DEMO_COOKIE);
+  } catch (error) {
+    unstable_rethrow(error);
+    // Outside a request that can set cookies (tests).
+  }
   const { error } = await supabase.rpc("claim_memberships");
   if (error) throw new Error(`Could not link memberships: ${error.message}`);
 

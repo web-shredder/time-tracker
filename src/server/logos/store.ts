@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { createServiceSupabase } from "@/lib/supabase/service";
+import { assertNotDemo } from "@/server/demo/guard";
 import { LOGO_BUCKET, LOGO_PATH, logoUrl } from "./url";
 
 export { logoUrl };
@@ -14,6 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  * and returns its path. Callers check the person's role and the row's workspace first.
  */
 export async function storeLogo(workspaceId: string, file: LogoFile): Promise<string> {
+  await assertNotDemo();
   if (!UUID.test(workspaceId)) throw new Error("storeLogo: bad workspace id");
   const path = `${workspaceId}/${randomUUID()}.${file.ext}`;
   if (!LOGO_PATH.test(path)) throw new Error("storeLogo: bad extension");

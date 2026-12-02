@@ -1,5 +1,6 @@
 "use server";
 
+import { refuseDemo } from "@/server/demo/guard";
 import { refresh } from "next/cache";
 import { getSession, type Role } from "@/lib/session";
 import { parseHours } from "@/domain/money";
@@ -28,6 +29,8 @@ export async function inviteMember(
   name: string,
   role: Role,
 ): Promise<Result<{ id: string; invitation: InvitationOutcome }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   const address = typeof email === "string" ? email.trim().toLowerCase() : "";
@@ -67,6 +70,8 @@ async function ownName(ctx: Ctx): Promise<string> {
  * once per person per 10 minutes and 20 per workspace per day (src/server/invitations/send.ts).
  */
 export async function resendInvitation(slug: string, memberId: string): Promise<Result<{ invitation: InvitationOutcome }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   if (!isId(memberId)) return fail("Choose a person.");

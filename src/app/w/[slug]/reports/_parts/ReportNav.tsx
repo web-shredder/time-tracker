@@ -21,18 +21,27 @@ const REPORTS: { key: string; label: string; manager: boolean; admin?: boolean }
   { key: "billing", label: "Billing", manager: true, admin: true },
 ];
 
+// Expenses by person, project, category or client: owner, admin and managers, while the Expenses
+// module is on. Kept out of REPORTS so reportsFor and the list with the module off stay as they were.
+const EXPENSES_REPORT = { key: "expenses", label: "Expenses" };
+// Invoiced, collected and outstanding: owner and admin, while the Invoices module is on.
+const INVOICES_REPORT = { key: "invoices", label: "Invoices" };
+
 /** Which reports a role opens: a member opens Time, Capacity and Trends (their own row). */
 export function reportsFor(role: Role): string[] {
   return REPORTS.filter((r) => (!r.manager || role !== "member") && (!r.admin || role === "owner" || role === "admin")).map((r) => r.key);
 }
 
 /** The reports' sub-navigation: a segmented row of links, the current one raised (Trends included). */
-export function ReportNav({ slug, role }: { slug: string; role: Role }) {
+export function ReportNav({ slug, role, expenses = false, invoices = false }: { slug: string; role: Role; expenses?: boolean; invoices?: boolean }) {
   const pathname = usePathname();
   const allowed = reportsFor(role);
+  const shown: { key: string; label: string }[] = REPORTS.filter((r) => allowed.includes(r.key));
+  if (expenses && role !== "member") shown.push(EXPENSES_REPORT);
+  if (invoices && (role === "owner" || role === "admin")) shown.push(INVOICES_REPORT);
   return (
     <nav className={styles.subnav} aria-label="Reports">
-      {REPORTS.filter((r) => allowed.includes(r.key)).map((r) => {
+      {shown.map((r) => {
         const href = `/w/${slug}/reports/${r.key}`;
         const current = pathname === href || pathname?.startsWith(`${href}/`);
         return (

@@ -2,6 +2,8 @@
 // date-times, times of day like "9:30am", hours, and bodies sent as JSON or as form fields. Every
 // parser bounds its input and returns a plain message for a 422.
 
+import { blank } from "./errors";
+
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const ok = <T>(value: T): Parsed<T> => ({ ok: true, value });
@@ -106,9 +108,11 @@ export function parseMoney(value: unknown, what: string): Parsed<number> {
 }
 
 export function parseString(value: unknown, what: string, max: number, opts: { allowEmpty?: boolean } = {}): Parsed<string> {
+  // An absent or empty required string gets Harvest's wording: "Name can't be blank".
+  if ((value === undefined || value === null) && !opts.allowEmpty) return no(blank([what]));
   if (typeof value !== "string") return no(`${what} must be a string`);
   const v = value.trim();
-  if (!opts.allowEmpty && v === "") return no(`${what} can't be blank`);
+  if (!opts.allowEmpty && v === "") return no(blank([what]));
   if (v.length > max) return no(`${what} is too long (maximum is ${max} characters)`);
   return ok(v);
 }
@@ -173,3 +177,21 @@ export function fromForm(entries: Iterable<[string, string]>): Record<string, un
 export const hoursOf = (minutes: number) => Math.round((minutes / 60) * 100) / 100;
 /** Dollars from cents, or null. */
 export const dollarsOf = (cents: number | null | undefined) => (cents === null || cents === undefined ? null : Math.round(Number(cents)) / 100);
+
+// Query filters, read as Harvest reads them (compared side by side on 2026-12-01): a boolean filter
+// other than true or false is ignored; an id filter that is not an integer matches nothing; a date
+// may be sent as a date-time, whose date is used.
+
+/** true or false; any other value (1, 0, yes) means the filter is not applied. */
+export function queryBool(value: string | null): boolean | null {
+  if (value === null) return null;
+  const v = value.trim().toLowerCase();
+  return v === "true" ? true : v === "false" ? false : null;
+}
+
+/** A date filter: YYYY-MM-DD, YYYYMMDD, or an ISO 8601 date-time whose date is used. */
+export function queryDate(value: string): Parsed<string> {
+  const v = value.trim();
+  const m = /^(\d{4}-\d{2}-\d{2})T[\d:.]+(Z|[+-]\d{2}:?\d{2})?$/.exec(v);
+  return parseDate(m ? m[1] : v, "date");
+}

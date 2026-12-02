@@ -1,0 +1,106 @@
+/* The Invoices list: the open and overdue figures with the aging of open invoices, then the table. */
+
+.stack {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 180px) minmax(0, 180px) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: stretch;
+}
+
+.figureBox,
+.aging {
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.figureBox {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+}
+
+.figureLabel,
+.agingLabel {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.figure {
+  font-family: var(--font-display);
+  font-weight: var(--weight-heading);
+  font-size: var(--text-figure);
+  line-height: var(--text-figure-lh);
+  letter-spacing: var(--tracking-figure);
+  font-variant-numeric: tabular-nums;
+}
+
+.figure[data-tone="danger"] {
+  color: var(--danger-text);
+}
+
+.figureNote {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.aging {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.agingCell {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  min-width: 0;
+}
+
+.agingValue {
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  min-height: var(--text-sm-lh);
+}
+
+.note {
+  margin: 0;
+  max-width: 760px;
+  color: var(--text-muted);
+}
+
+.error {
+  color: var(--danger-text);
+}
+
+@media (max-width: 1099px) {
+  .summary {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .aging {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 767px) {
+  .aging {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* On a phone the aging card lists only the buckets that hold money. */
+@media (max-width: 767px) {
+  .agingCell:has(.agingValue:empty) {
+    display: none;
+  }
+}

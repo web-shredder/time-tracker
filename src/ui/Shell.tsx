@@ -7,6 +7,12 @@ import {
   IconCheck,
   IconChevronsUpDown,
   IconClients,
+  IconDocs,
+  IconEstimates,
+  IconExpenses,
+  IconInvoices,
+  IconMore,
+  IconOpenExternal,
   IconProjects,
   IconReports,
   IconSettings,
@@ -18,11 +24,15 @@ import {
 import { brand } from "@/brand/config";
 import { Avatar } from "./Avatar";
 import { Logo } from "./Logo";
+import { Tooltip } from "./Tooltip";
 import styles from "./Shell.module.css";
 
 export type ShellRole = "owner" | "admin" | "manager" | "member";
 export type ShellWorkspace = { name: string; slug: string; logoUrl?: string | null };
-export type ShellSection = "time" | "reports" | "projects" | "clients" | "tasks" | "team" | "settings";
+export type ShellSection = "time" | "expenses" | "invoices" | "estimates" | "reports" | "projects" | "clients" | "tasks" | "team" | "settings";
+
+/** The sections of optional modules; shown only when listed in ShellProps.modules. */
+export type ModuleSection = "expenses" | "invoices" | "estimates";
 
 export type ShellProps = {
   workspace: ShellWorkspace;
@@ -46,17 +56,34 @@ export type ShellProps = {
   beforeSignOut?: () => void;
   /** Shown at the top of the content column on every screen, such as a scheduled deletion. */
   banner?: ReactNode;
+  /**
+   * The optional modules' sections this person sees (the module is on and their role may open
+   * it). Without any, the navigation is exactly the app's base list.
+   */
+  modules?: ModuleSection[];
   /** Server action or URL for Sign out. Defaults to a POST to /auth/sign-out. */
   signOutAction?: string | ((formData: FormData) => void | Promise<void>);
+  /** Leaves Sign out out of the account menu (the public demo, where leaving is signing out). */
+  hideSignOut?: boolean;
   children: ReactNode;
 };
 
-type NavItem = { section: ShellSection; label: string; icon: ReactNode; minRole: ShellRole };
+/** The documentation the Docs menu opens, in a new tab. */
+export const DOCS_LINKS: { label: string; href: string }[] = [
+  { label: "Guides", href: "/docs" },
+  { label: "API reference", href: "/docs/api" },
+];
+
+type NavItem = { section: ShellSection; label: string; icon: ReactNode; minRole: ShellRole; module?: true };
 
 const RANK: Record<ShellRole, number> = { member: 0, manager: 1, admin: 2, owner: 3 };
 
 const NAV: NavItem[] = [
   { section: "time", label: "Time", icon: <IconTime className={styles.icon} />, minRole: "member" },
+  // Optional modules: daily input (Expenses) beside Time, then the documents sent to clients.
+  { section: "expenses", label: "Expenses", icon: <IconExpenses className={styles.icon} />, minRole: "member", module: true },
+  { section: "invoices", label: "Invoices", icon: <IconInvoices className={styles.icon} />, minRole: "member", module: true },
+  { section: "estimates", label: "Estimates", icon: <IconEstimates className={styles.icon} />, minRole: "member", module: true },
   { section: "reports", label: "Reports", icon: <IconReports className={styles.icon} />, minRole: "member" },
   { section: "projects", label: "Projects", icon: <IconProjects className={styles.icon} />, minRole: "member" },
   { section: "clients", label: "Clients", icon: <IconClients className={styles.icon} />, minRole: "manager" },
@@ -65,8 +92,17 @@ const NAV: NavItem[] = [
   { section: "settings", label: "Settings", icon: <IconSettings className={styles.icon} />, minRole: "manager" },
 ];
 
-export function navItemsFor(role: ShellRole): ShellSection[] {
-  return NAV.filter((i) => RANK[role] >= RANK[i.minRole]).map((i) => i.section);
+export function navItemsFor(role: ShellRole, modules: ModuleSection[] = []): ShellSection[] {
+  return NAV.filter((i) => RANK[role] >= RANK[i.minRole] && (!i.module || modules.includes(i.section as ModuleSection))).map((i) => i.section);
+}
+
+/**
+ * The phone bottom bar: the whole list while no module adds to it (as before modules existed);
+ * with a module's section, the first four and a More menu for the rest.
+ */
+export function bottomItemsFor(sections: ShellSection[], modules: ModuleSection[] = []): { bar: ShellSection[]; more: ShellSection[] } {
+  if (modules.length === 0 || sections.length <= 5) return { bar: sections, more: [] };
+  return { bar: sections.slice(0, 4), more: sections.slice(4) };
 }
 
 export function Shell({
@@ -84,11 +120,15 @@ export function Shell({
   signOutAction = "/auth/sign-out",
   beforeSignOut,
   banner,
+  modules = [],
+  hideSignOut = false,
   children,
 }: ShellProps) {
   const pathname = usePathname();
   const base = `/w/${workspace.slug}`;
-  const items = NAV.filter((i) => RANK[role] >= RANK[i.minRole]);
+  const visible = navItemsFor(role, modules);
+  const items = NAV.filter((i) => visible.includes(i.section));
+  const bottom = bottomItemsFor(visible, modules);
   const active =
     current ?? items.find((i) => pathname === `${base}/${i.section}` || pathname?.startsWith(`${base}/${i.section}/`))?.section;
 
@@ -140,6 +180,9 @@ export function Shell({
 
         <div className={styles.topEnd}>
           {topEndExtra}
+          <div className={styles.docsTop}>
+            <DocsMenu align="end" iconOnly />
+          </div>
           <Menu
             align="end"
             label="Account"
@@ -154,12 +197,14 @@ export function Shell({
               </span>
             </div>
             {accountItems ? accountItems(styles.menuItem) : null}
-            <form action={signOutAction} method={typeof signOutAction === "string" ? "post" : undefined} onSubmit={() => beforeSignOut?.()}>
-              <button type="submit" role="menuitem" className={styles.menuItem}>
-                <IconSignOut size={16} className={styles.menuIcon} />
-                <span className={styles.menuLabel}>Sign out</span>
-              </button>
-            </form>
+            {hideSignOut ? null : (
+              <form action={signOutAction} method={typeof signOutAction === "string" ? "post" : undefined} onSubmit={() => beforeSignOut?.()}>
+                <button type="submit" role="menuitem" className={styles.menuItem}>
+                  <IconSignOut size={16} className={styles.menuIcon} />
+                  <span className={styles.menuLabel}>Sign out</span>
+                </button>
+              </form>
+            )}
           </Menu>
         </div>
       </header>
@@ -179,6 +224,9 @@ export function Shell({
             </li>
           ))}
         </ul>
+        <div className={styles.navFoot}>
+          <DocsMenu align="start" up />
+        </div>
       </nav>
 
       <main className={styles.main}>
@@ -191,7 +239,7 @@ export function Shell({
       {aside && asideOpen ? <div className={styles.aside}>{aside}</div> : null}
 
       <nav className={styles.bottomBar} aria-label="Main">
-        {items.map((item) => (
+        {items.filter((i) => bottom.bar.includes(i.section)).map((item) => (
           <Link
             key={item.section}
             href={`${base}/${item.section}`}
@@ -202,9 +250,64 @@ export function Shell({
             <span>{item.label}</span>
           </Link>
         ))}
+        {bottom.more.length ? (
+          <Menu
+            align="end"
+            up
+            label="More"
+            triggerClass={styles.bottomLink}
+            trigger={
+              <>
+                <IconMore className={styles.icon} />
+                <span>More</span>
+              </>
+            }
+          >
+            {items
+              .filter((i) => bottom.more.includes(i.section))
+              .map((item) => (
+                <Link
+                  key={item.section}
+                  href={`${base}/${item.section}`}
+                  role="menuitem"
+                  className={styles.menuItem}
+                  aria-current={active === item.section ? "page" : undefined}
+                >
+                  {item.icon}
+                  <span className={styles.menuLabel}>{item.label}</span>
+                </Link>
+              ))}
+          </Menu>
+        ) : null}
         {timerBottom ? timerBottom(styles.bottomLink) : null}
       </nav>
     </div>
+  );
+}
+
+/** Docs: the guides and the API docs, at the foot of the navigation and, on phones, in the top bar. */
+function DocsMenu({ align, up = false, iconOnly = false }: { align: "start" | "end"; up?: boolean; iconOnly?: boolean }) {
+  return (
+    <Menu
+      align={align}
+      up={up}
+      label="Docs"
+      tooltip={iconOnly}
+      triggerClass={iconOnly ? styles.docsIconButton : styles.navLink}
+      trigger={
+        <>
+          <IconDocs className={styles.icon} />
+          {iconOnly ? null : <span>Docs</span>}
+        </>
+      }
+    >
+      {DOCS_LINKS.map((d) => (
+        <a key={d.href} href={d.href} target="_blank" rel="noopener" role="menuitem" className={styles.menuItem} aria-label={`${d.label}, opens in a new tab`}>
+          <span className={styles.menuLabel}>{d.label}</span>
+          <IconOpenExternal className={styles.menuIcon} />
+        </a>
+      ))}
+    </Menu>
   );
 }
 
@@ -213,12 +316,18 @@ function Menu({
   trigger,
   triggerClass,
   align,
+  up = false,
+  tooltip = false,
   children,
 }: {
   label: string;
   trigger: ReactNode;
   triggerClass: string;
   align: "start" | "end";
+  /** Opens above the trigger, for the phone bottom bar. */
+  up?: boolean;
+  /** Shows the label as a tooltip, for an icon-only trigger. */
+  tooltip?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -254,26 +363,35 @@ function Menu({
     };
   }, [open]);
 
+  const button = (
+    <button
+      ref={buttonRef}
+      type="button"
+      className={triggerClass}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      aria-controls={open ? menuId : undefined}
+      aria-label={label}
+      onClick={() => setOpen((o) => !o)}
+    >
+      {trigger}
+    </button>
+  );
   return (
     <div className={styles.menuRoot} ref={rootRef}>
-      <button
-        ref={buttonRef}
-        type="button"
-        className={triggerClass}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        aria-label={label}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {trigger}
-      </button>
+      {tooltip ? (
+        <Tooltip label={label} side="bottom" hidden={open}>
+          {button}
+        </Tooltip>
+      ) : (
+        button
+      )}
       {open ? (
         <div
           id={menuId}
           role="menu"
           aria-label={label}
-          className={`${styles.menu} ${align === "end" ? styles.menuEnd : ""} glass-menu`}
+          className={`${styles.menu} ${align === "end" ? styles.menuEnd : ""} ${up ? styles.menuUp : ""} glass-menu`}
           onClick={(e) => {
             if ((e.target as HTMLElement).closest('[role^="menuitem"]')) setOpen(false);
           }}

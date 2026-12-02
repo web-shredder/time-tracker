@@ -159,3 +159,17 @@
 .cell:focus .standingFigure {
   color: var(--text-muted);
 }
+
+/* A month whose amount comes from sent invoices: read-only here, marked with a small label. */
+.invoiced {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.invoicedMark {
+  flex: none;
+  color: var(--accent);
+}

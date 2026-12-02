@@ -1,7 +1,7 @@
 // Every endpoint of Harvest API v2 and what /api/v2 does with it. This table is the one source for
 // the request router (src/server/harvest-api/dispatch.ts matches requests against it), the OpenAPI
 // document (openapi.ts, served at /api/v2/openapi.json and committed at docs/api/openapi.json), the
-// compatibility matrix (docs/api/COMPATIBILITY.md) and the docs pages under /help/api. A test
+// compatibility matrix (docs/api/COMPATIBILITY.md) and the docs pages under /docs/api. A test
 // fails when a route has no handler or a handler no route, and when the committed files differ
 // from what this table generates.
 
@@ -28,7 +28,7 @@ export type Route = {
   method: "GET" | "POST" | "PATCH" | "DELETE";
   /** Harvest's path, with {name} for each integer in it. */
   path: string;
-  /** The docs page it is listed on: /help/api/<page>. */
+  /** The docs page it is listed on: /docs/api/<page>. */
   page: string;
   summary: string;
   support: Support;
@@ -47,16 +47,15 @@ export type Route = {
 };
 
 const PAGE: Param[] = [
-  { name: "page", type: "integer", text: "The page to return, from 1. Default 1." },
-  { name: "per_page", type: "integer", text: "Records per page, 1 to 2000. Default 2000." },
+  { name: "page", type: "integer", text: "The page to return, from 1. Default 1. A page past the end returns no records." },
+  { name: "per_page", type: "integer", text: "Records per page, 1 to 2000. Default 2000. Another value is refused with 400." },
 ];
-const UPDATED_SINCE: Param = { name: "updated_since", type: "datetime", text: "Only records changed at or after this ISO 8601 date-time." };
-const IS_ACTIVE: Param = { name: "is_active", type: "boolean", text: "true for active records only, false for archived only." };
+const UPDATED_SINCE: Param = { name: "updated_since", type: "datetime", text: "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400." };
+const IS_ACTIVE: Param = { name: "is_active", type: "boolean", text: "true for active records only, false for archived only. Another value is ignored, as in Harvest." };
 
 const NO_INVOICES = "The time tracker has no invoices. Lists are empty, a single record is not found (404), and a write is refused (422).";
 const NO_ESTIMATES = "The time tracker has no estimates. Lists are empty, a single record is not found (404), and a write is refused (422).";
 const NO_EXPENSES = "The time tracker has no expenses. Lists are empty, a single record is not found (404), and a write is refused (422).";
-const NO_CONTACTS = "The time tracker has no client contacts. The list is empty, a single contact is not found (404), and a write is refused (422).";
 const NO_COST = "This API does not return cost rates, for any role or scope: the list is empty, a single rate is not found (404) and a write is refused (403).";
 
 type Def = Omit<Route, "status" | "scope"> & { status?: 200 | 201; scope?: Scope };
@@ -94,16 +93,16 @@ function absent(base: string, page: string, key: string, object: ObjectName, why
 }
 
 const ENTRY_FILTERS: Param[] = [
-  { name: "user_id", type: "integer", text: "Only this person's entries." },
+  { name: "user_id", type: "integer", text: "Only this person's entries. An id that is not an integer matches none." },
   { name: "client_id", type: "integer", text: "Only entries on this client's projects." },
   { name: "project_id", type: "integer", text: "Only entries on this project." },
   { name: "task_id", type: "integer", text: "Only entries on this task." },
   { name: "external_reference_id", type: "string", text: "Only entries attached to this Asana task id." },
-  { name: "is_billed", type: "boolean", text: "true matches no entry: nothing is invoiced here. false matches each entry." },
-  { name: "is_running", type: "boolean", text: "true for running timers only, false for stopped entries only." },
-  { name: "approval_status", type: "string", text: "unsubmitted matches each entry; submitted and approved match none." },
+  { name: "is_billed", type: "boolean", text: "true matches no entry: nothing is invoiced here. false matches each entry. Another value is ignored." },
+  { name: "is_running", type: "boolean", text: "true for running timers only, false for stopped entries only. Another value is ignored." },
+  { name: "approval_status", type: "string", text: "unsubmitted matches each entry; submitted, approved and any other value match none." },
   UPDATED_SINCE,
-  { name: "from", type: "date", text: "Only entries on or after this date." },
+  { name: "from", type: "date", text: "Only entries on or after this date: YYYY-MM-DD, YYYYMMDD or a date-time. Another value is refused with 400." },
   { name: "to", type: "date", text: "Only entries on or before this date." },
 ];
 
@@ -117,8 +116,8 @@ const ENTRY_BODY_COMMON: Param[] = [
 ];
 
 const REPORT_QUERY: Param[] = [
-  { name: "from", type: "date", required: true, text: "The first date, YYYY-MM-DD or YYYYMMDD." },
-  { name: "to", type: "date", required: true, text: "The last date. At most 365 days after from." },
+  { name: "from", type: "date", required: true, text: "The first date, YYYY-MM-DD or YYYYMMDD. Without it the report is refused with 400." },
+  { name: "to", type: "date", required: true, text: "The last date, at most one year after from (400 otherwise). A to before from returns no rows." },
   ...PAGE,
 ];
 
@@ -149,7 +148,12 @@ export const ROUTES: Route[] = [
     { name: "access_roles", type: "string[]", text: "administrator, manager or member." },
     { name: "is_active", type: "boolean", text: "false archives the person; true restores them." },
   ], response: { kind: "object", object: "user" }, handler: "updateUser" }),
-  r({ method: "DELETE", path: "/v2/users/{user_id}", page: "users", summary: "Delete a user", support: "not_supported", scope: "people:write", notes: ["Removing a person is done in the app, which asks whether to keep or delete their time. Archive with is_active false instead."], response: { kind: "empty" }, handler: "unsupportedWrite" }),
+  r({ method: "PATCH", path: "/v2/users/me", page: "users", summary: "Update the token's person", support: "differences", scope: "people:write", notes: ["The update of /v2/users/{user_id} for the token's own person, with the same fields and rules. An owner or admin edits people, themselves included; other roles cannot hold people:write, so their tokens are refused (403). PUT is accepted too, as in Harvest."], body: [
+    { name: "first_name", type: "string", text: "First name." },
+    { name: "last_name", type: "string", text: "Last name." },
+    { name: "weekly_capacity", type: "integer", text: "Weekly capacity in seconds." },
+  ], response: { kind: "object", object: "user" }, handler: "updateMe" }),
+  r({ method: "DELETE", path: "/v2/users/{user_id}", page: "users", summary: "Delete a user", support: "differences", scope: "people:write", notes: ["As in Harvest, only a person with no time entries can be deleted; anyone else is refused (422): archive them with is_active false. Needs an owner or admin token; the app's rules on owners and the last owner apply."], response: { kind: "empty" }, handler: "deleteUser" }),
   r({ method: "GET", path: "/v2/users/{user_id}/billable_rates", page: "billable-rates", summary: "List a user's billable rates", support: "differences", notes: ["Needs rates:read, and an owner, admin or manager token, as in the app."], query: PAGE, response: { kind: "list", key: "billable_rates", object: "billable_rate" }, handler: "listBillableRates" }),
   r({ method: "GET", path: "/v2/users/{user_id}/billable_rates/{billable_rate_id}", page: "billable-rates", summary: "Retrieve a billable rate", support: "differences", response: { kind: "object", object: "billable_rate" }, handler: "getBillableRate" }),
   r({ method: "POST", path: "/v2/users/{user_id}/billable_rates", page: "billable-rates", summary: "Create a billable rate", support: "differences", scope: "people:write", notes: ["start_date is required here: the app keeps rate history from a date and does not replace it."], body: [
@@ -160,7 +164,7 @@ export const ROUTES: Route[] = [
   r({ method: "GET", path: "/v2/users/{user_id}/cost_rates/{cost_rate_id}", page: "billable-rates", summary: "Retrieve a cost rate", support: "not_supported", notes: [NO_COST], response: { kind: "object", object: "cost_rate" }, handler: "notFound" }),
   r({ method: "POST", path: "/v2/users/{user_id}/cost_rates", page: "billable-rates", summary: "Create a cost rate", support: "not_supported", notes: [NO_COST], response: { kind: "empty" }, handler: "forbiddenCost" }),
   r({ method: "GET", path: "/v2/users/{user_id}/project_assignments", page: "users", summary: "List a user's project assignments", support: "differences", notes: ["A member reads only their own."], query: [UPDATED_SINCE, ...PAGE], response: { kind: "list", key: "project_assignments", object: "project_assignment" }, handler: "listProjectAssignments" }),
-  r({ method: "GET", path: "/v2/users/me/project_assignments", page: "users", summary: "List the token person's project assignments", support: "differences", notes: ["Projects open to everyone are listed only where the person is assigned."], query: PAGE, response: { kind: "list", key: "project_assignments", object: "project_assignment" }, handler: "listMyProjectAssignments" }),
+  r({ method: "GET", path: "/v2/users/me/project_assignments", page: "users", summary: "List the token person's project assignments", support: "differences", notes: ["Projects open to everyone are listed only where the person is assigned."], query: [UPDATED_SINCE, ...PAGE], response: { kind: "list", key: "project_assignments", object: "project_assignment" }, handler: "listMyProjectAssignments" }),
   r({ method: "GET", path: "/v2/users/{user_id}/teammates", page: "users", summary: "List a manager's teammates", support: "not_supported", notes: ["The time tracker has teams, not teammates; teams are listed as roles. The list is empty."], query: PAGE, response: { kind: "list", key: "teammates", object: "teammate" }, handler: "emptyList" }),
   r({ method: "PATCH", path: "/v2/users/{user_id}/teammates", page: "users", summary: "Set a manager's teammates", support: "not_supported", notes: ["Use roles (teams) instead."], response: { kind: "empty" }, handler: "unsupportedWrite" }),
 
@@ -176,7 +180,25 @@ export const ROUTES: Route[] = [
     { name: "is_active", type: "boolean", text: "false archives the client and its projects; true restores it." },
   ], response: { kind: "object", object: "client" }, handler: "updateClient" }),
   r({ method: "DELETE", path: "/v2/clients/{client_id}", page: "clients", summary: "Delete a client", support: "not_supported", scope: "clients:write", notes: ["Archive with is_active false. Deleting clients is not offered by the app."], response: { kind: "empty" }, handler: "unsupportedWrite" }),
-  ...absent("/v2/contacts", "clients", "contacts", "contact", NO_CONTACTS, { idName: "contact_id", listQuery: [{ name: "client_id", type: "integer", text: "Only this client's contacts." }, UPDATED_SINCE] }),
+  r({ method: "GET", path: "/v2/contacts", page: "clients", summary: "List contacts", support: "differences", notes: ["Owners, admins and managers; a member is refused (403). A contact has one name and one phone number: first_name is the first word of the name, the phone is phone_office, and phone_mobile and fax are empty. invoice_recipient_status is none: invoice recipients are chosen per client in the app."], query: [{ name: "client_id", type: "integer", text: "Only this client's contacts." }, UPDATED_SINCE, ...PAGE], response: { kind: "list", key: "contacts", object: "contact" }, handler: "listContacts" }),
+  r({ method: "GET", path: "/v2/contacts/{contact_id}", page: "clients", summary: "Retrieve a contact", support: "differences", response: { kind: "object", object: "contact" }, handler: "getContact" }),
+  r({ method: "POST", path: "/v2/contacts", page: "clients", summary: "Create a contact", support: "differences", scope: "clients:write", notes: ["email is required here: the app sends invoices to contacts by email. phone_office, or else phone_mobile, is kept as the one phone number; fax is ignored. A client has one contact per email address."], body: [
+    { name: "client_id", type: "integer", required: true, text: "The client." },
+    { name: "first_name", type: "string", required: true, text: "First name." },
+    { name: "last_name", type: "string", text: "Last name." },
+    { name: "email", type: "string", required: true, text: "Email." },
+    { name: "title", type: "string", text: "Title." },
+    { name: "phone_office", type: "string", text: "Phone number." },
+    { name: "phone_mobile", type: "string", text: "Used when phone_office is not sent." },
+  ], response: { kind: "object", object: "contact" }, handler: "createContact" }),
+  r({ method: "PATCH", path: "/v2/contacts/{contact_id}", page: "clients", summary: "Update a contact", support: "differences", scope: "clients:write", notes: ["Changes first_name, last_name, title, email and the phone number. client_id and fax are ignored: a contact stays with its client."], body: [
+    { name: "first_name", type: "string", text: "First name." },
+    { name: "last_name", type: "string", text: "Last name." },
+    { name: "email", type: "string", text: "Email." },
+    { name: "title", type: "string", text: "Title." },
+    { name: "phone_office", type: "string", text: "Phone number." },
+  ], response: { kind: "object", object: "contact" }, handler: "updateContact" }),
+  r({ method: "DELETE", path: "/v2/contacts/{contact_id}", page: "clients", summary: "Delete a contact", support: "supported", scope: "clients:write", response: { kind: "empty" }, handler: "deleteContact" }),
 
   // Projects
   r({ method: "GET", path: "/v2/projects", page: "projects", summary: "List projects", support: "differences", notes: ["Owners and admins list the whole workspace's projects; a manager the projects they are on; a member is refused (403), as in Harvest.", "A retainer is a project with budget_is_monthly true and its monthly hours as budget. code, notes and tags are empty; cost_budget is null."], query: [IS_ACTIVE, { name: "client_id", type: "integer", text: "Only this client's projects." }, UPDATED_SINCE, ...PAGE], response: { kind: "list", key: "projects", object: "project" }, handler: "listProjects" }),
@@ -223,7 +245,7 @@ export const ROUTES: Route[] = [
   r({ method: "DELETE", path: "/v2/projects/{project_id}/user_assignments/{user_assignment_id}", page: "user-assignments", summary: "Remove a user assignment", support: "differences", scope: "projects:write", notes: ["Allowed when the person has time on the project; their entries stay. A person on the project through a team stays on it."], response: { kind: "empty" }, handler: "deleteUserAssignment" }),
 
   // Task assignments
-  r({ method: "GET", path: "/v2/task_assignments", page: "task-assignments", summary: "List task assignments", support: "differences", notes: ["budget is null; hourly_rate is the project rate. A member is refused (403)."], query: [IS_ACTIVE, UPDATED_SINCE, ...PAGE], response: { kind: "list", key: "task_assignments", object: "task_assignment" }, handler: "listTaskAssignments" }),
+  r({ method: "GET", path: "/v2/task_assignments", page: "task-assignments", summary: "List task assignments", support: "differences", notes: ["budget and hourly_rate are null: a task rate applies to projects billed by task, which the time tracker does not have. A member is refused (403)."], query: [IS_ACTIVE, UPDATED_SINCE, ...PAGE], response: { kind: "list", key: "task_assignments", object: "task_assignment" }, handler: "listTaskAssignments" }),
   r({ method: "GET", path: "/v2/projects/{project_id}/task_assignments", page: "task-assignments", summary: "List a project's task assignments", support: "differences", query: [IS_ACTIVE, UPDATED_SINCE, ...PAGE], response: { kind: "list", key: "task_assignments", object: "task_assignment" }, handler: "listProjectTaskAssignments" }),
   r({ method: "GET", path: "/v2/projects/{project_id}/task_assignments/{task_assignment_id}", page: "task-assignments", summary: "Retrieve a task assignment", support: "differences", response: { kind: "object", object: "task_assignment" }, handler: "getTaskAssignment" }),
   r({ method: "POST", path: "/v2/projects/{project_id}/task_assignments", page: "task-assignments", summary: "Add a task to a project", support: "differences", scope: "projects:write", notes: ["hourly_rate and budget are ignored: rates are set on people and projects."], body: [
@@ -251,7 +273,7 @@ export const ROUTES: Route[] = [
   r({ method: "DELETE", path: "/v2/tasks/{task_id}", page: "tasks", summary: "Delete a task", support: "not_supported", scope: "projects:write", notes: ["Archive with is_active false. Deleting tasks is not offered by the app."], response: { kind: "empty" }, handler: "unsupportedWrite" }),
 
   // Roles (teams)
-  r({ method: "GET", path: "/v2/roles", page: "roles", summary: "List roles", support: "differences", notes: ["Roles are the app's teams. A member is refused (403)."], query: PAGE, response: { kind: "list", key: "roles", object: "role" }, handler: "listRoles" }),
+  r({ method: "GET", path: "/v2/roles", page: "roles", summary: "List roles", support: "differences", notes: ["Roles are the app's teams. A member is refused (403)."], query: [UPDATED_SINCE, ...PAGE], response: { kind: "list", key: "roles", object: "role" }, handler: "listRoles" }),
   r({ method: "GET", path: "/v2/roles/{role_id}", page: "roles", summary: "Retrieve a role", support: "differences", response: { kind: "object", object: "role" }, handler: "getRole" }),
   r({ method: "POST", path: "/v2/roles", page: "roles", summary: "Create a role", support: "differences", scope: "people:write", notes: ["Creates a team. A team gives its people access to the team's projects."], body: [
     { name: "name", type: "string", required: true, text: "The team's name, up to 60 characters." },
@@ -292,7 +314,7 @@ export const ROUTES: Route[] = [
   r({ method: "GET", path: "/v2/reports/time/projects", page: "reports", summary: "Time report by project", support: "differences", report: true, notes: ["scheduled_hours is not included: the time tracker has no forecast schedule."], query: [...REPORT_QUERY, { name: "include_fixed_fee", type: "boolean", text: "Accepted; no effect." }, { name: "include_forecast", type: "boolean", text: "Accepted; no effect." }], response: { kind: "list", key: "results", object: "report_time_project" }, handler: "reportTimeProjects" }),
   r({ method: "GET", path: "/v2/reports/time/tasks", page: "reports", summary: "Time report by task", support: "differences", report: true, query: [...REPORT_QUERY, { name: "include_fixed_fee", type: "boolean", text: "Accepted; no effect." }], response: { kind: "list", key: "results", object: "report_time_task" }, handler: "reportTimeTasks" }),
   r({ method: "GET", path: "/v2/reports/time/team", page: "reports", summary: "Time report by person", support: "differences", report: true, query: [...REPORT_QUERY, { name: "include_fixed_fee", type: "boolean", text: "Accepted; no effect." }, { name: "include_forecast", type: "boolean", text: "Accepted; no effect." }], response: { kind: "list", key: "results", object: "report_time_team" }, handler: "reportTimeTeam" }),
-  r({ method: "GET", path: "/v2/reports/uninvoiced", page: "reports", summary: "Uninvoiced report", support: "differences", report: true, notes: ["Nothing is invoiced here, so uninvoiced hours are the billable hours and the amount is the billable amount. uninvoiced_expenses is 0."], query: [...REPORT_QUERY, { name: "include_fixed_fee", type: "boolean", text: "Accepted; no effect." }], response: { kind: "list", key: "results", object: "report_uninvoiced" }, handler: "reportUninvoiced" }),
+  r({ method: "GET", path: "/v2/reports/uninvoiced", page: "reports", summary: "Uninvoiced report", support: "differences", report: true, notes: ["The time entries this API reports are not invoiced, so uninvoiced hours are the billable hours, the amount is the billable amount and invoiced_amount is 0. uninvoiced_expenses is 0."], query: [...REPORT_QUERY, { name: "include_fixed_fee", type: "boolean", text: "Accepted; no effect." }], response: { kind: "list", key: "results", object: "report_uninvoiced" }, handler: "reportUninvoiced" }),
   r({ method: "GET", path: "/v2/reports/project_budget", page: "reports", summary: "Project budget report", support: "differences", report: true, notes: ["Budgets are in hours. A retainer's budget is its monthly hours and its spent hours are this month's."], query: [...PAGE, IS_ACTIVE], response: { kind: "list", key: "results", object: "report_project_budget" }, handler: "reportProjectBudget" }),
   r({ method: "GET", path: "/v2/reports/expenses/clients", page: "reports", summary: "Expense report by client", support: "not_supported", report: true, notes: [NO_EXPENSES], query: REPORT_QUERY, response: { kind: "list", key: "results", object: "report_time_client" }, handler: "emptyReport" }),
   r({ method: "GET", path: "/v2/reports/expenses/projects", page: "reports", summary: "Expense report by project", support: "not_supported", report: true, notes: [NO_EXPENSES], query: REPORT_QUERY, response: { kind: "list", key: "results", object: "report_time_project" }, handler: "emptyReport" }),

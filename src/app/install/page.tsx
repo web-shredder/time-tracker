@@ -25,7 +25,12 @@ export default async function InstallPage() {
   const { data: isAdmin } = await db.rpc("is_install_admin");
   if (isAdmin !== true) notFound();
 
-  const [overview, workspaces, invitations] = await Promise.all([db.rpc("install_overview"), db.rpc("install_workspaces"), db.rpc("install_invitation_counts")]);
+  const [overview, workspaces, invitations, demo] = await Promise.all([
+    db.rpc("install_overview"),
+    db.rpc("install_workspaces"),
+    db.rpc("install_invitation_counts"),
+    db.rpc("install_public_demo"),
+  ]);
   if (overview.error) throw new Error(`Could not read the installation settings: ${overview.error.message}`);
   if (workspaces.error) throw new Error(`Could not read the workspaces: ${workspaces.error.message}`);
   const o = overview.data as { mode: "open" | "invite"; creators: { email: string; added_at: string }[] };
@@ -37,6 +42,7 @@ export default async function InstallPage() {
       mode={o.mode}
       creators={o.creators.map((c) => c.email)}
       invitationLimit={installationLimit()}
+      demoAvailable={!demo.error}
       invitationDays={((invitations.data ?? []) as Record<string, unknown>[]).map((r) => ({
         workspaceId: String(r.workspace_id),
         workspaceName: String(r.workspace_name),
@@ -51,6 +57,7 @@ export default async function InstallPage() {
           people: Number(w.people),
           entries: Number(w.entries),
           deletionDueAt: (w.deletion_due_at as string | null) ?? null,
+          publicDemo: !demo.error && demo.data === w.id,
         }),
       )}
     />

@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { addCreator, createWorkspaceFor, removeCreator, setCreationMode } from "@/server/install/actions";
+import { addCreator, createWorkspaceFor, removeCreator, setCreationMode, setPublicDemo } from "@/server/install/actions";
 import { Button } from "@/ui/Button";
 import { Field, Input } from "@/ui/Field";
 import { IconButton } from "@/ui/IconButton";
+import { Switch } from "@/ui/Switch";
 import { IconBack, IconClose, IconCopy } from "@/ui/icons";
 import { ToastProvider, useToast } from "@/ui/Toast";
 import { FormError, useRun } from "../w/[slug]/_manage/shared";
@@ -13,7 +14,16 @@ import { suggestSlug } from "../start/slug";
 import { Brand } from "../sign-in/brand";
 import styles from "./install.module.css";
 
-export type InstallWorkspace = { id: string; name: string; createdAt: string; people: number; entries: number; deletionDueAt: string | null };
+export type InstallWorkspace = {
+  id: string;
+  name: string;
+  createdAt: string;
+  people: number;
+  entries: number;
+  deletionDueAt: string | null;
+  /** Open to anyone at /demo, read-only (migration 0057). */
+  publicDemo: boolean;
+};
 
 /** Invitation emails sent by one workspace on one day (UTC), counts only. */
 export type InstallInvitationDay = { workspaceId: string; workspaceName: string; day: string; emails: number };
@@ -27,6 +37,8 @@ type Props = {
   invitationDays: InstallInvitationDay[];
   /** The installation's daily cap on invitation emails. */
   invitationLimit: number;
+  /** The database has the public demo (migration 0057). */
+  demoAvailable: boolean;
 };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -39,7 +51,7 @@ export function InstallScreen(props: Props) {
   );
 }
 
-function Screen({ email, home, mode, creators, workspaces, invitationDays, invitationLimit }: Props) {
+function Screen({ email, home, mode, creators, workspaces, invitationDays, invitationLimit, demoAvailable }: Props) {
   return (
     <div className={styles.page}>
       <header className={styles.top}>
@@ -71,7 +83,10 @@ function Screen({ email, home, mode, creators, workspaces, invitationDays, invit
             <h2 id="workspaces" className={styles.sectionTitle}>
               Workspaces
             </h2>
-            <p className={styles.note}>Counts only. Client names, rates and amounts are not shown here.</p>
+            <p className={styles.note}>
+              Counts only. Client names, rates and amounts are not shown here.
+              {demoAvailable ? " Public demo: anyone can open that workspace at /demo without signing in, read-only. Only a workspace of sample data qualifies." : null}
+            </p>
           </div>
           <div className={styles.sectionBody}>
             <div className={styles.tableWrap}>
@@ -87,6 +102,7 @@ function Screen({ email, home, mode, creators, workspaces, invitationDays, invit
                     </th>
                     <th scope="col">Created</th>
                     <th scope="col">Deletion</th>
+                    {demoAvailable ? <th scope="col">Public demo</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -97,6 +113,11 @@ function Screen({ email, home, mode, creators, workspaces, invitationDays, invit
                       <td className={styles.num}>{w.entries.toLocaleString("en-US")}</td>
                       <td>{day(w.createdAt)}</td>
                       <td>{w.deletionDueAt ? `Scheduled for ${day(w.deletionDueAt)}` : "Not scheduled"}</td>
+                      {demoAvailable ? (
+                        <td>
+                          <PublicDemoSwitch workspace={w} />
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
@@ -156,6 +177,21 @@ function Screen({ email, home, mode, creators, workspaces, invitationDays, invit
         </section>
       </main>
     </div>
+  );
+}
+
+function PublicDemoSwitch({ workspace }: { workspace: InstallWorkspace }) {
+  const { run, pending } = useRun();
+  return (
+    <Switch
+      checked={workspace.publicDemo}
+      disabled={pending}
+      label={`${workspace.name} is the public demo`}
+      text={workspace.publicDemo ? "On" : "Off"}
+      onChange={(on) =>
+        run(() => setPublicDemo(workspace.id, on), { success: on ? `${workspace.name} is the public demo.` : "The public demo is off." })
+      }
+    />
   );
 }
 

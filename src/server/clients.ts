@@ -1,5 +1,6 @@
 "use server";
 
+import { refuseDemo } from "@/server/demo/guard";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { refresh, revalidatePath } from "next/cache";
 import { fetchSiteIcon } from "./logos/fetch-icon";
@@ -115,6 +116,8 @@ export async function setClientWebsite(
   clientId: string,
   domain: string | null,
 ): Promise<Result<{ domain: string | null; logo: boolean; logoUrl: string | null }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "manager");
   if (!c.ok) return c;
   if (!isId(clientId)) return fail("Choose a client.");
@@ -183,6 +186,8 @@ export async function uploadClientLogo(
   clientId: string,
   formData: FormData,
 ): Promise<Result<{ logoUrl: string }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "manager");
   if (!c.ok) return c;
   if (!isId(clientId)) return fail("Choose a client.");
@@ -207,6 +212,8 @@ export async function uploadClientLogo(
 
 /** Removes the client's logo, fetched or uploaded. The client then shows its initial. */
 export async function removeClientLogo(slug: string, clientId: string): Promise<Result> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "manager");
   if (!c.ok) return c;
   if (!isId(clientId)) return fail("Choose a client.");

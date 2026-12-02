@@ -2,7 +2,7 @@ import { OBJECTS, type ObjectName } from "@/domain/harvest-api/fields";
 import { HARVEST_SHAPES } from "@/domain/harvest-api/harvest-shapes.fixture";
 import { ROUTES, type Param, type Route } from "@/domain/harvest-api/routes";
 
-// The API docs pages under /help/api. The topic pages are written here; each object page lists the
+// The API docs pages under /docs/api. The topic pages are written here; each object page lists the
 // endpoints and fields from the route table and fields.ts, the same source as the router and the
 // OpenAPI document, so a page cannot describe an endpoint the API does not serve. Examples use
 // invented data. Text follows the help pages' wording rules (api-docs.test.ts).
@@ -34,7 +34,7 @@ const TOPICS: ApiPage[] = [
   {
     slug: "authentication",
     title: "Authentication",
-    description: "Send a workspace API token and the account id with each request.",
+    description: "Send a token and your account id with each request, and choose what each token may change.",
     sections: [
       {
         id: "headers",
@@ -46,7 +46,7 @@ const TOPICS: ApiPage[] = [
             "Harvest-Account-Id: the account id shown on the same page. The workspace slug works too.",
             "User-Agent: the name of your application and a contact, such as MyApp (admin@example.com). A request without it is refused with 400.",
           ),
-          code(`curl "{base}/users/me" \\\n  -H "Authorization: Bearer $TOKEN" \\\n  -H "Harvest-Account-Id: $ACCOUNT_ID" \\\n  -H "User-Agent: MyApp (admin@example.com)"`),
+          code(`curl "{base}/api/v2/users/me" \\\n  -H "Authorization: Bearer $TOKEN" \\\n  -H "Harvest-Account-Id: $ACCOUNT_ID" \\\n  -H "User-Agent: MyApp (admin@example.com)"`),
         ],
       },
       {
@@ -89,13 +89,13 @@ const TOPICS: ApiPage[] = [
   {
     slug: "pagination",
     title: "Pagination",
-    description: "Lists return pages of up to 2000 records, with links to the next page.",
+    description: "Read a long list page by page, up to 2000 records at a time, by following the next link.",
     sections: [
       {
         id: "parameters",
         title: "Parameters",
         blocks: [
-          p("page is the page to return, from 1. per_page is the number of records per page, from 1 to 2000, with 2000 when it is left out. A per_page outside that range is refused with 422."),
+          p("page is the page to return, from 1. per_page is the number of records per page, from 1 to 2000, with 2000 when it is left out. A bad value is refused with 400 and Harvest's message: Invalid per_page parameter: must be from 1 to 2000, Invalid per_page parameter: must be an integer, Invalid page parameter: must be greater than 0, or Invalid page parameter: must be an integer. A page past the end returns no records, with previous_page set to the last page."),
         ],
       },
       {
@@ -113,10 +113,11 @@ const TOPICS: ApiPage[] = [
               ["next_page", "integer or null", "The next page number, or null on the last page."],
               ["previous_page", "integer or null", "The previous page number, or null on the first page."],
               ["page", "integer", "This page."],
-              ["links", "object", "first, next, previous and last: addresses of those pages, with the request's filters. next and previous are null where there is no such page."],
+              ["links", "object", "first, next, previous and last: addresses of those pages, with the request's filters, page, per_page and ref (first, next, previous or last), keys in alphabetical order as Harvest writes them. next and previous are null where there is no such page."],
             ],
           },
-          p("To read a whole list, request links.next until it is null. The links use page numbers; this API does not issue cursor links."),
+          p("To read a whole list, request links.next until it is null. As in Harvest, the first page links to the next by a cursor (ref=next_cursor), and a page read by a cursor has page, next_page and previous_page null and links on by cursors (next_cursor and previous_cursor). Other pages link by page number, and first and last are page links. Send a cursor back as it came: it is opaque. page and cursor are both accepted, and a cursor wins over page. A cursor this API did not write is refused with 422: Invalid cursor parameter: must be a valid base64 encoded JSON string."),
+          p("Lists are in Harvest's order: newest first for people, clients, projects, tasks, roles and assignments; time entries by date, newest date first, then newest entry first; billable rates oldest first; time reports by name; the uninvoiced and budget reports by client, then project."),
         ],
       },
     ],
@@ -124,7 +125,7 @@ const TOPICS: ApiPage[] = [
   {
     slug: "rate-limits",
     title: "Rate limits",
-    description: "100 requests in 15 seconds per token, and 100 in 15 minutes for reports.",
+    description: "Send up to 100 requests in 15 seconds with each token, and up to 100 report requests in 15 minutes.",
     sections: [
       {
         id: "limits",
@@ -134,7 +135,8 @@ const TOPICS: ApiPage[] = [
             "Each token may send 100 requests in any 15 seconds.",
             "The reports endpoints, under /reports, also count toward a limit of 100 requests in any 15 minutes per token.",
           ),
-          p("A request over a limit is answered with 429 and a Retry-After header: the number of seconds to wait. The count is kept on each server instance, so a token spread across instances can send more before it is limited."),
+          p("A request over a limit is answered with 429 and a Retry-After header: the number of seconds to wait. The count is kept in the database for the whole service, so a token sends at most 100 requests in 15 seconds wherever its requests land. A refused request counts too."),
+          p("Each response has an X-Request-Id header. Quote it when you report a problem."),
         ],
       },
     ],
@@ -142,7 +144,7 @@ const TOPICS: ApiPage[] = [
   {
     slug: "errors",
     title: "Errors",
-    description: "Status codes and the body of an error response.",
+    description: "Find out why a request failed from its status code and the message in the response.",
     sections: [
       {
         id: "codes",
@@ -154,11 +156,10 @@ const TOPICS: ApiPage[] = [
             rows: [
               ["200", "The request worked. A DELETE returns no body."],
               ["201", "A record was created. The body is the record."],
-              ["400", "No User-Agent header, or a body that is not JSON or form data."],
-              ["401", "The token is missing, revoked or not for this account, or it was sent in the URL where that is not accepted."],
+              ["400", "No User-Agent header; no account id; a bad page, per_page, date or updated_since; a report without from or to, or over one year; a body that is not JSON (an HTML page, as in Harvest)."],
+              ["401", "Bearer with a token that is empty, expired, revoked or not valid, or a token sent in the URL where that is not accepted."],
               ["403", "The token lacks the scope, or the person's role may not do this."],
-              ["404", "No such endpoint, or no record with that id that the person can read. An id of another workspace is a 404."],
-              ["405", "The path exists with other methods. The Allow header lists them."],
+              ["404", "No Bearer credentials (an empty body, as in Harvest); no record with that id that the person can read (an id of another workspace too); an account id that is not the token's workspace (plain text: No such account.); an unknown path, or a path with a method it does not take (an HTML page: Harvest has no 405)."],
               ["413", "The body is over 256 KB."],
               ["422", "The request was read but refused: a missing or invalid field, a closed month, an archived project, a task that is not on the project, an endpoint this app does not support."],
               ["429", "Over a rate limit. Wait the seconds in Retry-After."],
@@ -171,8 +172,11 @@ const TOPICS: ApiPage[] = [
         id: "body",
         title: "Body",
         blocks: [
-          p("A 401 has error and error_description. The other errors have status, error and message, where message says what to change."),
-          code(`{\n  "status": 422,\n  "error": "Unprocessable Entity",\n  "message": "This month is closed."\n}`),
+          p("The bodies are Harvest's, checked against the real Harvest API. A 400 or 422 has message only, worded as Harvest words it where Harvest has the same error, such as Name can't be blank or Invalid from date provided: \"notadate\". Several missing fields are listed in one message, separated by commas."),
+          code(`{\n  "message": "Project can't be blank, Task can't be blank, Spent date can't be blank"\n}`),
+          p("A 404 for a record has status and error, without a message:"),
+          code(`{\n  "status": 404,\n  "error": "Not Found"\n}`),
+          p("A 401 has error and error_description. A request without an account id is a 400 with error bad_request and error_description Harvest-Account-Id header required. A 403, 413, 429 or 500 has status, error and message, where message says what to change."),
         ],
       },
     ],
@@ -180,7 +184,7 @@ const TOPICS: ApiPage[] = [
   {
     slug: "moving-from-harvest",
     title: "Moving from Harvest",
-    description: "Point a Harvest API v2 integration at the time tracker: the base URL, a token, the account id and the differences.",
+    description: "Switch a Harvest integration to the time tracker by changing its base URL, token and account id, then check what works differently.",
     sections: [
       {
         id: "steps",
@@ -209,7 +213,11 @@ const TOPICS: ApiPage[] = [
             "Hours are not rounded. rounded_hours is the same as hours.",
             "Teams are listed as roles. Retainers are projects with a monthly budget in hours.",
             "Money is in US dollars.",
-            "Lists use page links only, with no cursor.",
+            "A person's timezone is the Rails time zone name Harvest uses, such as Central Time (US & Canada). A zone Rails has no name for is written as its IANA name.",
+            "A path with a trailing slash is redirected (308) to the path without it; Harvest answers it directly. Clients follow the redirect.",
+            "A contact has one name and one phone number, and needs an email address: the app sends invoices to contacts by email.",
+            "A person can be deleted only while they have no time entries, as in Harvest. Anyone else is archived with is_active false.",
+            "Fields Harvest has and the time tracker has no data for hold their empty value: null, false, 0 or an empty list, as the field table of each object shows.",
           ),
         ],
       },
@@ -217,27 +225,83 @@ const TOPICS: ApiPage[] = [
         id: "not-supported",
         title: "What is not supported",
         blocks: [
-          p("The time tracker has no invoices, estimates, expenses, expense categories, client contacts or teammates. Their lists return no records, a single record returns 404, and a write returns 422. Deleting people, clients, projects and tasks is refused with 422: archive them with is_active false. [Invoices, estimates and expenses](/help/api/not-available) lists these endpoints."),
+          p("These API endpoints do not have invoices, estimates, expenses, expense categories or teammates yet. Their lists return no records, a single record returns 404, and a write returns 422. Deleting clients, projects and tasks is refused with 422: archive them with is_active false. [Invoices, estimates and expenses](/help/api/not-available) lists these endpoints."),
           p("docs/api/COMPATIBILITY.md in the source repository lists each Harvest endpoint with its support level."),
         ],
       },
     ],
   },
+  {
+    slug: "ai-agents",
+    title: "Use the API with an AI agent",
+    description: "Let an AI agent read your time data with a read-only token and these docs in Markdown.",
+    sections: [
+      {
+        id: "docs-for-agents",
+        title: "Docs an agent can read",
+        blocks: [
+          list(
+            "{base}/llms.txt lists each docs page with a one-line description. Each link points at the page in Markdown.",
+            "{base}/llms-full.txt holds the API reference and the help guides as one Markdown document.",
+            "Each docs page is also served as Markdown: add .md to its address, such as {base}/docs/api/time-entries.md. A request that asks for text/markdown in its Accept header gets the Markdown at the page's own address.",
+            "The OpenAPI 3.1 document is at {base}/api/v2/openapi.json.",
+          ),
+        ],
+      },
+      {
+        id: "token",
+        title: "Create a token for the agent",
+        blocks: [
+          list(
+            "Create the token as a person whose access matches what the agent needs. A token reads and changes what its person can read and change in the app.",
+            "Create the token in **Settings**, **API tokens**. A new token is read only, with reports:read.",
+            "Add rates:read only when the agent needs billable rates and amounts, and people:read only when it needs other people's emails.",
+            "Give the agent the token and the account id shown on the same page. The agent sends them in the Authorization and Harvest-Account-Id headers, with a User-Agent that names the agent.",
+          ),
+        ],
+      },
+      {
+        id: "safety",
+        title: "Keep the agent's access small",
+        blocks: [
+          list(
+            "Start with a read-only token. Add a write scope, such as time:write, only when the agent has to create or change records, and add only the scope it needs.",
+            "Keep the token out of prompts that are saved or shared, and out of code. Give it to the agent through an environment variable or a secret store.",
+            "Revoke the token in **Settings**, **API tokens** when the agent's work is done.",
+          ),
+        ],
+      },
+      {
+        id: "prompt",
+        title: "A prompt to start with",
+        blocks: [p("Paste this into the agent's instructions, with the token and account id in the two environment variables it names."), code("{prompt}")],
+      },
+    ],
+  },
 ];
 
+/** The instructions an AI agent can act on, for the agent guide and the API index. */
+export function agentPrompt(base: string): string {
+  return [
+    `Read ${base}/llms.txt and the pages it links to before you call the API.`,
+    `The API follows Harvest API v2 paths, methods and objects under ${base}/api/v2, and its OpenAPI document is at ${base}/api/v2/openapi.json.`,
+    "Send the token from the environment variable TIME_TRACKER_TOKEN as Authorization: Bearer <token>, the account id from TIME_TRACKER_ACCOUNT_ID as Harvest-Account-Id, and a User-Agent that names you, and make only GET requests unless I ask for a change.",
+  ].join(" ");
+}
+
 const OBJECT_PAGES: { slug: string; title: string; description: string; intro: string }[] = [
-  { slug: "company", title: "Company", description: "The workspace's settings as Harvest's company object.", intro: "The company is the workspace the token belongs to." },
-  { slug: "users", title: "Users", description: "People in the workspace, the token's own person, and their project assignments.", intro: "A user is a person in the workspace. access_roles gives their role: administrator for an owner or admin, manager or member." },
-  { slug: "billable-rates", title: "Billable and cost rates", description: "A person's default billable rates over time. Cost rates are not returned.", intro: "A billable rate applies from its start date until the next rate starts." },
-  { slug: "clients", title: "Clients and contacts", description: "Clients, and the contact endpoints, which return no records.", intro: "A client owns projects. Archiving a client archives its projects." },
-  { slug: "projects", title: "Projects", description: "Projects with their type, budget in hours, fee and dates.", intro: "A project is a retainer, a fixed fee project, an hourly project, an internal project or a time off project. A retainer reads as a project with a monthly budget in hours." },
-  { slug: "user-assignments", title: "User assignments", description: "Who is on each project, who manages it, and their rate on it.", intro: "A user assignment puts a person on a project. A person on a project through a team is listed as well." },
-  { slug: "task-assignments", title: "Task assignments", description: "The tasks each project offers, and whether each is billable there.", intro: "A task assignment adds a task to a project's task list." },
-  { slug: "tasks", title: "Tasks", description: "The workspace's tasks.", intro: "Tasks are shared by projects. New tasks join the standard list." },
-  { slug: "roles", title: "Roles", description: "Teams, as Harvest's roles.", intro: "A role here is a team. A team gives its people access to the team's projects." },
+  { slug: "company", title: "Company", description: "Read your workspace's name, week start day and time format.", intro: "The company is the workspace the token belongs to." },
+  { slug: "users", title: "Users", description: "List the people in your workspace, look up the token's own person, and see which projects each person is on.", intro: "A user is a person in the workspace. access_roles gives their role: administrator for an owner or admin, manager or member." },
+  { slug: "billable-rates", title: "Billable and cost rates", description: "Read and add a person's billable rates over time. The API does not return cost rates.", intro: "A billable rate applies from its start date until the next rate starts." },
+  { slug: "clients", title: "Clients and contacts", description: "Clients and their contacts: the people invoices go to.", intro: "A client owns projects and contacts. Archiving a client archives its projects." },
+  { slug: "projects", title: "Projects", description: "List, create and change projects, with their type, hour budget, fee and dates.", intro: "A project is a retainer, a fixed fee project, an hourly project, an internal project or a time off project. A retainer reads as a project with a monthly budget in hours." },
+  { slug: "user-assignments", title: "User assignments", description: "Put people on projects, choose who manages each project, and set each person's rate there.", intro: "A user assignment puts a person on a project. A person on a project through a team is listed as well." },
+  { slug: "task-assignments", title: "Task assignments", description: "Choose which tasks a project offers and whether each one is billable on that project.", intro: "A task assignment adds a task to a project's task list." },
+  { slug: "tasks", title: "Tasks", description: "List, create and change the tasks your team logs time under.", intro: "Tasks are shared by projects. New tasks join the standard list." },
+  { slug: "roles", title: "Roles", description: "List and change your teams. The Harvest API calls a team a role.", intro: "A role here is a team. A team gives its people access to the team's projects." },
   { slug: "time-entries", title: "Time entries", description: "List, create, change and delete time entries, and start and stop timers.", intro: "A time entry is time on a date for a person, project and task. A running timer is listed as a time entry with is_running true." },
-  { slug: "reports", title: "Reports", description: "Hours and billable amounts by client, project, task and person; uninvoiced time; project budgets.", intro: "Reports count the entries the token's person can read. The reports endpoints have their own rate limit." },
-  { slug: "not-available", title: "Invoices, estimates and expenses", description: "Endpoints for records the time tracker does not have, and what each returns.", intro: "The time tracker has no invoices, estimates or expenses. These endpoints answer so that a Harvest client that calls them keeps working: lists return no records, a single record returns 404 and a write returns 422." },
+  { slug: "reports", title: "Reports", description: "Get hours and billable amounts by client, project, task or person, uninvoiced time, and the budget used on each project.", intro: "Reports count the entries the token's person can read. The reports endpoints have their own rate limit." },
+  { slug: "not-available", title: "Invoices, estimates and expenses", description: "See what the invoice, estimate and expense endpoints return. The API does not read or write these records.", intro: "The time tracker has no invoices, estimates or expenses. These endpoints answer so that a Harvest client that calls them keeps working: lists return no records, a single record returns 404 and a write returns 422." },
 ];
 
 const SUPPORT: Record<Route["support"], string> = {
@@ -289,14 +353,33 @@ function exampleValue(param: Param): unknown {
   }
 }
 
-export function curlFor(route: Route, base: string): string {
+/** One example request for a route: the source of the curl, JavaScript and Python samples. */
+export type ExampleRequest = { method: Route["method"]; url: string; body: Record<string, unknown> | null };
+
+export function exampleRequest(route: Route, base: string): ExampleRequest {
   const url = `${base}/api${route.path.replace(/\{([a-z_]+)\}/g, (_m, n: string) => String(exampleId(n)))}`;
-  const lines = [`curl${route.method === "GET" ? "" : ` -X ${route.method}`} "${url}${route.method === "GET" && route.query?.some((q) => q.name === "from") ? "?from=2026-03-01&to=2026-03-31" : ""}"`];
-  lines.push('  -H "Authorization: Bearer $TOKEN"', '  -H "Harvest-Account-Id: $ACCOUNT_ID"', '  -H "User-Agent: MyApp (admin@example.com)"');
+  const query = route.method === "GET" && route.query?.some((q) => q.name === "from") ? "?from=2026-03-01&to=2026-03-31" : "";
   const body = (route.body ?? []).filter((b) => b.required || ["hours", "notes", "budget", "is_fixed_fee", "fee"].includes(b.name));
-  if (body.length && route.support !== "not_supported") {
+  return {
+    method: route.method,
+    url: `${url}${query}`,
+    body: body.length && route.support !== "not_supported" ? Object.fromEntries(body.map((b) => [b.name, exampleValue(b)])) : null,
+  };
+}
+
+export const EXAMPLE_HEADERS: [string, string][] = [
+  ["Authorization", "Bearer $TOKEN"],
+  ["Harvest-Account-Id", "$ACCOUNT_ID"],
+  ["User-Agent", "MyApp (admin@example.com)"],
+];
+
+export function curlFor(route: Route, base: string): string {
+  const req = exampleRequest(route, base);
+  const lines = [`curl${req.method === "GET" ? "" : ` -X ${req.method}`} "${req.url}"`];
+  for (const [name, value] of EXAMPLE_HEADERS) lines.push(`  -H "${name}: ${value}"`);
+  if (req.body) {
     lines.push('  -H "Content-Type: application/json"');
-    lines.push(`  -d '${JSON.stringify(Object.fromEntries(body.map((b) => [b.name, exampleValue(b)])))}'`);
+    lines.push(`  -d '${JSON.stringify(req.body)}'`);
   }
   return lines.join(" \\\n");
 }
@@ -317,11 +400,14 @@ const EXAMPLE_FOR: Partial<Record<ObjectName, string>> = {
   user_assignment: "user_assignment",
   project_assignment: "project_assignment",
   role: "role",
+  contact: "contact",
   time_entry: "time_entry",
   report_time_client: "report_time_client",
   report_time_project: "report_time_project",
   report_time_task: "report_time_task",
   report_time_team: "report_time_team",
+  report_uninvoiced: "report_uninvoiced",
+  report_project_budget: "report_project_budget",
 };
 
 export function exampleResponse(route: Route, base: string): string | null {
@@ -334,14 +420,19 @@ export function exampleResponse(route: Route, base: string): string | null {
   if (r.kind === "list") {
     const key = EXAMPLE_FOR[r.object];
     const items = route.support === "not_supported" || !key ? [] : [HARVEST_SHAPES[key]];
-    const link = (page: number) => `${base}/api${route.path.replace(/\{([a-z_]+)\}/g, (_m, n: string) => String(exampleId(n)))}?page=${page}&per_page=2000`;
+    const link = (page: number, ref: string) => `${base}/api${route.path.replace(/\{([a-z_]+)\}/g, (_m, n: string) => String(exampleId(n)))}?page=${page}&per_page=2000&ref=${ref}`;
     return JSON.stringify(
-      { [r.key]: items, per_page: 2000, total_pages: 1, total_entries: items.length, next_page: null, previous_page: null, page: 1, links: { first: link(1), next: null, previous: null, last: link(1) } },
+      { [r.key]: items, per_page: 2000, total_pages: 1, total_entries: items.length, next_page: null, previous_page: null, page: 1, links: { first: link(1, "first"), next: null, previous: null, last: link(1, "last") } },
       null,
       2,
     );
   }
   return null;
+}
+
+/** The anchor of an endpoint's section on its page. */
+export function endpointId(route: Route): string {
+  return `${route.method.toLowerCase()}-${route.path.replace(/^\/v2\//, "").replace(/[{}]/g, "").replace(/[^a-z0-9]+/g, "-")}`;
 }
 
 function paramTable(params: Param[]): Block {
@@ -385,7 +476,7 @@ export function objectPage(slug: string, base = EXAMPLE_BASE): ApiPage {
     blocks.push(p("Example request:"), code(curlFor(route, base)));
     const example = exampleResponse(route, base);
     if (example) blocks.push(p(`Example response, status ${route.status}:`), code(example));
-    sections.push({ id: `${route.method.toLowerCase()}-${route.path.replace(/^\/v2\//, "").replace(/[{}]/g, "").replace(/[^a-z0-9]+/g, "-")}`, title: route.summary, blocks });
+    sections.push({ id: endpointId(route), title: route.summary, blocks });
   }
   for (const name of objectsOn(slug)) {
     sections.push({
@@ -397,16 +488,6 @@ export function objectPage(slug: string, base = EXAMPLE_BASE): ApiPage {
   return { slug, title: meta.title, description: meta.description, routes: slug, sections };
 }
 
-export const API_OVERVIEW = {
-  title: "API",
-  description: "A Harvest API v2 compatible API for scripts and integrations: base URL, authentication and one page per object.",
-  lead: [
-    "The time tracker serves Harvest API v2's paths, methods, parameters and objects under /api/v2, so a Harvest API client works after you change its base URL and token.",
-    "Base URL: {base}/api/v2",
-    "The OpenAPI 3.1 document is at {base}/api/v2/openapi.json.",
-  ],
-};
-
 /** Every API page in reading order. */
 export function apiPages(base = EXAMPLE_BASE): ApiPage[] {
   return [...TOPICS.map((t) => fill(t, base)), ...OBJECT_PAGES.map((o) => objectPage(o.slug, base))];
@@ -415,7 +496,7 @@ export function apiPages(base = EXAMPLE_BASE): ApiPage[] {
 export const API_PAGE_SLUGS = [...TOPICS.map((t) => t.slug), ...OBJECT_PAGES.map((o) => o.slug)];
 
 function fill(page: ApiPage, base: string): ApiPage {
-  const sub = (t: string) => t.replaceAll("{base}", base);
+  const sub = (t: string) => t.replaceAll("{prompt}", agentPrompt(base)).replaceAll("{base}", base);
   return {
     ...page,
     sections: page.sections.map((s) => ({

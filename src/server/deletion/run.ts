@@ -16,6 +16,8 @@ export type DeletionDeps = {
   service: SupabaseClient;
   /** The logos bucket. */
   files: FileStore;
+  /** The private receipts bucket (expense receipts, migration 0053), laid out the same way. */
+  receipts?: FileStore;
   /** Revokes the Google Calendar token of each member id that has one. Never throws. */
   revokeCalendars: (memberIds: string[]) => Promise<void>;
 };
@@ -54,6 +56,7 @@ export async function carryOutWorkspaceDeletion(deps: DeletionDeps, workspaceId:
   const members = await rpc<{ member_id: string }[]>(deps.service, "workspace_calendar_members", { ws: workspaceId });
   await deps.revokeCalendars((members ?? []).map((m) => m.member_id));
   await removeWorkspaceFiles(workspaceId, deps.files);
+  if (deps.receipts) await removeWorkspaceFiles(workspaceId, deps.receipts);
   return rpc(deps.service, "execute_workspace_deletion", { ws: workspaceId });
 }
 
@@ -64,7 +67,10 @@ export async function carryOutWorkspaceDeletion(deps: DeletionDeps, workspaceId:
 export async function carryOutAccountDeletion(deps: DeletionDeps, userId: string): Promise<unknown> {
   const targets = await rpc<{ workspace_ids: string[]; member_ids: string[] }>(deps.service, "account_deletion_targets", { p_user: userId });
   await deps.revokeCalendars(targets.member_ids ?? []);
-  for (const ws of targets.workspace_ids ?? []) await removeWorkspaceFiles(ws, deps.files);
+  for (const ws of targets.workspace_ids ?? []) {
+    await removeWorkspaceFiles(ws, deps.files);
+    if (deps.receipts) await removeWorkspaceFiles(ws, deps.receipts);
+  }
   const result = await rpc(deps.service, "execute_account_deletion", { p_user: userId });
   const { error } = await deps.service.auth.admin.deleteUser(userId);
   if (error && !/not.?found/i.test(error.message)) throw new Error(`Could not delete the account: ${error.message}`);

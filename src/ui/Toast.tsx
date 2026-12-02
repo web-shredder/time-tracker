@@ -30,7 +30,11 @@ export function useToast(): ToastApi {
   return api;
 }
 
-export function ToastProvider({ children }: { children: ReactNode }) {
+/**
+ * errorMessage replaces the text of every error toast: the public demo, where every error is a
+ * refused write, says "The demo is read-only." whatever the screen's own wording.
+ */
+export function ToastProvider({ children, errorMessage }: { children: ReactNode; errorMessage?: string }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
 
@@ -40,9 +44,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const show = useCallback((toast: ToastInput) => {
     const id = nextId.current++;
-    setToasts((list) => [...list.slice(-2), { ...toast, id }]);
+    const shown = errorMessage && toast.tone === "error" ? { ...toast, message: errorMessage, action: undefined } : toast;
+    setToasts((list) => [...list.slice(-2), { ...shown, id }]);
     return id;
-  }, []);
+  }, [errorMessage]);
 
   const api = useMemo(() => ({ show, dismiss }), [show, dismiss]);
 

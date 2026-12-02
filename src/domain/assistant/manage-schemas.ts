@@ -83,6 +83,21 @@ export const proposeBillingInput = z.object({
   note: z.string().max(500).optional().describe("A short note, such as the invoice number, only when the person gave one."),
 });
 
+export const proposeExpenseInput = z.object({
+  project: projectRef,
+  category: z.string().min(1).max(100).describe("The expense category as the person said it, such as Travel, Meals or Mileage."),
+  date: date.describe("The day of the expense, worked out from today's date in the workspace time zone."),
+  amount: money.optional().describe("The amount, for a category without units."),
+  units: z.number().min(0).max(1000000).optional().describe("The count, for a category with units such as miles."),
+  notes: z.string().max(500).optional().describe("A short note, only when the person gave one."),
+});
+
+export const proposeInvoiceInput = z.object({
+  client: clientRef,
+  from: date.describe("The first day of the work to invoice, such as the first day of last month."),
+  to: date.describe("The last day of the work to invoice."),
+});
+
 export const proposeClientStatusInput = z.object({
   client: clientRef,
   active: z.boolean().describe("false makes the client inactive and archives its active projects; true makes it active and restores them."),
@@ -143,6 +158,8 @@ export type ProposeClientStatusInput = z.infer<typeof proposeClientStatusInput>;
 export type ProposeInviteInput = z.infer<typeof proposeInviteInput>;
 export type ProposeContractInput = z.infer<typeof proposeContractInput>;
 export type ProposeBillingInput = z.infer<typeof proposeBillingInput>;
+export type ProposeExpenseInput = z.infer<typeof proposeExpenseInput>;
+export type ProposeInvoiceInput = z.infer<typeof proposeInvoiceInput>;
 
 /** The Manage agent's tools that wait for the person's Confirm. */
 export const MANAGE_PROPOSAL_TOOLS = [
@@ -157,5 +174,7 @@ export const MANAGE_PROPOSAL_TOOLS = [
   "propose_project_group",
   "propose_client_parent",
   "propose_billing",
+  "propose_expense",
+  "propose_invoice",
 ] as const;
 export type ManageProposalTool = (typeof MANAGE_PROPOSAL_TOOLS)[number];

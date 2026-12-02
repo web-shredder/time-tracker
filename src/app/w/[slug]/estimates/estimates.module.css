@@ -1,0 +1,60 @@
+/* The Estimates list and the estimate page: the pieces the shared list and document styles lack. */
+
+.subject {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.number {
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.link {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong, var(--line));
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  text-decoration-color: currentColor;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs, 2px);
+}
+
+.totalLabel {
+  color: var(--text-muted);
+  font-weight: var(--weight-regular);
+}
+
+.figureTotal {
+  font-family: var(--font-display);
+  font-weight: var(--weight-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.choice {
+  display: grid;
+  gap: var(--space-4);
+  padding-left: var(--space-4);
+}
+
+@media (max-width: 639px) {
+  .choice {
+    padding-left: 0;
+  }
+}

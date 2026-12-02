@@ -38,17 +38,54 @@ const headers = (extra: Record<string, string> = {}) =>
 const go = (method: string, path: string, h: Headers, d: Deps = deps()) => admit(method, new URL(`https://tracker.example.com${path}`), h, d);
 
 describe("admit", () => {
+  it("answers a request without Bearer credentials with Harvest's empty 404, and an empty Bearer with 401", async () => {
+    for (const h of [headers({ Authorization: "" }), headers({ Authorization: "Basic abc" })]) {
+      if (h.get("authorization") === "") h.delete("authorization");
+      const r = await go("GET", "/api/v2/users/me", h);
+      expect(r.ok ? 0 : r.reply.status).toBe(404);
+      expect(r.ok ? null : r.reply.body).toBe("");
+    }
+    const empty = await go("GET", "/api/v2/users/me", headers({ Authorization: "Bearer" }));
+    expect(empty.ok ? 0 : empty.reply.status).toBe(401);
+  });
+
+  it("routes PATCH and PUT on users/me to the token person's update", async () => {
+    for (const m of ["PATCH", "PUT"]) {
+      const r = await go(m, "/api/v2/users/me", headers(), deps({ scopes: ["reports:read", "people:write"] }));
+      expect(r.ok && r.route.route.handler).toBe("updateMe");
+    }
+  });
+
+  it("refuses with 429 when the count shared across instances is full, and falls back to this instance when it cannot be read", async () => {
+    const full: Deps = { ...deps(), rateTake: async () => 9 };
+    const r = await go("GET", "/api/v2/users/me", headers(), full);
+    expect(r.ok ? 0 : r.reply.status).toBe(429);
+    expect(r.ok ? "" : r.reply.headers["Retry-After"]).toBe("9");
+    const down: Deps = { ...deps(), rateTake: async () => { throw new Error("down"); } };
+    expect((await go("GET", "/api/v2/users/me", headers(), down)).ok).toBe(true);
+    const seen: [string, boolean][] = [];
+    const counting: Deps = { ...deps(), rateTake: async (key, report) => (seen.push([key, report]), 0) };
+    await go("GET", "/api/v2/reports/time/clients?from=20260101&to=20260131", headers(), counting);
+    expect(seen).toHaveLength(1);
+    expect(seen[0][1]).toBe(true);
+    expect(seen[0][0]).not.toContain(TOKEN);
+  });
+
   it("accepts the Authorization header with the account id or the slug", async () => {
     expect((await go("GET", "/api/v2/users/me", headers())).ok).toBe(true);
     expect((await go("GET", "/api/v2/users/me", headers({ "Harvest-Account-Id": "example" }))).ok).toBe(true);
   });
 
-  it("answers an unknown path with 404 and a wrong method with 405 and Allow", async () => {
-    const a = await go("GET", "/api/v2/nothing", headers());
-    expect(a.ok ? 0 : a.reply.status).toBe(404);
-    const b = await go("PUT", "/api/v2/time_entries/5", headers());
-    expect(b.ok ? 0 : b.reply.status).toBe(405);
-    expect(b.ok ? "" : b.reply.headers.Allow).toContain("PATCH");
+  it("answers an unknown path and a wrong method with Harvest's HTML 404, and takes PUT as PATCH and a .json suffix", async () => {
+    for (const [method, path] of [["GET", "/api/v2/nothing"], ["DELETE", "/api/v2/company"], ["POST", "/api/v2/users/me"]]) {
+      const r = await go(method, path, headers());
+      expect(r.ok ? 0 : r.reply.status, `${method} ${path}`).toBe(404);
+      expect(r.ok ? "" : r.reply.headers["Content-Type"]).toContain("text/html");
+    }
+    const put = await go("PUT", "/api/v2/time_entries/5", headers());
+    expect(put.ok && put.route.route.handler).toBe("updateTimeEntry");
+    const json = await go("GET", "/api/v2/users/me.json", headers());
+    expect(json.ok && json.route.route.handler).toBe("getMe");
   });
 
   it("requires a User-Agent, as Harvest does", async () => {
@@ -58,12 +95,16 @@ describe("admit", () => {
     expect(r.ok ? 0 : r.reply.status).toBe(400);
   });
 
-  it("answers an unknown token, another workspace's account id and a missing account id with 401", async () => {
-    for (const h of [headers({ Authorization: `Bearer tt_${"b".repeat(43)}` }), headers({ "Harvest-Account-Id": "100002" }), headers({ "Harvest-Account-Id": "" })]) {
-      const r = await go("GET", "/api/v2/users/me", h);
-      expect(r.ok ? 0 : r.reply.status).toBe(401);
-      if (!r.ok) expect(r.reply.body).toHaveProperty("error", "invalid_token");
-    }
+  it("answers as Harvest does: an unknown token 401, another account id 404 in plain text, no account id 400", async () => {
+    const bad = await go("GET", "/api/v2/users/me", headers({ Authorization: `Bearer tt_${"b".repeat(43)}` }));
+    expect(bad.ok ? 0 : bad.reply.status).toBe(401);
+    if (!bad.ok) expect(bad.reply.body).toEqual({ error: "invalid_token", error_description: "The access token provided is expired, revoked, malformed or invalid for other reasons." });
+    const other = await go("GET", "/api/v2/users/me", headers({ "Harvest-Account-Id": "100002" }));
+    expect(other.ok ? 0 : other.reply.status).toBe(404);
+    if (!other.ok) expect(other.reply.body).toBe("No such account.");
+    const none = await go("GET", "/api/v2/users/me", headers({ "Harvest-Account-Id": "" }));
+    expect(none.ok ? 0 : none.reply.status).toBe(400);
+    if (!none.ok) expect(none.reply.body).toEqual({ error: "bad_request", error_description: "Harvest-Account-Id header required" });
   });
 
   it("refuses a token in the URL by default, without echoing it", async () => {

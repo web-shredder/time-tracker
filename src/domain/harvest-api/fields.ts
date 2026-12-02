@@ -1,7 +1,7 @@
 // The objects of the Harvest-compatible API (/api/v2) and their fields, in the order and with the
 // JSON types a Harvest API v2 client expects. One source for three readers: the response
 // serializers' contract tests (tests check each response has exactly these fields and types), the
-// OpenAPI document (openapi.ts) and the docs pages under /help/api.
+// OpenAPI document (openapi.ts) and the docs pages under /docs/api.
 //
 // `note` says where this app's value comes from when it is not a direct copy, or that the field
 // always holds its empty value because this app has no such data. Notes are plain sentences for
@@ -45,6 +45,7 @@ export type ObjectName =
   | "contact"
   | "project"
   | "project_ref"
+  | "project_ref_billable"
   | "project_tag"
   | "task"
   | "task_ref"
@@ -86,20 +87,25 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
     { name: "decimal_symbol", type: "string", text: "A period." },
     { name: "thousands_separator", type: "string", text: "A comma." },
     { name: "color_scheme", type: "string", text: "An empty string.", note: NO_DATA },
-    { name: "weekly_capacity", type: "integer", text: "0. Capacity is set per person; see weekly_capacity on users.", note: NO_DATA },
+    { name: "weekly_capacity", type: "integer", text: "144000 (40 hours), the capacity a new person gets. Capacity is set per person; see weekly_capacity on users." },
     { name: "expense_feature", type: "boolean", text: "False: the time tracker has no expenses." },
     { name: "invoice_feature", type: "boolean", text: "False: the time tracker has no invoices." },
     { name: "estimate_feature", type: "boolean", text: "False: the time tracker has no estimates." },
     { name: "approval_feature", type: "boolean", text: "False: the time tracker has no timesheet approval. Closed months lock entries instead." },
     { name: "team_feature", type: "boolean", text: "True: teams are listed as roles." },
+    { name: "currency", type: "string", text: "USD." },
+    { name: "day_entry_notes_required", type: "datetime", nullable: true, text: "Null.", note: "Harvest gives the time notes became required. The workspace's notes rule is in the app and has no such time." },
+    { name: "e_invoicing_status", type: "string", nullable: true, text: "Null.", note: NO_DATA },
+    { name: "saml_sign_in_required", type: "boolean", text: "False.", note: NO_DATA },
   ],
   user: [
     id("person"),
     { name: "first_name", type: "string", text: "The first word of the person's name." },
     { name: "last_name", type: "string", text: "The rest of the person's name." },
+    { name: "employee_id", type: "string", nullable: true, text: "Null.", note: NO_DATA },
     { name: "email", type: "string", nullable: true, text: "The person's email.", note: "Null for other people unless the token's person is an owner or admin and the token has people:read." },
     { name: "telephone", type: "string", text: "An empty string.", note: NO_DATA },
-    { name: "timezone", type: "string", text: "The workspace time zone, as an IANA name such as America/Chicago." },
+    { name: "timezone", type: "string", text: "The workspace time zone, as a Rails time zone name such as Central Time (US & Canada), as Harvest writes it.", note: "A zone with no Rails name is written as its IANA name, such as America/Boise." },
     { name: "has_access_to_all_future_projects", type: "boolean", text: "False.", note: NO_DATA },
     { name: "is_contractor", type: "boolean", text: "False.", note: NO_DATA },
     { name: "is_active", type: "boolean", text: "False when the person is archived." },
@@ -108,6 +114,11 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
     { name: "cost_rate", type: "number", nullable: true, text: "Null.", note: "This API does not return cost, for any role or scope." },
     { name: "roles", type: "string[]", text: "The names of the person's teams." },
     { name: "access_roles", type: "string[]", text: "administrator for an owner or admin, manager for a manager, member for a member." },
+    { name: "permissions_profile", type: "string", text: "Owner, Administrator, Manager or Member." },
+    { name: "permissions_claims", type: "string[]", text: "What the role can do, in Harvest's resource:action:scope form, such as timers:write:own.", note: "Lists only records this API has: no invoices, estimates, expenses or cost." },
+    { name: "can_create_projects", type: "boolean", text: "True for an owner, admin or manager." },
+    { name: "calendar_integration_enabled", type: "boolean", text: "False.", note: NO_DATA },
+    { name: "calendar_integration_source", type: "string", nullable: true, text: "Null.", note: NO_DATA },
     { name: "avatar_url", type: "string", text: "The person's profile photo address, or an empty string." },
     created,
     updated,
@@ -138,9 +149,9 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
     { name: "budget", type: "number", nullable: true, text: "Null.", note: NO_DATA },
     created,
     updated,
-    { name: "project", type: { object: "project_ref" }, text: "The project." },
-    { name: "client", type: { object: "client_ref" }, text: "The project's client." },
-    { name: "task_assignments", type: { array: "project_assignment_task" }, text: "The project's tasks." },
+    { name: "project", type: { object: "project_ref_billable" }, text: "The project." },
+    { name: "client", type: { object: "client_ref_currency" }, text: "The project's client." },
+    { name: "task_assignments", type: { array: "project_assignment_task" }, text: "The project's tasks, by task name." },
   ],
   project_assignment_task: [
     id("task assignment"),
@@ -148,7 +159,7 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
     { name: "is_active", type: "boolean", text: "False when the task is archived." },
     created,
     updated,
-    { name: "hourly_rate", type: "number", nullable: true, text: "The project's billable rate.", note: RATE_RULE },
+    { name: "hourly_rate", type: "number", nullable: true, text: "Null: a task rate applies to projects billed by task, which the time tracker does not have. The rate is on the project and the person.", note: NO_DATA },
     { name: "budget", type: "number", nullable: true, text: "Null.", note: NO_DATA },
     { name: "task", type: { object: "task_ref" }, text: "The task." },
   ],
@@ -177,14 +188,14 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
   contact: [
     id("contact"),
     { name: "client", type: { object: "client_ref" }, text: "The contact's client." },
-    { name: "title", type: "string", text: "Title." },
-    { name: "first_name", type: "string", text: "First name." },
-    { name: "last_name", type: "string", text: "Last name." },
-    { name: "email", type: "string", text: "Email." },
-    { name: "phone_office", type: "string", text: "Office phone." },
-    { name: "phone_mobile", type: "string", text: "Mobile phone." },
-    { name: "fax", type: "string", text: "Fax." },
-    { name: "invoice_recipient_status", type: "string", text: "none, recipient, cc or bcc." },
+    { name: "title", type: "string", text: "The contact's title, or an empty string." },
+    { name: "first_name", type: "string", text: "The first word of the contact's name." },
+    { name: "last_name", type: "string", text: "The rest of the contact's name." },
+    { name: "email", type: "string", text: "The contact's email." },
+    { name: "phone_office", type: "string", text: "The contact's phone number, or an empty string.", note: "The time tracker keeps one phone number per contact." },
+    { name: "phone_mobile", type: "string", text: "An empty string.", note: "The time tracker keeps one phone number per contact, returned as phone_office." },
+    { name: "fax", type: "string", text: "An empty string.", note: NO_DATA },
+    { name: "invoice_recipient_status", type: "string", text: "none.", note: "Invoice recipients are chosen per client in the app, not on the contact." },
     created,
     updated,
   ],
@@ -192,7 +203,7 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
     id("project"),
     { name: "client", type: { object: "client_ref_currency" }, text: "The project's client." },
     { name: "name", type: "string", text: "The project's name." },
-    { name: "code", type: "string", text: "An empty string.", note: NO_DATA },
+    { name: "code", type: "string", nullable: true, text: "Null.", note: NO_DATA },
     { name: "currency", type: "string", text: "USD." },
     { name: "is_active", type: "boolean", text: "False when the project is archived." },
     { name: "is_billable", type: "boolean", text: "True for retainer, fixed fee and hourly projects; false for internal and time off projects." },
@@ -221,14 +232,20 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
   project_ref: [
     id("project"),
     { name: "name", type: "string", text: "The project's name." },
-    { name: "code", type: "string", text: "An empty string." },
+    { name: "code", type: "string", nullable: true, text: "Null." },
+  ],
+  project_ref_billable: [
+    id("project"),
+    { name: "name", type: "string", text: "The project's name." },
+    { name: "code", type: "string", nullable: true, text: "Null." },
+    { name: "is_billable", type: "boolean", text: "True for retainer, fixed fee and hourly projects." },
   ],
   project_tag: [id("tag"), { name: "name", type: "string", text: "The tag's name." }],
   task: [
     id("task"),
     { name: "name", type: "string", text: "The task's name." },
     { name: "billable_by_default", type: "boolean", text: "Whether time on the task is billable when a project adds it." },
-    { name: "default_hourly_rate", type: "number", nullable: true, text: "0: rates are set on people and projects, not tasks.", note: NO_DATA },
+    { name: "default_hourly_rate", type: "number", nullable: true, text: "Null: rates are set on people and projects, not tasks.", note: NO_DATA },
     { name: "is_default", type: "boolean", text: "True when the task is on the standard list or is added to new projects." },
     { name: "is_active", type: "boolean", text: "False when the task is archived." },
     created,
@@ -251,6 +268,7 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
     id("assignment"),
     { name: "is_project_manager", type: "boolean", text: "True when the person manages the project." },
     { name: "is_active", type: "boolean", text: "False when the person is archived." },
+    { name: "use_default_rates", type: "boolean", text: "False when the person has their own rate on the project." },
     { name: "budget", type: "number", nullable: true, text: "Null.", note: NO_DATA },
     created,
     updated,
@@ -262,7 +280,7 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
     { name: "task", type: { object: "task_ref" }, text: "The task." },
     { name: "is_active", type: "boolean", text: "False when the task or the project is archived." },
     { name: "billable", type: "boolean", text: "Whether time on the task is billable on this project." },
-    { name: "hourly_rate", type: "number", nullable: true, text: "The project rate.", note: RATE_RULE },
+    { name: "hourly_rate", type: "number", nullable: true, text: "Null: a task rate applies to projects billed by task, which the time tracker does not have. The rate is on the project and the person.", note: NO_DATA },
     { name: "budget", type: "number", nullable: true, text: "Null.", note: NO_DATA },
     created,
     updated,
@@ -273,7 +291,7 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
     { name: "is_active", type: "boolean", text: "False when the task is archived." },
     created,
     updated,
-    { name: "hourly_rate", type: "number", nullable: true, text: "The project rate.", note: RATE_RULE },
+    { name: "hourly_rate", type: "number", nullable: true, text: "Null: a task rate applies to projects billed by task, which the time tracker does not have. The rate is on the project and the person.", note: NO_DATA },
     { name: "budget", type: "number", nullable: true, text: "Null.", note: NO_DATA },
   ],
   role: [
@@ -288,7 +306,7 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
     { name: "spent_date", type: "date", text: "The date the time counts on." },
     { name: "user", type: { object: "user_ref" }, text: "The person." },
     { name: "user_assignment", type: { object: "user_assignment_embedded" }, text: "The person's assignment to the project.", note: "On a project open to everyone, a person who is not assigned to it gets an assignment with id 0." },
-    { name: "client", type: { object: "client_ref" }, text: "The project's client." },
+    { name: "client", type: { object: "client_ref_currency" }, text: "The project's client." },
     { name: "project", type: { object: "project_ref" }, text: "The project." },
     { name: "task", type: { object: "task_ref" }, text: "The task." },
     { name: "task_assignment", type: { object: "task_assignment_embedded" }, text: "The task on the project.", note: "Id 0 when the task is no longer on the project's task list." },
@@ -299,6 +317,7 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
     { name: "rounded_hours", type: "number", text: "The same as hours: the time tracker does not round." },
     { name: "notes", type: "string", nullable: true, text: "The note." },
     { name: "is_locked", type: "boolean", text: "True when the entry's month is closed." },
+    { name: "is_explicitly_locked", type: "boolean", text: "False: entries are locked by a closed month, not one by one.", note: NO_DATA },
     { name: "locked_reason", type: "string", nullable: true, text: "Why the entry is locked, or null." },
     { name: "is_closed", type: "boolean", text: "False.", note: NO_DATA },
     { name: "approval_status", type: "string", text: "unsubmitted.", note: NO_DATA },
@@ -370,6 +389,7 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
     { name: "uninvoiced_hours", type: "number", text: "Billable hours in the range: the time tracker has no invoices, so no hours are invoiced." },
     { name: "uninvoiced_expenses", type: "number", text: "0.", note: NO_DATA },
     { name: "uninvoiced_amount", type: "number", nullable: true, text: "The billable amount in the range.", note: RATE_RULE },
+    { name: "invoiced_amount", type: "number", nullable: true, text: "0: the entries this API reports are not invoiced. Null when the amount is hidden.", note: RATE_RULE },
   ],
   report_project_budget: [
     { name: "client_id", type: "integer", text: "The client's id." },
@@ -382,5 +402,6 @@ export const OBJECTS: Record<ObjectName, Field[]> = {
     { name: "budget", type: "number", text: "The hours budget, or a retainer's monthly hours." },
     { name: "budget_spent", type: "number", text: "Hours logged to date; a retainer: this month." },
     { name: "budget_remaining", type: "number", text: "The budget less the hours spent." },
+    { name: "currency", type: "string", text: "USD." },
   ],
 };

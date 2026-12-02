@@ -5,6 +5,7 @@
 // session, so row-level security and the link trigger (owners and admins only) decide; the token
 // store and the cache writes use the secret key (store.ts). Nothing is written to Asana.
 
+import { refuseDemo } from "@/server/demo/guard";
 import { isAsanaGid, sortPickerTasks, taskGidFromUrl, toCachedTask, type PickerAsanaTask } from "@/domain/asana/tasks";
 import { suggestLinks, type LinkSuggestion } from "@/domain/asana/suggest";
 import { atLeast, context, dbMessage, isId, type Result } from "../act";
@@ -79,6 +80,8 @@ export async function connectAsana(
   token: string,
   asanaWorkspaceGid?: string,
 ): Promise<Result<{ connected: boolean; choices?: { gid: string; name: string }[] }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   if (!asanaEnabled()) return { ok: false, error: "This installation has no token key. Set CALENDAR_TOKEN_KEY first (docs/setup/ASANA.md)." };
@@ -107,6 +110,8 @@ export async function connectAsana(
 
 /** Disconnects after the Asana workspace name is typed. Entries keep the task names stored on them. */
 export async function disconnectAsana(slug: string, typedName: string): Promise<Result> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   const { data } = await c.ctx.db.rpc("asana_connection_status", { p_ws: c.ctx.m.workspaceId });
@@ -138,6 +143,8 @@ export async function loadEstimateFields(slug: string): Promise<Result<{ fields:
  * Estimated time, holds minutes; any other number field is read as hours.
  */
 export async function chooseEstimateField(slug: string, fieldGid: string | null): Promise<Result> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   if (fieldGid === null) return (await setEstimateField(c.ctx.m.workspaceId, null)) ? { ok: true } : { ok: false, error: "Could not save. Try again." };
@@ -154,6 +161,8 @@ export async function chooseEstimateField(slug: string, fieldGid: string | null)
 
 /** Reads every linked Asana project again now. */
 export async function refreshAsana(slug: string): Promise<Result<{ read: number }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   const r = await refreshAsanaProjects(c.ctx.m.workspaceId, "all", { force: true });
@@ -211,6 +220,8 @@ export async function loadProjectAsanaLinks(slug: string, projectId: string): Pr
 
 /** Links Asana projects to a tracker project (owner and admin), and reads their tasks. */
 export async function linkAsanaProjects(slug: string, projectId: string, gids: string[]): Promise<Result<{ linked: number }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   if (!isId(projectId) || !Array.isArray(gids) || gids.length === 0 || gids.length > 20 || !gids.every(isAsanaGid)) {
@@ -233,6 +244,8 @@ export async function linkAsanaProjects(slug: string, projectId: string, gids: s
 
 /** Confirms several suggested links at once, from the Link projects screen. */
 export async function confirmAsanaLinks(slug: string, pairs: { projectId: string; asanaProjectGid: string }[]): Promise<Result<{ linked: number }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   if (!Array.isArray(pairs) || pairs.length === 0 || pairs.length > 200) return { ok: false, error: "Choose the links to confirm." };
@@ -251,6 +264,8 @@ export async function confirmAsanaLinks(slug: string, pairs: { projectId: string
 
 /** Removes one link. When no tracker project links that Asana project any more, its cached tasks go. */
 export async function unlinkAsanaProject(slug: string, projectId: string, gid: string): Promise<Result> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   if (!isId(projectId) || !isAsanaGid(gid)) return { ok: false, error: "That link was not found." };

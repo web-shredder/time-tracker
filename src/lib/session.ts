@@ -2,9 +2,12 @@ import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { demoClient } from "@/server/demo/session";
 import { logoUrl } from "@/server/logos/url";
 import { currentApiCaller } from "./api-caller/store";
-import { createServerSupabase } from "./supabase/server";
+import { demoRequestSlug } from "./demo/request";
+import { createAccountSupabase, createServerSupabase } from "./supabase/server";
 
 export type Role = "owner" | "admin" | "manager" | "member";
 
@@ -26,6 +29,11 @@ export type Session = {
   memberships: Membership[];
   /** When the person's account is scheduled for deletion (migration 0040), its due date; else null. */
   accountDeletionDueAt: string | null;
+  /**
+   * Set on a request for the public demo (docs/setup/DEMO.md): the session is the demo identity's,
+   * limited to the demo workspace, and nothing it does is saved.
+   */
+  demo?: true;
 };
 
 type MemberRow = {
@@ -38,6 +46,8 @@ type MemberRow = {
 /**
  * The signed-in person and their active memberships, or null when signed out.
  * Verifies the session with the auth server (getUser), and reads once per request.
+ * On a request for the public demo's pages it is the demo identity's session, limited to the demo
+ * workspace; getAccountSession gives the visitor's own sign-in then.
  */
 export const getSession = cache(async (): Promise<Session | null> => {
   // An /api/v2 request acts as its token's person, in the token's workspace only.
@@ -45,24 +55,53 @@ export const getSession = cache(async (): Promise<Session | null> => {
   if (caller) return caller.session;
   // The auth client reads the clock, so keep this read out of prerendering.
   await connection();
-  const supabase = await createServerSupabase();
+  const demoSlug = await demoRequestSlug();
+  if (demoSlug) {
+    const demo = await demoClient(demoSlug);
+    if (!demo) return null;
+    const memberships = (await readMemberships(demo.client, demo.identity.userId)).filter((m) => m.slug === demoSlug);
+    return { userId: demo.identity.userId, email: "", memberships, accountDeletionDueAt: null, demo: true };
+  }
+  return readSession(await createServerSupabase());
+});
+
+/**
+ * The visitor's own sign-in, also on a demo request (where getSession is the demo identity's), or
+ * null when signed out. Used only to show a signed-in person the way back to their workspaces.
+ */
+export const getAccountSession = cache(async (): Promise<Session | null> => {
+  const caller = currentApiCaller();
+  if (caller) return caller.session;
+  await connection();
+  return readSession(await createAccountSupabase());
+});
+
+async function readSession(supabase: SupabaseClient): Promise<Session | null> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const [{ data, error }, due] = await Promise.all([
-    supabase
-      .from("members")
-      .select("id, role, avatar_url, workspace:workspaces!inner(id, slug, name, logo_path)")
-      .eq("user_id", user.id)
-      .is("archived_at", null)
-      .returns<MemberRow[]>(),
-    supabase.rpc("account_deletion_status"),
-  ]);
+  const [memberships, due] = await Promise.all([readMemberships(supabase, user.id), supabase.rpc("account_deletion_status")]);
+
+  return {
+    userId: user.id,
+    email: user.email ?? "",
+    memberships,
+    accountDeletionDueAt: typeof due.data === "string" ? due.data : null,
+  };
+}
+
+async function readMemberships(supabase: SupabaseClient, userId: string): Promise<Membership[]> {
+  const { data, error } = await supabase
+    .from("members")
+    .select("id, role, avatar_url, workspace:workspaces!inner(id, slug, name, logo_path)")
+    .eq("user_id", userId)
+    .is("archived_at", null)
+    .returns<MemberRow[]>();
   if (error) throw new Error(`Could not read memberships: ${error.message}`);
 
-  const memberships = (data ?? [])
+  return (data ?? [])
     .filter((row) => row.workspace !== null)
     .map((row) => ({
       workspaceId: row.workspace!.id,
@@ -74,14 +113,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
       avatarUrl: row.avatar_url ?? null,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
-
-  return {
-    userId: user.id,
-    email: user.email ?? "",
-    memberships,
-    accountDeletionDueAt: typeof due.data === "string" ? due.data : null,
-  };
-});
+}
 
 /**
  * The person's membership in the workspace with this slug. Redirects to /sign-in when
@@ -90,6 +122,8 @@ export const getSession = cache(async (): Promise<Session | null> => {
  */
 export async function requireMember(slug: string): Promise<Membership> {
   const session = await getSession();
+  // A demo request whose demo is no longer on: the demo's pages are gone, not behind a sign-in.
+  if (!session && (await demoRequestSlug())) notFound();
   if (!session) {
     redirect(`/sign-in?next=${encodeURIComponent(`/w/${slug}/time`)}`);
   }

@@ -4,6 +4,8 @@
 */
 import type { LucideIcon, LucideProps } from "lucide-react";
 import {
+  BookOpen,
+  LogIn,
   MailPlus,
   Bot,
   CalendarRange,
@@ -80,6 +82,15 @@ import {
   CalendarDays,
   EyeOff,
   Ban,
+  ReceiptText,
+  Receipt,
+  FilePen,
+  Banknote,
+  Mail,
+  CircleSlash,
+  Contact,
+  Paperclip,
+  Undo2,
 } from "lucide-react";
 
 function make(Glyph: LucideIcon, defaultSize = 16) {
@@ -92,6 +103,7 @@ function make(Glyph: LucideIcon, defaultSize = 16) {
 
 export const IconAdd = make(Plus);
 export const IconHelp = make(CircleQuestionMark);
+export const IconDocs = make(BookOpen);
 export const IconEdit = make(Pencil);
 export const IconDelete = make(Trash2);
 export const IconDuplicate = make(CopyPlus);
@@ -115,6 +127,7 @@ export const IconRates = make(CircleDollarSign);
 export const IconLock = make(Lock);
 export const IconUnlock = make(LockOpen);
 export const IconSignOut = make(LogOut);
+export const IconSignIn = make(LogIn);
 export const IconImport = make(Upload);
 export const IconUploadImage = make(ImageUp);
 export const IconFetch = make(RefreshCw);
@@ -183,3 +196,14 @@ export const IconForecast = make(CalendarRange);
 // Invitation emails (2026-12-01).
 /** "Send again": the invitation email. */
 export const IconResendInvite = make(MailPlus);
+
+// Invoices, estimates and expenses.
+export const IconInvoices = make(ReceiptText);
+export const IconEstimates = make(FilePen);
+export const IconExpenses = make(Receipt);
+export const IconPayment = make(Banknote);
+export const IconEmail = make(Mail);
+export const IconWriteOff = make(CircleSlash);
+export const IconContacts = make(Contact);
+export const IconReceipt = make(Paperclip);
+export const IconReturnToDraft = make(Undo2);

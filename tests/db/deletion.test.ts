@@ -30,9 +30,21 @@ const WORKSPACE_TABLES = [
   "public.calendar_connections",
   "public.calendar_events",
   "public.calendar_rules",
+  "public.client_contacts",
   "public.clients",
+  "public.document_events",
+  "public.document_messages",
+  "public.estimate_line_items",
+  "public.estimates",
+  "public.expense_categories",
+  "public.expenses",
   "public.import_runs",
   "public.invitation_sends",
+  "public.invoice_line_items",
+  "public.invoice_payments",
+  "public.invoice_time_entries",
+  "public.invoices",
+  "public.item_categories",
   "public.member_rates",
   "public.members",
   "public.model_prices",
@@ -52,6 +64,7 @@ const WORKSPACE_TABLES = [
   "public.project_tasks",
   "public.project_teams",
   "public.projects",
+  "public.recurring_invoices",
   "public.reminder_sends",
   "public.retainer_terms",
   "public.task_groups",
@@ -65,6 +78,7 @@ const WORKSPACE_TABLES = [
   "public.usage_entries",
   "public.usage_entry_billable",
   "public.usage_entry_costs",
+  "public.workspace_billing_settings",
   "public.workspace_domains",
   "public.workspace_holidays",
   "public.workspace_rate_settings",
@@ -158,6 +172,23 @@ async function seedEveryTable(db: TestDb, f: Fixture) {
     insert into public.project_budget_changes (workspace_id, project_id, changed_by, budget_minutes, budget_minutes_source, note)
       values ($1, $3, $2, 4800, 'set', 'B budget');
     insert into public.workspace_rate_settings (workspace_id, estimate_rate_cents) values ($1, 15000);
+    insert into public.client_contacts (workspace_id, client_id, name, email) values ($1, (select id from public.clients where workspace_id = $1 limit 1), 'B contact', 'b-contact@example.com');
+    insert into public.estimates (workspace_id, client_id, number, issue_date, project_id) values ($1, (select id from public.clients where workspace_id = $1 limit 1), 'B-E1', '2026-03-01', $3);
+    insert into public.estimate_line_items (workspace_id, estimate_id, description, quantity, unit_price_cents)
+      select $1, e.id, 'B estimate line', 1, 1000 from public.estimates e where e.workspace_id = $1;
+    insert into public.invoices (workspace_id, client_id, number, issue_date, due_date) values ($1, (select id from public.clients where workspace_id = $1 limit 1), 'B-1', '2026-03-01', '2026-03-31');
+    insert into public.invoice_line_items (workspace_id, invoice_id, description, quantity, unit_price_cents, project_id, revenue_month)
+      select $1, i.id, 'B line', 1, 5000, $3, '2026-03-01' from public.invoices i where i.workspace_id = $1;
+    insert into public.invoice_time_entries (entry_id, workspace_id, invoice_id, line_item_id)
+      select e.id, $1, l.invoice_id, l.id from public.time_entries e, public.invoice_line_items l where e.workspace_id = $1 and l.workspace_id = $1 limit 1;
+    update public.invoices set state = 'open' where workspace_id = $1;
+    insert into public.invoice_payments (workspace_id, invoice_id, amount_cents, paid_date) select $1, i.id, 1000, '2026-03-05' from public.invoices i where i.workspace_id = $1;
+    insert into public.document_messages (workspace_id, invoice_id, kind, recipients, subject, body)
+      select $1, i.id, 'send', '[{"email":"b-contact@example.com"}]', 'B invoice', 'B body' from public.invoices i where i.workspace_id = $1;
+    insert into public.recurring_invoices (workspace_id, client_id, mode, project_id, frequency, anchor_on, next_on)
+      values ($1, (select id from public.clients where workspace_id = $1 limit 1), 'retainer', $3, 'monthly', '2026-03-01', '2026-04-01');
+    insert into public.expenses (workspace_id, member_id, project_id, category_id, spent_date, amount_cents, notes)
+      select $1, $2, $3, c.id, '2026-03-04', 2500, 'B expense' from public.expense_categories c where c.workspace_id = $1 and c.unit_name is null limit 1;
     `.replace(/\$1/g, `'${b.workspaceId}'`).replace(/\$2/g, `'${b.memberId}'`).replace(/\$3/g, `'${b.projectId}'`).replace(/\$4/g, `'${b.taskId}'`),
   );
   // An entry in B's closed month (December 2025), written before the month was closed.

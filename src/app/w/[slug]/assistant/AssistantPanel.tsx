@@ -9,6 +9,7 @@ import { MANAGE_PROPOSAL_TOOLS, type ManageProposalTool } from "@/domain/assista
 import { PROPOSAL_TOOLS, type ProposalTool, type WriteOutcome } from "@/domain/assistant/schemas";
 import { IconButton } from "@/ui/IconButton";
 import { IconAssistant, IconClose, IconNewConversation, IconSend, IconStop, IconTimer } from "@/ui/icons";
+import { useDemo } from "../_demo/DemoContext";
 import { useAssistant, type AssistantSetup } from "./AssistantProvider";
 import { Markdown } from "./Markdown";
 import { ManageProposalCard } from "./ManageProposalCard";
@@ -122,6 +123,7 @@ function AssistantText({
 
 export function AssistantPanel() {
   const a = useAssistant();
+  const demo = useDemo();
   const pathname = usePathname() ?? "";
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -140,6 +142,7 @@ export function AssistantPanel() {
   }, [messageCount, lastLength, open]);
 
   if (!a || !a.open) return null;
+  if (demo) return <DemoAssistant onClose={() => a.setOpen(false)} />;
   const { messages, status, error, setup } = a;
   const busy = status === "submitted" || status === "streaming";
 
@@ -256,6 +259,32 @@ export function AssistantPanel() {
         ) : (
           <IconButton label="Send" icon={<IconSend />} size="sm" variant="primary" type="submit" disabled={a.draft.trim() === ""} />
         )}
+      </form>
+    </aside>
+  );
+}
+
+/** The public demo: the assistant is shown, but it sends nothing, because every answer costs money. */
+function DemoAssistant({ onClose }: { onClose: () => void }) {
+  return (
+    <aside className={styles.panel} aria-label="Assistant" data-assistant-panel="">
+      <header className={styles.head}>
+        <h2 className={styles.title}>
+          <IconAssistant className={styles.titleIcon} />
+          Assistant
+        </h2>
+        <div className={styles.headActions}>
+          <IconButton label="Close assistant" icon={<IconClose />} size="sm" onClick={onClose} tooltipSide="bottom" />
+        </div>
+      </header>
+      <div className={styles.scroll}>
+        <div className={styles.empty}>
+          <p className={styles.emptyText}>The assistant is off in the demo, because each answer costs money. Sign in to use it in your own workspace.</p>
+        </div>
+      </div>
+      <form className={styles.composer} onSubmit={(e) => e.preventDefault()}>
+        <textarea className={styles.input} placeholder="Off in the demo" aria-label="Message" rows={1} disabled title="The assistant is off in the demo." />
+        <IconButton label="Send" icon={<IconSend />} size="sm" variant="primary" type="submit" disabled />
       </form>
     </aside>
   );

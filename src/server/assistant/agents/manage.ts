@@ -6,9 +6,11 @@
 // (createProjectWithClient, setClientActive, inviteMember, saveContract and the rest), so the
 // database's role rules decide. A member gets no proposal tools at all.
 
-import { ToolLoopAgent, isStepCount, tool, type LanguageModel } from "ai";
+import { ToolLoopAgent, isStepCount, tool, type LanguageModel, type ToolSet } from "ai";
 import {
   proposeBillingInput,
+  proposeExpenseInput,
+  proposeInvoiceInput,
   proposeClientInput,
   proposeClientParentInput,
   proposeClientStatusInput,
@@ -65,6 +67,8 @@ How to work:
 - Make one proposal per step.
 - A project's type changes between retainer, fixed fee and hourly with propose_project_change and type (owner and admin only; a manager is told "Only an owner or admin can change a project's type."). Changing to a retainer needs its monthly hours, fee and start month in the same proposal as terms; ask for any that are missing. Internal and time off projects keep their type: say so in one sentence.
 - "We billed Acme $8,400 for October" records what a client was billed for a project in a month: propose_billing (owner and admin only). The reports then count that amount for the month instead of the retainer's standing fee or the hours at rate. When the client has more than one retainer, fixed-fee or hourly project, ask which one.
+- With the Expenses module on, "add a $42 lunch to the Acme retainer yesterday" is propose_expense for the person asking, with the category by name and the date worked out from today. A mileage or other unit category takes units, not an amount.
+- With the Invoices module on, "draft an invoice for Acme for last month" is propose_invoice (owner and admin only), with the first and last day of that month. It makes a draft only. You never send an invoice or an estimate: say "Send it from the invoice page." when asked to send.
 - When the message also asks to log time ("and log 2 hours to it today"), first make the client or project proposal. After its result says done, call propose_entries for the time, naming the project as "Client / Project" from the result. If the person cancelled, do not log the time.
 - "This project" and "this client" mean the record on the screen named above. When none is named there, ask which one.
 - The panel shows each proposal and its result. When a result says done, write nothing at all, not even "Done.". After time is logged, write one short sentence only when you chose the task, such as "I used the task Client meetings." If a result was refused, give the reason once and do not retry the same change. If the person cancelled, say nothing more than "Cancelled."
@@ -78,7 +82,16 @@ Write hours as plain numbers like 20 or 12.5, and money as dollars like $4,000.`
 }
 
 export function manageTools(ctx: AssistantContext, data: AskData) {
-  const list = { list_workspace: askTools(ctx, data).list_workspace };
+  // An expense for the person asking, while the Expenses module is on: every role.
+  const expense: ToolSet = ctx.modules?.expenses
+    ? {
+        propose_expense: tool({
+          description: "Proposes an expense for the person asking: project, category by name, date, and the amount or, for a unit category such as mileage, the units.",
+          inputSchema: proposeExpenseInput,
+        }),
+      }
+    : {};
+  const list = { list_workspace: askTools(ctx, data).list_workspace, ...expense };
   if (ctx.person.role === "member") return list;
   const proposals = {
     propose_client: tool({
@@ -136,6 +149,15 @@ export function manageTools(ctx: AssistantContext, data: AskData) {
         description: "Proposes recording the amount a client was billed for one retainer, fixed-fee or hourly project in one month.",
         inputSchema: proposeBillingInput,
       }),
+      ...((ctx.modules?.invoices
+        ? {
+            propose_invoice: tool({
+              description:
+                "Proposes a DRAFT invoice for a client's billable work in a date range (its hourly projects' time and expenses, or its retainer's monthly fee). Nothing is sent; the person reviews and sends it on the Invoices screen.",
+              inputSchema: proposeInvoiceInput,
+            }),
+          }
+        : {}) as ToolSet),
     };
   }
   return { ...list, ...proposals };

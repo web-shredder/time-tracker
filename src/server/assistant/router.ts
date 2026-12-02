@@ -39,6 +39,9 @@ const MANAGE_RULES: RegExp[] = [
   /\b(?:set|make|change|clear|remove)\b.*\bparent\b/,
   /\b(?:a )?(?:child|division) of\b/,
   /\b(?:billed|invoiced?)\b.*\$?\d/,
+  // Invoices and expenses (their modules): drafting an invoice, adding an expense.
+  /\b(?:draft|create|make|prepare|start|new)\b.*\binvoices?\b/,
+  /\b(?:add|log|record|enter|file|submit|new)\b.*\bexpenses?\b/,
   /\b(?:change|make|switch|convert|turn)\b.*\b(?:to|into)\s+(?:an?\s+)?(?:retainer|fixed[- ]fee|hourly)\b/,
 ];
 /** Adding or removing a person on a project: "add Riley to the Acme retainer", without a duration. */

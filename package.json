@@ -40,11 +40,13 @@
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.189",
+    "@pdf-lib/fontkit": "1.1.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "ai": "^7.0.184",
     "lucide-react": "^1.84.0",
     "next": "16.4.6",
+    "pdf-lib": "1.17.1",
     "postgres": "^4.1.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",

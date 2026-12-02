@@ -21,6 +21,12 @@
  *
  *   pnpm seed-dev
  *
+ * With --demo it instead creates or refreshes the public demo workspace (slug "demo") with its own
+ * invented agency, people and a year of work ending today (src/server/demo/seed.ts). It does not
+ * turn the public demo on; an installation administrator does that (docs/setup/DEMO.md).
+ *
+ *   pnpm seed-dev --demo
+ *
  * - a contract on each of the five retainers, shaped from today: Search retainer is past its
  *   notice deadline (with an earlier contract in its history), Paid search has its notice
  *   deadline within 30 days, Social retainer renews automatically next month, Analytics
@@ -287,7 +293,20 @@ function chunks(total: number, rand: () => number): number[] {
   return out;
 }
 
+/** pnpm seed-dev --demo: the public demo workspace, never e2e or any other. */
+async function seedDemoWorkspace() {
+  process.loadEnvFile(join(import.meta.dirname, "..", ".env.local"));
+  const { createServiceSupabase } = await import("../src/lib/supabase/service");
+  const { seedDemo } = await import("../src/server/demo/seed");
+  const r = await seedDemo(createServiceSupabase(), { log: (line) => console.log(line) });
+  console.log(
+    `Seeded demo through ${r.today}: ${r.people} people, ${r.clients} clients, ${r.projects} projects, ` +
+      `${r.entries} entries (${r.hours} hours), ${r.usage} AI usage entries, ${r.notices} notices.`,
+  );
+}
+
 async function main() {
+  if (process.argv.includes("--demo")) return seedDemoWorkspace();
   if (SLUG !== "e2e") throw new Error(`Refusing to seed workspace "${SLUG}". Only the e2e workspace may be seeded.`);
   process.loadEnvFile(join(import.meta.dirname, "..", ".env.local"));
   const email = process.env.E2E_EMAIL;
@@ -495,6 +514,11 @@ async function main() {
       );
     }
   }
+
+  // Closed months in e2e (from a check that closed one) are lifted while the entries are replaced
+  // and closed again at the end of the run.
+  const closedMonths = check(await db.from("month_locks").select("month, locked_by").eq("workspace_id", ws.id), "read closed months") ?? [];
+  if (closedMonths.length) check(await db.from("month_locks").delete().eq("workspace_id", ws.id), "lift closed months");
 
   // Clear the seeded people's entries on the seeded projects, from the first history month to the end of this week.
   check(
@@ -839,6 +863,225 @@ async function main() {
       `${rows.length} entries from ${firstMonth} to ${days[6]} (${Math.floor(minutes / 60)} hours).`,
   );
   for (const note of shapeNotes) console.log(note);
+
+  // Invoices, estimates and expenses (e2e only): the three modules on, invented contacts,
+  // invoices in each state, estimates in each state, a recurring schedule and last month's
+  // expenses with a receipt. Replaced on each run.
+  try {
+    console.log(await seedBilling(db, ws.id as string, projectIds, clientIds, people, today, current));
+  } finally {
+    if (closedMonths.length) {
+      check(await db.from("month_locks").upsert(closedMonths.map((l) => ({ workspace_id: ws.id, month: l.month, locked_by: l.locked_by }))), "close the months again");
+    }
+  }
+}
+
+async function seedBilling(db: Db, wsId: string, projectIds: Map<string, string>, clientIds: string[], people: Map<string, string>, today: string, current: string): Promise<string> {
+  const { timeLines } = await import("../src/domain/invoices/lines");
+  const { renderDocumentPdf } = await import("../src/server/documents/pdf");
+  check(await db.from("workspaces").update({ invoices_enabled: true, estimates_enabled: true, expenses_enabled: true }).eq("id", wsId), "turn the modules on");
+  // The default categories, when the workspace has none yet (a person turning a module on adds them too).
+  const haveItems = check(await db.from("item_categories").select("id").eq("workspace_id", wsId).limit(1), "read item categories");
+  if (!haveItems?.length) {
+    check(await db.from("item_categories").insert([{ workspace_id: wsId, name: "Service", use_for_time: true }, { workspace_id: wsId, name: "Product" }, { workspace_id: wsId, name: "Expense", use_for_expenses: true }]), "item categories");
+  }
+  const haveExpenseCats = check(await db.from("expense_categories").select("id").eq("workspace_id", wsId).limit(1), "read expense categories");
+  if (!haveExpenseCats?.length) {
+    const names = ["Advertising and media", "Contractors", "Lodging", "Meals", "Printing and supplies", "Software and subscriptions", "Stock images and fonts", "Travel", "Other"];
+    check(await db.from("expense_categories").insert([...names.map((name) => ({ workspace_id: wsId, name })), { workspace_id: wsId, name: "Mileage", unit_name: "mile", unit_price_cents: 70 }]), "expense categories");
+  }
+  // Clear what an earlier run made. Deleting invoices releases their entries.
+  check(await db.from("recurring_invoices").delete().eq("workspace_id", wsId), "clear schedules");
+  check(await db.from("expenses").delete().eq("workspace_id", wsId), "clear expenses");
+  check(await db.from("invoices").delete().eq("workspace_id", wsId), "clear invoices");
+  check(await db.from("estimates").delete().eq("workspace_id", wsId), "clear estimates");
+  check(await db.from("client_contacts").delete().eq("workspace_id", wsId), "clear contacts");
+  check(
+    await db.from("workspace_billing_settings").upsert({
+      workspace_id: wsId,
+      invoice_prefix: "INV-",
+      invoice_next_number: 1040,
+      estimate_prefix: "EST-",
+      estimate_next_number: 210,
+      payment_term: "net_30",
+      tax_name: "Sales tax",
+      address: "100 Example Street, Suite 200\nSpringfield, IL 62701",
+      tax_id: "00-0000000",
+      invoice_notes: "Thank you for your business.",
+      payment_instructions: "Pay by bank transfer to Example Bank, account 000000000, routing 000000000. Put the invoice number in the reference.",
+      payment_url: "https://pay.example.com/example-studio",
+    }),
+    "billing settings",
+  );
+
+  const CONTACTS: [number, string, string, string][] = [
+    [0, "Pat Example", "pat.example@example.com", "Accounts payable"],
+    [0, "Morgan Example", "morgan.example@example.com", "Marketing director"],
+    [1, "Casey Example", "casey.example@example.net", "Controller"],
+    [3, "Drew Example", "drew.example@example.org", "Head of growth"],
+    [4, "Taylor Example", "taylor.example@example.com", "Founder"],
+  ];
+  check(
+    await db.from("client_contacts").insert(CONTACTS.map(([c, name, email, title]) => ({ workspace_id: wsId, client_id: clientIds[c], name, email, title }))),
+    "add contacts",
+  );
+  const { data: cats } = await db.from("item_categories").select("id, name").eq("workspace_id", wsId);
+  const cat = (name: string) => (cats ?? []).find((c) => c.name === name) as { id: string; name: string } | undefined;
+  const service = cat("Service");
+  const product = cat("Product");
+  const expenseCat = cat("Expense");
+
+  type Line = { kind?: { id: string; name: string }; description: string; quantity: string; price: string; project?: string; month?: string; taxed?: boolean };
+  async function invoice(o: { client: number; issue: string; due: string; subject: string; lines: Line[]; discount?: number; tax?: number; po?: string; periodStart?: string; periodEnd?: string; kind?: string }) {
+    const inv = check(
+      await db
+        .from("invoices")
+        .insert({
+          workspace_id: wsId, client_id: clientIds[o.client], number: "", issue_date: o.issue, due_date: o.due, payment_term: "net_30", subject: o.subject,
+          notes: "Thank you for your business.", discount_percent: o.discount ?? null, tax_percent: o.tax ?? null, purchase_order: o.po ?? "",
+          period_start: o.periodStart ?? null, period_end: o.periodEnd ?? null, kind: o.kind ?? "free_form",
+        })
+        .select("id, number")
+        .single(),
+      `invoice ${o.subject}`,
+    )!;
+    const lineIds: string[] = [];
+    for (const [i, l] of o.lines.entries()) {
+      const row = check(
+        await db
+          .from("invoice_line_items")
+          .insert({
+            workspace_id: wsId, invoice_id: inv.id, position: i, category_id: (l.kind ?? service)?.id ?? null, kind: (l.kind ?? service)?.name ?? "Service",
+            description: l.description, quantity: l.quantity, unit_price_cents: l.price, taxed: l.taxed ?? false,
+            project_id: l.project ? projectIds.get(l.project)! : null, revenue_month: l.project ? (l.month ?? `${o.issue.slice(0, 7)}-01`) : null,
+          })
+          .select("id")
+          .single(),
+        `line ${l.description}`,
+      )!;
+      lineIds.push(row.id as string);
+    }
+    return { id: inv.id as string, number: inv.number as string, lineIds };
+  }
+  const sent = async (id: string, sentDaysAgo: number) =>
+    check(await db.from("invoices").update({ state: "open", sent_at: new Date(Date.now() - sentDaysAgo * 86_400_000).toISOString() }).eq("id", id), "send");
+  const pay = async (id: string, cents: number, date: string, note = "") =>
+    check(await db.from("invoice_payments").insert({ workspace_id: wsId, invoice_id: id, amount_cents: cents, paid_date: date, note }), "payment");
+  const m = (n: number) => addMonths(current, n);
+
+  // 1. Paid: the Search retainer two months back.
+  const a = await invoice({ client: 0, issue: addDays(m(-1), 0), due: addDays(m(-1), 30), subject: `Search retainer, ${monthLabel(m(-2))}`, kind: "retainer", periodStart: m(-2), periodEnd: monthEndOf(m(-2)),
+    lines: [{ description: `Search retainer: ${monthLabel(m(-2))} retainer. 46.5 of 40 hours used.`, quantity: "1", price: "750000", project: "seo", month: m(-2) }, { description: "Search retainer: hours over the allotment", quantity: "6.5", price: "15000", project: "seo", month: m(-2) }] });
+  await sent(a.id, 40);
+  await pay(a.id, 847500, addDays(m(-1), 21), "Bank transfer");
+
+  // 2. Sent, not yet due: Website redesign time from last month, grouped by task, with its entries billed.
+  const webId = projectIds.get("web")!;
+  const { data: webEntries, error: webError } = await db
+    .from("time_entries")
+    .select("id, entry_date, minutes, note, project_id, task:tasks!time_entries_workspace_id_task_id_fkey(name), member:members!time_entries_workspace_id_member_id_fkey(name), money:time_entry_money(billable_rate_cents)")
+    .eq("project_id", webId)
+    .eq("billable", true)
+    .gte("entry_date", m(-1))
+    .lte("entry_date", monthEndOf(m(-1)));
+  if (webError) throw new Error(`Could not read the Website redesign entries: ${webError.message}`);
+  type E = { id: string; entry_date: string; minutes: number; note: string; project_id: string; task: { name: string }; member: { name: string }; money: { billable_rate_cents: number } | null };
+  const entries = ((webEntries ?? []) as unknown as E[]).map((e) => ({ id: e.id, projectId: e.project_id, projectName: "Website redesign", taskName: e.task.name, personName: e.member.name, date: e.entry_date, minutes: e.minutes, rateCents: e.money?.billable_rate_cents ?? 0, note: e.note }));
+  const lines = timeLines(entries, "task", false);
+  const b = await invoice({
+    client: 0, issue: addDays(today, -6), due: addDays(today, 24), subject: `Website redesign, ${monthLabel(m(-1))}`, po: "PO-0000-42", kind: "time", periodStart: m(-1), periodEnd: monthEndOf(m(-1)), tax: 8.25,
+    lines: [
+      ...lines.map((l) => ({ description: l.description, quantity: l.quantity, price: l.unitPriceCents, project: "web", month: m(-1) })),
+      { kind: product, description: "Stock photo license, three images", quantity: "3", price: "4900", project: "web", month: m(-1), taxed: true },
+    ],
+  });
+  const links = lines.flatMap((l, i) => l.entryIds.map((entry_id) => ({ entry_id, workspace_id: wsId, invoice_id: b.id, line_item_id: b.lineIds[i] })));
+  if (links.length) check(await db.from("invoice_time_entries").insert(links), "bill the entries");
+  await sent(b.id, 6);
+
+  // 3. Overdue with a partial payment: Paid search, three months back.
+  const c = await invoice({ client: 1, issue: addDays(today, -52), due: addDays(today, -22), subject: `Paid search, ${monthLabel(m(-2))}`, kind: "retainer", discount: 5,
+    lines: [{ description: `Paid search: ${monthLabel(m(-2))} retainer`, quantity: "1", price: "450000", project: "paid", month: m(-2) }, { description: "Ad platform fees passed through", quantity: "1", price: "61250", project: "paid", month: m(-2) }] });
+  await sent(c.id, 52);
+  await pay(c.id, 200000, addDays(today, -30), "Check 0000");
+  check(await db.from("invoices").update({ reminder_days: 7, thank_you: true }).eq("id", c.id), "reminder");
+
+  // 4. Draft: Brand refresh this month.
+  await invoice({ client: 4, issue: today, due: addDays(today, 30), subject: "Brand refresh, logo and type system", kind: "time",
+    lines: [{ description: "Brand refresh: Design", quantity: "18.5", price: "11000", project: "brand" }, { description: "Brand refresh: Client meetings", quantity: "3", price: "11000", project: "brand" }] });
+
+  // 5. Written off: Analytics retainer, four months back.
+  const e = await invoice({ client: 3, issue: addDays(m(-3), 2), due: addDays(m(-3), 32), subject: `Analytics retainer, ${monthLabel(m(-4))}`, kind: "retainer",
+    lines: [{ description: `Analytics retainer: ${monthLabel(m(-4))} retainer`, quantity: "1", price: "300000", project: "analytics", month: m(-4) }] });
+  await sent(e.id, 110);
+  check(await db.from("invoices").update({ state: "closed" }).eq("id", e.id), "write off");
+
+  // Estimates in each state.
+  async function estimate(client: number, subject: string, lines: Line[], state: "draft" | "sent" | "accepted" | "declined", by?: string) {
+    const est = check(await db.from("estimates").insert({ workspace_id: wsId, client_id: clientIds[client], number: "", issue_date: addDays(today, -12), subject, notes: "Valid for 30 days." }).select("id").single(), `estimate ${subject}`)!;
+    check(await db.from("estimate_line_items").insert(lines.map((l, i) => ({ workspace_id: wsId, estimate_id: est.id, position: i, category_id: (l.kind ?? service)?.id ?? null, kind: (l.kind ?? service)?.name ?? "Service", description: l.description, quantity: l.quantity, unit_price_cents: l.price }))), "estimate lines");
+    if (state !== "draft") check(await db.from("estimates").update({ state: "sent" }).eq("id", est.id), "estimate sent");
+    if (state === "accepted" || state === "declined") check(await db.from("estimates").update({ state, decided_by_name: by }).eq("id", est.id), `estimate ${state}`);
+  }
+  await estimate(2, "Content program extension, six months", [{ description: "Four long-form articles a month", quantity: "6", price: "320000" }, { description: "Editorial calendar and briefs", quantity: "1", price: "180000" }], "draft");
+  await estimate(1, "Paid social launch", [{ description: "Campaign setup across two platforms", quantity: "1", price: "450000" }, { description: "Creative: twelve ad variations", quantity: "12", price: "35000" }], "sent");
+  await estimate(4, "Site migration, phase two", [{ description: "Redirect map and content move", quantity: "40", price: "15000" }, { description: "Launch support", quantity: "8", price: "15000" }], "accepted", "Taylor Example");
+  await estimate(3, "Dashboard rebuild", [{ description: "Discovery and data model", quantity: "24", price: "15000" }, { description: "Build", quantity: "60", price: "15000" }], "declined", "Drew Example");
+
+  // A recurring schedule: the Search retainer's fee on the first of each month, drafts only.
+  check(
+    await db.from("recurring_invoices").insert({ workspace_id: wsId, client_id: clientIds[0], mode: "retainer", project_id: projectIds.get("seo")!, frequency: "monthly", anchor_on: m(1), next_on: m(1), auto_send: false }),
+    "recurring schedule",
+  );
+
+  // Last month's expenses, one with a receipt (a PDF made here).
+  const { data: ecats } = await db.from("expense_categories").select("id, name, unit_name").eq("workspace_id", wsId);
+  const ec = (name: string) => (ecats ?? []).find((x) => x.name === name)!.id as string;
+  const EXPENSES: [string, string, string, number, number | null, number | null, string, boolean][] = [
+    // person, project, category, day, cents, units, notes, billable
+    ["e2e", "web", "Travel", 3, 18640, null, "Train to the client workshop", true],
+    ["e2e", "web", "Meals", 3, 6420, null, "Workshop lunch for four", true],
+    ["jordan", "seo", "Software and subscriptions", 5, 12900, null, "Rank tracking, monthly", true],
+    ["riley", "brand", "Stock images and fonts", 8, 24900, null, "Display font license", true],
+    ["e2e", "paid", "Mileage", 10, null, 42.5, "Client site visit", true],
+    ["jordan", "analytics", "Lodging", 14, 31800, null, "Hotel, one night", true],
+    ["jordan", "analytics", "Meals", 14, 4750, null, "Dinner", false],
+    ["riley", "platform", "Printing and supplies", 17, 3899, null, "Printed wireframes", true],
+    ["e2e", "seo", "Software and subscriptions", 20, 9900, null, "Crawler license", false],
+    ["riley", "brand", "Mileage", 22, null, 18, "Photo shoot location", true],
+    ["e2e", "platform", "Contractors", 24, 120000, null, "Freelance QA, two days", true],
+    ["jordan", "web", "Advertising and media", 27, 25000, null, "Promoted launch post", true],
+  ];
+  const added: string[] = [];
+  for (const [who, proj, category, day, cents, units, notes, billable] of EXPENSES) {
+    const row = check(
+      await db.from("expenses").insert({ workspace_id: wsId, member_id: people.get(who)!, project_id: projectIds.get(proj)!, category_id: ec(category), spent_date: addDays(m(-1), day - 1), amount_cents: cents ?? 0, units, notes, billable }).select("id").single(),
+      `expense ${notes}`,
+    )!;
+    added.push(row.id as string);
+  }
+  // Two of the website expenses are on invoice 2 as one expense line.
+  const exLine = check(
+    await db.from("invoice_line_items").insert({ workspace_id: wsId, invoice_id: b.id, position: 99, category_id: expenseCat?.id ?? null, kind: expenseCat?.name ?? "Expense", description: "Website redesign: Expenses", quantity: 1, unit_price_cents: 18640 + 6420, project_id: webId, revenue_month: m(-1) }).select("id").single(),
+    "expense line",
+  )!;
+  check(await db.from("expenses").update({ invoice_id: b.id, invoice_line_item_id: exLine.id }).in("id", added.slice(0, 2)), "bill the expenses");
+  const receipt = await renderDocumentPdf({
+    kind: "invoice", id: "r", number: "R-0000", purchase_order: "", subject: "Train ticket receipt", notes: "Paid by card.", issue_date: addDays(m(-1), 2),
+    currency: "USD", tax_percent: null, tax2_percent: null, discount_percent: null, subtotal_cents: 18640, discount_cents: 0, tax_cents: 0, tax2_cents: 0, total_cents: 18640,
+    state: "paid", sent_at: null, token: "", lines: [{ kind: "Fare", description: "Round trip, economy", quantity: "2", unit_price_cents: "9320", amount_cents: 18640, taxed: false, taxed2: false }],
+    workspace: { id: "x", name: "Example Rail", logo_path: null }, settings: null, client: { id: "y", name: "Traveler", logo_path: null },
+  });
+  const path = `${wsId}/${crypto.randomUUID()}.pdf`;
+  const up = await db.storage.from("receipts").upload(path, receipt, { contentType: "application/pdf", upsert: false });
+  if (up.error) console.log(`Receipt upload skipped: ${up.error.message}`);
+  else check(await db.from("expenses").update({ receipt_path: path, receipt_name: "train-receipt.pdf", receipt_size: receipt.length, receipt_type: "application/pdf" }).eq("id", added[0]), "attach the receipt");
+
+  return `Billing: ${CONTACTS.length} contacts, 5 invoices (paid, sent, overdue with a partial payment, draft, written off), 4 estimates, 1 schedule, ${EXPENSES.length} expenses.`;
+}
+
+function monthLabel(month: string): string {
+  return new Date(`${month}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
 }
 
 /**

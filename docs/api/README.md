@@ -21,7 +21,7 @@ curl "https://time-tracker.example.com/api/v2/time_entries?from=2026-03-01&to=20
 |---|---|
 | `docs/api/COMPATIBILITY.md` | Each Harvest endpoint with Supported, Supported with differences or Not supported, and why. Generated. |
 | `docs/api/openapi.json` | The OpenAPI 3.1 document. Generated; the running app serves the same document with its own host at `/api/v2/openapi.json`. |
-| `src/domain/harvest-api/routes.ts` | The route table: the one source for the router, the OpenAPI document, the compatibility matrix and the docs pages under `/help/api`. |
+| `src/domain/harvest-api/routes.ts` | The route table: the one source for the router, the OpenAPI document, the compatibility matrix and the docs pages under `/docs/api` (served by `src/app/docs`, written in `src/app/help/api`). |
 | `src/domain/harvest-api/fields.ts` | Each object's fields, types and where this app's value comes from. |
 | `src/domain/harvest-api/serialize.ts` | Database rows as Harvest objects. |
 | `src/server/harvest-api/` | Admission (credentials, rate limits, scopes), the session the API acts in, and the handlers. |

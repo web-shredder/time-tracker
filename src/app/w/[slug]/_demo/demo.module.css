@@ -1,0 +1,28 @@
+/* The public demo's banner: one slim row above every screen's content. */
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  margin-bottom: var(--space-5);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.text {
+  min-width: 0;
+}
+
+.strong {
+  font-weight: var(--weight-medium);
+}
+
+@media (max-width: 767px) {
+  .banner {
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+    border-radius: var(--radius-card);
+  }
+}

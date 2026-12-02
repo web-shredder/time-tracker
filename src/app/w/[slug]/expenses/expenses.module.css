@@ -1,0 +1,323 @@
+/* The Expenses list, the Add/Edit expense dialog and a project's expense card. The list's frame,
+   head, toolbar and table come from _lists/lists.module.css and ui/Table.module.css. */
+
+.pending {
+  opacity: 0.6;
+  transition: opacity var(--duration) var(--ease);
+}
+
+.periodLabel {
+  min-width: 168px;
+}
+
+.textButton {
+  height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.textButton:hover {
+  color: var(--text);
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+}
+
+.row td {
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Tue, " before "Dec 1"; phones show the date alone. */
+@media (max-width: 639px) {
+  .weekday {
+    display: none;
+  }
+}
+
+.truncate {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.amount {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: var(--text-xs-lh);
+}
+
+.figure {
+  font-family: var(--font-display);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-md);
+  line-height: var(--text-md-lh);
+}
+
+.units,
+.subFigure {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The receipt button's cell: a 28px button with no ellipsis after it. */
+.iconCell {
+  text-overflow: clip !important;
+  padding-left: var(--space-3) !important;
+  padding-right: var(--space-3) !important;
+}
+
+.check {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.link {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.link:hover,
+.link:focus-visible {
+  text-decoration-color: currentColor;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+/* Dialog form */
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.figureInput {
+  font-variant-numeric: tabular-nums;
+}
+
+.figures {
+  font-variant-numeric: tabular-nums;
+}
+
+.lockNote {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-ui);
+  background: var(--bg-sunken);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+}
+
+.formLabel {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-lh);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.formLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-height);
+}
+
+.receiptField {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.receiptBody {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.receiptFile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 var(--space-1) 0 var(--space-4);
+  border-radius: var(--radius-ui);
+  background: var(--bg-sunken);
+  color: var(--text-muted);
+}
+
+.receiptName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  color: var(--text);
+}
+
+button.receiptName:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.receiptActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* "Take photo" opens the camera on touch screens; elsewhere Attach receipt covers it. */
+.camera {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .camera {
+    display: inline-flex;
+  }
+}
+
+.fieldHint,
+.fieldError {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+}
+
+.fieldError {
+  color: var(--danger-text);
+}
+
+.formFooter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-1);
+}
+
+.formPrimary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+@media (max-width: 767px) {
+  .formRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .formFooter {
+    flex-wrap: wrap;
+  }
+
+  .formPrimary {
+    flex: 1 1 100%;
+  }
+
+  .formPrimary > * {
+    flex: 1;
+  }
+
+  .periodLabel {
+    min-width: 0;
+  }
+}
+
+/* A project's expense card */
+
+.card {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.cardTitle {
+  font-family: var(--font-display);
+  font-weight: var(--weight-heading);
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--space-4);
+}
+
+.stat {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.statValue {
+  font-family: var(--font-display);
+  font-weight: var(--weight-medium);
+  font-size: var(--text-figure);
+  line-height: var(--text-figure-lh);
+  letter-spacing: var(--tracking-figure);
+  font-variant-numeric: tabular-nums;
+}
+
+.statLabel {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+}
+
+.budget {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.budgetText {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text);
+}
+
+.bar[data-over] .barFill {
+  background: var(--danger);
+}

@@ -83,6 +83,12 @@
   font-weight: var(--weight-medium);
 }
 
+.headerLinks {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .headerLink:hover {
   background: var(--bg-hover);
 }

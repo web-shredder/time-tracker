@@ -34,6 +34,8 @@ import { Field, Input } from "@/ui/Field";
 import { Select } from "@/ui/Select";
 import { Check, FormError, formatMonth, useRun } from "../_manage/shared";
 import styles from "../_manage/manage.module.css";
+import type { Modules as ModuleState } from "@/domain/modules";
+import { ModulesSection } from "./Modules";
 
 type Workspace = {
   name: string;
@@ -69,7 +71,10 @@ export function SettingsScreen({
   thisYear,
   reminders,
   standardRateCents = null,
+  modules,
 }: {
+  /** The optional modules; the section shows only when given. */
+  modules?: ModuleState;
   /** Owner and admin: the standard hourly rate for estimates, or null. */
   standardRateCents?: number | null;
   /** Timesheet reminder settings. */
@@ -119,6 +124,11 @@ export function SettingsScreen({
             <WorkspaceForm slug={slug} canEdit={canEdit} workspace={workspace} timezones={timezones} />
           </div>
         </Section>
+        {modules ? (
+          <Section title="Modules" note="Optional parts of the app. Each is off until an owner or admin turns it on.">
+            <ModulesSection slug={slug} canEdit={canEdit} modules={modules} />
+          </Section>
+        ) : null}
         <Section
           title="Automatic joining"
           note="People who sign in with Google at these domains join as members without an invitation."

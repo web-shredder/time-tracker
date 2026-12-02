@@ -1,5 +1,6 @@
 "use server";
 
+import { refuseDemo } from "@/server/demo/guard";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -33,6 +34,8 @@ export async function workspaceDeletionSummary(slug: string): Promise<Result<{ s
 
 /** Schedules the deletion of the workspace. Owner only; confirmName is the workspace name typed. */
 export async function requestWorkspaceDeletion(slug: string, confirmName: string): Promise<Result<{ dueAt: string }> | Fail> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "owner");
   if (!c.ok) return c;
   const { data, error } = await c.ctx.db.rpc("request_workspace_deletion", { ws: c.ctx.m.workspaceId, confirm_name: String(confirmName ?? "") });
@@ -42,6 +45,8 @@ export async function requestWorkspaceDeletion(slug: string, confirmName: string
 }
 
 export async function cancelWorkspaceDeletion(slug: string): Promise<Result | Fail> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "owner");
   if (!c.ok) return c;
   const { error } = await c.ctx.db.rpc("cancel_workspace_deletion", { ws: c.ctx.m.workspaceId });
@@ -52,6 +57,8 @@ export async function cancelWorkspaceDeletion(slug: string): Promise<Result | Fa
 
 /** Deletes a workspace that is scheduled for deletion, now. The caller then leaves the workspace. */
 export async function deleteWorkspaceNow(slug: string, confirmName: string): Promise<Result | Fail> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "owner");
   if (!c.ok) return c;
   const ws = c.ctx.m.workspaceId;
@@ -81,6 +88,8 @@ export async function memberRemovalSummary(slug: string, memberId: string): Prom
  * first and revoked once the database has accepted the removal.
  */
 export async function removeMember(slug: string, memberId: string, mode: "keep" | "delete", confirmName?: string): Promise<Result<{ self: boolean }> | Fail> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "member");
   if (!c.ok) return c;
   if (!isId(memberId)) return fail("Choose a person.");
@@ -117,6 +126,8 @@ export async function accountDeletionPlan(): Promise<Result<{ plan: AccountPlan 
 
 /** Schedules the account deletion and signs the person out everywhere. Signing in again offers to cancel. */
 export async function requestAccountDeletion(confirm: string): Promise<Result<{ dueAt: string }> | Fail> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const s = await signedIn();
   if (!s) return fail("Sign in first.");
   const { data, error } = await s.db.rpc("request_account_deletion", { confirm: String(confirm ?? "") });
@@ -126,6 +137,8 @@ export async function requestAccountDeletion(confirm: string): Promise<Result<{ 
 }
 
 export async function cancelAccountDeletion(): Promise<Result | Fail> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const s = await signedIn();
   if (!s) return fail("Sign in first.");
   const { error } = await s.db.rpc("cancel_account_deletion");
@@ -135,6 +148,8 @@ export async function cancelAccountDeletion(): Promise<Result | Fail> {
 
 /** Deletes a scheduled account now, after "delete my account" is typed a second time. */
 export async function deleteAccountNow(confirm: string): Promise<Result | Fail> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const s = await signedIn();
   if (!s) return fail("Sign in first.");
   const { error } = await s.db.rpc("check_account_delete_now", { confirm: String(confirm ?? "") });

@@ -15,6 +15,8 @@ import { billingKey, parsePastedAmounts } from "@/domain/reports/revenue";
 import { setBillingCells, type BillingCell, type BillingGrid as Grid } from "@/server/billings";
 import { EmptyState } from "@/ui/EmptyState";
 import { IconButton } from "@/ui/IconButton";
+import { Tooltip } from "@/ui/Tooltip";
+import { IconInvoices } from "@/ui/icons";
 import { IconCheck } from "@/ui/icons";
 import { Select } from "@/ui/Select";
 import { useToast } from "@/ui/Toast";
@@ -36,9 +38,9 @@ function monthHead(month: string, first: boolean): { short: string; long: string
   return { short: first || month.slice(5, 7) === "01" ? `${short} ’${month.slice(2, 4)}` : short, long };
 }
 
-type Billed = Record<string, { cents: number; note: string }>;
+type Billed = Record<string, { cents: number; note: string; invoiced?: boolean; typedCents?: number | null }>;
 
-export function BillingGrid({ slug, grid }: { slug: string; grid: Grid }) {
+export function BillingGrid({ slug, grid, invoicesOn = false }: { slug: string; grid: Grid; invoicesOn?: boolean }) {
   const toast = useToast();
   const [view, setView] = useUrlState({ client: "", pgroup: "", type: "" });
   const [billed, setBilled] = useState<Billed>(grid.billed);
@@ -106,7 +108,7 @@ export function BillingGrid({ slug, grid }: { slug: string; grid: Grid }) {
     if (moves[e.key]) {
       e.preventDefault();
       moveTo(r + moves[e.key][0], c + moves[e.key][1]);
-    } else if (e.key === "Enter" || e.key === "F2") {
+    } else if ((e.key === "Enter" || e.key === "F2") && !at(r, c)?.invoiced) {
       e.preventDefault();
       setEditing({ r, c, text: moneyInputValue(at(r, c)?.cents ?? null) });
     } else if (e.key === "Tab") {
@@ -117,8 +119,8 @@ export function BillingGrid({ slug, grid }: { slug: string; grid: Grid }) {
       moveTo(Math.floor(index / months.length), index % months.length);
     } else if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
-      if (at(r, c)) save([{ projectId: rows[r].id, month: months[c], amountCents: null }]);
-    } else if (/^[\d.$]$/.test(e.key) && !e.metaKey && !e.ctrlKey) {
+      if (at(r, c) && !at(r, c)?.invoiced) save([{ projectId: rows[r].id, month: months[c], amountCents: null }]);
+    } else if (/^[\d.$]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !at(r, c)?.invoiced) {
       e.preventDefault();
       setEditing({ r, c, text: e.key });
     }
@@ -213,6 +215,7 @@ export function BillingGrid({ slug, grid }: { slug: string; grid: Grid }) {
       <p className={styles.note}>
         The reports count a billed amount in place of a retainer&apos;s standing fee or an hourly month&apos;s hours at rate. Arrow keys move, Enter edits,
         and a column pasted from a spreadsheet fills the rows below the selected cell.
+        {invoicesOn ? " A month with the invoice mark counts its sent invoices and is changed on the invoices; standing fees are faint." : null}
       </p>
 
       {rows.length === 0 ? (
@@ -268,10 +271,12 @@ export function BillingGrid({ slug, grid }: { slug: string; grid: Grid }) {
                           data-cell={`${r}-${c}`}
                           tabIndex={focus.r === r && focus.c === c && !isEditing ? 0 : -1}
                           className={`${styles.num} ${own.cell}`}
-                          aria-label={`${label}: ${cell ? amount(cell.cents) : standing !== undefined ? `no billed amount, standing fee ${amount(standing)}` : "no billed amount"}`}
+                          aria-label={`${label}: ${cell ? `${amount(cell.cents)}${cell.invoiced ? ", invoiced" : ", billed"}` : standing !== undefined ? `no billed amount, standing fee ${amount(standing)}` : "no billed amount"}`}
                           onFocus={() => setFocus({ r, c })}
                           onKeyDown={(e) => onCellKey(e, r, c)}
-                          onDoubleClick={() => setEditing({ r, c, text: moneyInputValue(cell?.cents ?? null) })}
+                          onDoubleClick={() => {
+                            if (!cell?.invoiced) setEditing({ r, c, text: moneyInputValue(cell?.cents ?? null) });
+                          }}
                         >
                           {isEditing ? (
                             <input
@@ -287,6 +292,15 @@ export function BillingGrid({ slug, grid }: { slug: string; grid: Grid }) {
                                 if (commit(r, c, editing.text)) setEditing(null);
                               }}
                             />
+                          ) : cell?.invoiced ? (
+                            <Tooltip
+                              label={`From sent invoices.${cell.typedCents !== null && cell.typedCents !== undefined ? ` Typed amount ${amount(cell.typedCents)} is not counted.` : ""}`}
+                            >
+                              <span className={own.invoiced} tabIndex={-1}>
+                                <IconInvoices size={12} className={own.invoicedMark} aria-hidden="true" />
+                                {amount(cell.cents)}
+                              </span>
+                            </Tooltip>
                           ) : cell ? (
                             amount(cell.cents)
                           ) : standing !== undefined ? (

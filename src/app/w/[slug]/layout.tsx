@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getSession, requireMember } from "@/lib/session";
+import { getAccountSession, getSession, requireMember } from "@/lib/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadPicker, loadWorkspace } from "@/server/time-data";
 import { getTimer } from "@/server/timer";
@@ -13,6 +13,9 @@ import { WorkspaceFrame } from "./WorkspaceFrame";
 import { calendarEnabled } from "@/server/calendar/config";
 import { DeletionBanner } from "./_deletion/DeletionBanner";
 import { installAdminEmails } from "@/server/install/admins";
+import { moduleSections } from "@/server/invoicing/nav";
+import { DemoBanner } from "./_demo/DemoBanner";
+import { DemoProvider } from "./_demo/DemoContext";
 
 // Reads the session and the workspace slug, so the workspace frame renders per request and an
 // unknown workspace answers with a real 404.
@@ -23,7 +26,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const session = await getSession();
   const logo = session?.memberships.find((m) => m.slug === slug)?.logoUrl;
-  return logo ? { icons: { icon: [{ url: logo }] } } : {};
+  // The public demo's pages are not for search engines.
+  const robots = session?.demo ? { index: false, follow: false } : undefined;
+  return { ...(logo ? { icons: { icon: [{ url: logo }] } } : {}), ...(robots ? { robots } : {}) };
 }
 
 export default async function WorkspaceLayout({
@@ -36,6 +41,9 @@ export default async function WorkspaceLayout({
   const { slug } = await params;
   const membership = await requireMember(slug);
   const session = await getSession();
+  // The public demo (docs/setup/DEMO.md): the visitor's own sign-in, if any, for the way back.
+  const demo = session?.demo === true;
+  const account = demo ? await getAccountSession() : null;
 
   const supabase = await createServerSupabase();
   const [{ data: me }, workspace, picker, timer, { data: latest }, inbox, { data: tablePrefs }, { data: prefs }] = await Promise.all([
@@ -67,6 +75,8 @@ export default async function WorkspaceLayout({
     if (widths) initialPrefs[row.table_key as string] = { widths, updatedAt: row.updated_at as string };
   }
   const email = session?.email ?? "";
+  // The optional modules this person sees in the navigation (none while every module is off).
+  const modules = await moduleSections(supabase, membership.workspaceId, membership.role);
 
   // A scheduled deletion (migration 0040): a banner on every screen, with who scheduled it.
   const { data: deletion } = await supabase
@@ -75,7 +85,10 @@ export default async function WorkspaceLayout({
     .eq("id", membership.workspaceId)
     .maybeSingle();
   let banner: React.ReactNode = null;
-  if (deletion?.deletion_due_at) {
+  if (demo) {
+    const home = account?.memberships[0];
+    banner = <DemoBanner back={home ? { name: home.name, href: `/w/${home.slug}/time` } : null} />;
+  } else if (deletion?.deletion_due_at) {
     const { data: by } = deletion.deletion_requested_by
       ? await supabase.from("members").select("name").eq("id", deletion.deletion_requested_by).maybeSingle()
       : { data: null };
@@ -99,7 +112,7 @@ export default async function WorkspaceLayout({
     : null;
 
   return (
-    <ToastProvider>
+    <ToastProvider errorMessage={demo ? "The demo is read-only." : undefined}>
       <TablePrefsProvider slug={slug} memberId={membership.memberId} initial={initialPrefs}>
       <TimerProvider
         slug={slug}
@@ -121,22 +134,26 @@ export default async function WorkspaceLayout({
             recentProject,
           }}
         >
+          <DemoProvider demo={demo}>
           <WorkspaceFrame
             workspace={{ name: membership.name, slug: membership.slug, logoUrl: membership.logoUrl }}
-            workspaces={(session?.memberships ?? []).map((m) => ({ name: m.name, slug: m.slug, logoUrl: m.logoUrl }))}
-            user={{ name: me?.name || email, email, avatarUrl: membership.avatarUrl }}
+            workspaces={[...(session?.memberships ?? []), ...(account?.memberships ?? [])].map((m) => ({ name: m.name, slug: m.slug, logoUrl: m.logoUrl }))}
+            user={demo ? { name: "Demo visitor", email: "Sample data, read-only", avatarUrl: null } : { name: me?.name || email, email, avatarUrl: membership.avatarUrl }}
             role={membership.role}
             inbox={inbox}
             timezone={workspace.timezone}
             timerWindowAuto={prefs?.timer_window_auto === true}
-            reminder={reminderFor(me, prefs?.reminder_off === true)}
-            calendarEnabled={calendarEnabled()}
+            reminder={demo ? null : reminderFor(me, prefs?.reminder_off === true)}
+            calendarEnabled={!demo && calendarEnabled()}
             banner={banner}
             memberId={membership.memberId}
-            installAdmin={installAdminEmails().includes(email.toLowerCase())}
+            installAdmin={!demo && installAdminEmails().includes(email.toLowerCase())}
+            modules={modules}
+            demo={demo ? { signedIn: account !== null } : null}
           >
             {children}
           </WorkspaceFrame>
+          </DemoProvider>
         </AssistantProvider>
       </TimerProvider>
       </TablePrefsProvider>

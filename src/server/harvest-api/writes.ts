@@ -1,8 +1,8 @@
 import "server-only";
 import { taskGidFromUrl } from "@/domain/asana/tasks";
-import { apiError } from "@/domain/harvest-api/errors";
+import { apiError, blank } from "@/domain/harvest-api/errors";
 import { parseBool, parseDate, parseHours, parseId, parseIdList, parseMoney, parseString, parseTimeOfDay } from "@/domain/harvest-api/params";
-import { splitName, type RoleRow, type TaskAssignmentRow, type UserRow } from "@/domain/harvest-api/serialize";
+import { splitName, type ContactRow, type RoleRow, type TaskAssignmentRow, type UserRow } from "@/domain/harvest-api/serialize";
 import { todayIn } from "@/domain/week";
 import { utcToZoned, zonedToUtc } from "@/domain/zoned";
 import { createClient, setClientActive, updateClient } from "../clients";
@@ -10,6 +10,8 @@ import { deleteEntry, saveEntry } from "../entries";
 import { addTeamMembers, archiveTeam, createTeam, removeTeamMember, updateTeam } from "../groups";
 import { archiveMember, inviteMember, updateMember } from "../members";
 import { archiveProject, createProject, setProjectMembers, setProjectTasks, updateProject } from "../projects";
+import { removeMember } from "../deletion/actions";
+import { deleteClientContact, saveClientContact } from "../invoicing/actions";
 import { addMemberRate } from "../rates";
 import { archiveTask, createTask, updateTask } from "../tasks";
 import { discardTimer, startTimer, stopTimer, updateTimer } from "../timer";
@@ -22,6 +24,7 @@ import {
   findUserAssignment,
   getBillableRate as readBillableRate,
   getClient as readClient,
+  getContact as readContact,
   getProject as readProject,
   getRole as readRole,
   getTask as readTask,
@@ -63,6 +66,12 @@ function refusal(error: string): Out {
 
 const has = (body: Record<string, unknown>, key: string) => Object.prototype.hasOwnProperty.call(body, key) && body[key] !== undefined;
 
+/** Harvest's 422 for required fields that are absent, null or empty: "Project can't be blank, Task can't be blank". */
+function requireFields(body: Record<string, unknown>, keys: string[]): Out | null {
+  const missing = keys.filter((k) => !has(body, k) || body[k] === null || (typeof body[k] === "string" && (body[k] as string).trim() === ""));
+  return missing.length ? invalid(blank(missing)) : null;
+}
+
 async function idFor(ctx: Ctx, kind: Parameters<typeof resolveId>[1], value: unknown, name: string): Promise<{ ok: true; ref: string } | { ok: false; out: Out }> {
   const id = parseId(value, name);
   if (!id.ok) return { ok: false, out: invalid(id.error) };
@@ -96,7 +105,8 @@ function notes(value: unknown): { ok: true; note: string } | { ok: false; out: O
 
 export async function createTimeEntry(ctx: Ctx): Promise<Out> {
   const b = ctx.body;
-  for (const key of ["project_id", "task_id", "spent_date"]) if (!has(b, key)) return invalid(`${key} is required`);
+  const missing = requireFields(b, ["project_id", "task_id", "spent_date"]);
+  if (missing) return missing;
   const project = await idFor(ctx, "project", b.project_id, "project_id");
   if (!project.ok) return project.out;
   const task = await idFor(ctx, "task", b.task_id, "task_id");
@@ -390,7 +400,8 @@ const hoursText = (minutes: number | null) => (minutes === null || minutes === u
 
 export async function createProjectHandler(ctx: Ctx): Promise<Out> {
   const b = ctx.body;
-  for (const key of ["client_id", "name", "is_billable", "bill_by", "budget_by"]) if (!has(b, key)) return invalid(`${key} is required`);
+  const missing = requireFields(b, ["client_id", "name", "is_billable", "bill_by", "budget_by"]);
+  if (missing) return missing;
   const client = await idFor(ctx, "client", b.client_id, "client_id");
   if (!client.ok) return client.out;
   const name = parseString(b.name, "name", 200);
@@ -530,7 +541,8 @@ function assignmentRate(b: Record<string, unknown>, current: number | null): { o
 export async function createUserAssignment(ctx: Ctx): Promise<Out> {
   const project = await projectParam(ctx);
   if (!project) return notFound();
-  if (!has(ctx.body, "user_id")) return invalid("user_id is required");
+  const missing = requireFields(ctx.body, ["user_id"]);
+  if (missing) return missing;
   const user = await idFor(ctx, "user", ctx.body.user_id, "user_id");
   if (!user.ok) return user.out;
   const list = await projectMembers(ctx, project.id);
@@ -586,7 +598,8 @@ async function projectTasks(ctx: Ctx, projectId: string): Promise<{ taskId: stri
 export async function createTaskAssignment(ctx: Ctx): Promise<Out> {
   const project = await projectParam(ctx);
   if (!project) return notFound();
-  if (!has(ctx.body, "task_id")) return invalid("task_id is required");
+  const missing = requireFields(ctx.body, ["task_id"]);
+  if (missing) return missing;
   const task = await idFor(ctx, "task", ctx.body.task_id, "task_id");
   if (!task.ok) return task.out;
   const list = await projectTasks(ctx, project.id);
@@ -719,12 +732,13 @@ function capacityHours(value: unknown): { ok: true; hours: string | null } | { o
 }
 
 export async function createUser(ctx: Ctx): Promise<Out> {
+  // Harvest checks the email first: an empty body is "Email can't be blank".
+  const email = parseString(ctx.body.email, "email", 254);
+  if (!email.ok) return invalid(email.error);
   const first = parseString(ctx.body.first_name, "first_name", 60);
   if (!first.ok) return invalid(first.error);
   const last = parseString(ctx.body.last_name ?? "", "last_name", 60, { allowEmpty: true });
   if (!last.ok) return invalid(last.error);
-  const email = parseString(ctx.body.email, "email", 254);
-  if (!email.ok) return invalid(email.error);
   const role = roleFrom(ctx.body.access_roles);
   if (!role.ok) return role.out;
   const cap = capacityHours(ctx.body.weekly_capacity);
@@ -874,3 +888,102 @@ export async function deleteRole(ctx: Ctx): Promise<Out> {
   return empty();
 }
 
+
+// --- The token's own person, and deleting people ---------------------------------------------------
+
+/**
+ * PATCH (or PUT) /users/me: the same update as /users/{id} for the token's own person. The fields a
+ * person may change and who may change them are the app's: an owner or admin edits people,
+ * themselves included; other roles cannot hold people:write, so their tokens are refused (403).
+ */
+export async function updateMe(ctx: Ctx): Promise<Out> {
+  const { data } = await ctx.db.from("api_ids").select("int_id").eq("workspace_id", ctx.ws).eq("kind", "user").eq("ref", ctx.memberId).maybeSingle();
+  if (!data) return notFound();
+  return updateUser({ ...ctx, params: { ...ctx.params, user_id: String(data.int_id) } });
+}
+
+/**
+ * DELETE /users/{id}: as in Harvest, only a person with no time entries can be deleted; anyone else
+ * is archived with is_active false instead. The removal runs through the app's own Remove person
+ * (keeping nothing, since there is nothing to keep), with its rules on owners and the last owner.
+ */
+export async function deleteUser(ctx: Ctx): Promise<Out> {
+  const hit = await resolveId(ctx, "user", ctx.params.user_id);
+  if (!hit) return notFound();
+  if (!isAdminUp(ctx.role)) return refused();
+  const { data: summary, error } = await ctx.db.rpc("member_removal_summary", { ws: ctx.ws, member: hit.ref });
+  if (error) return refusal(error.message);
+  const entries = Number((summary as { entries?: unknown } | null)?.entries ?? 0);
+  if (entries > 0) return invalid("This user has tracked time and cannot be deleted. Archive them with is_active false instead.");
+  const done = await act(() => removeMember(ctx.slug, hit.ref, "keep"));
+  if (!done.ok) return refusal(done.error);
+  await ctx.audit("members", hit.ref, { removed: true });
+  return empty();
+}
+
+// --- Client contacts -------------------------------------------------------------------------------
+
+type ContactInput = { name: string; email: string; title: string; phone: string };
+
+/** Reads first_name, last_name, title, email and a phone from the body onto `base`. */
+function contactInput(body: Record<string, unknown>, base: ContactInput, current?: { first: string; last: string }): { ok: true; value: ContactInput } | { ok: false; out: Out } {
+  const out = { ...base };
+  let first = current?.first ?? "";
+  let last = current?.last ?? "";
+  for (const [key, max] of [["first_name", 100], ["last_name", 100], ["title", 200], ["email", 254], ["phone_office", 50], ["phone_mobile", 50]] as const) {
+    if (!has(body, key)) continue;
+    const v = parseString(body[key] ?? "", key, max, { allowEmpty: key !== "first_name" && key !== "email" });
+    if (!v.ok) return { ok: false, out: invalid(v.error) };
+    if (key === "first_name") first = v.value;
+    else if (key === "last_name") last = v.value;
+    else if (key === "title") out.title = v.value;
+    else if (key === "email") out.email = v.value;
+    // One phone number per contact: the office number, else the mobile one.
+    else if (key === "phone_office" || (key === "phone_mobile" && !has(body, "phone_office"))) out.phone = v.value;
+  }
+  out.name = [first, last].filter(Boolean).join(" ");
+  return { ok: true, value: out };
+}
+
+export async function createContact(ctx: Ctx): Promise<Out> {
+  const missing = requireFields(ctx.body, ["client_id", "first_name"]);
+  if (missing) return missing;
+  const client = await idFor(ctx, "client", ctx.body.client_id, "client_id");
+  if (!client.ok) return client.out;
+  // The app sends invoices to contacts by email, so it needs one; Harvest does not.
+  const email = requireFields(ctx.body, ["email"]);
+  if (email) return email;
+  const input = contactInput(ctx.body, { name: "", email: "", title: "", phone: "" });
+  if (!input.ok) return input.out;
+  const made = await act(() => saveClientContact(ctx.slug, { clientId: client.ref, ...input.value }));
+  if (!made.ok) return refusal(made.error);
+  // The action ends with refresh(), which throws outside a Server Action; the row is found by its
+  // client and email, which are unique together.
+  const id = idOf(made) ?? (await newestId(ctx, "client_contacts", { client_id: client.ref, email: input.value.email }));
+  if (!id) return apiError(500, "The contact was saved but could not be read back.");
+  await ctx.audit("client_contacts", id);
+  return readBack(ctx, "contact", id, "contact_id", readContact, 201);
+}
+
+export async function updateContact(ctx: Ctx): Promise<Out> {
+  const hit = await resolveId(ctx, "contact", ctx.params.contact_id);
+  if (!hit) return notFound();
+  const row = (await rows<ContactRow>(ctx, "hv_contacts")).find((c) => c.id === hit.ref);
+  if (!row) return notFound();
+  const parts = splitName(row.name);
+  const input = contactInput(ctx.body, { name: row.name, email: row.email, title: row.title, phone: row.phone }, { first: parts.first_name, last: parts.last_name });
+  if (!input.ok) return input.out;
+  const done = await act(() => saveClientContact(ctx.slug, { id: row.id, clientId: row.client_id, ...input.value }));
+  if (!done.ok) return refusal(done.error);
+  await ctx.audit("client_contacts", row.id);
+  return readContact(ctx);
+}
+
+export async function deleteContact(ctx: Ctx): Promise<Out> {
+  const hit = await resolveId(ctx, "contact", ctx.params.contact_id);
+  if (!hit) return notFound();
+  const done = await act(() => deleteClientContact(ctx.slug, hit.ref));
+  if (!done.ok) return refusal(done.error);
+  await ctx.audit("client_contacts", hit.ref, { removed: true });
+  return empty();
+}

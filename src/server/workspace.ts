@@ -1,5 +1,6 @@
 "use server";
 
+import { refuseDemo } from "@/server/demo/guard";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
 import { fetchSiteIcon } from "./logos/fetch-icon";
@@ -52,6 +53,8 @@ export async function updateWorkspace(slug: string, input: WorkspaceInput): Prom
 
 /** Lets people whose Google email is at the caller's own domain join as members. */
 export async function addWorkspaceDomain(slug: string): Promise<Result<{ domain: string }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   const { data, error } = await c.ctx.db.rpc("add_workspace_domain", { ws: c.ctx.m.workspaceId });
@@ -133,6 +136,8 @@ async function saveWorkspaceLogo(
 
 /** Fetches the icon of the workspace's first domain as its logo, replacing the current logo. */
 export async function refreshWorkspaceLogo(slug: string): Promise<Result<{ domain: string; logoUrl: string }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   const { db, m } = c.ctx;
@@ -167,6 +172,8 @@ export async function refreshWorkspaceLogo(slug: string): Promise<Result<{ domai
 
 /** Replaces the workspace logo with an uploaded PNG, JPEG or WebP image up to 1 MB (form field "file"). */
 export async function uploadWorkspaceLogo(slug: string, formData: FormData): Promise<Result<{ logoUrl: string }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   const { db, m } = c.ctx;
@@ -189,6 +196,8 @@ export async function uploadWorkspaceLogo(slug: string, formData: FormData): Pro
 
 /** Removes the workspace logo. */
 export async function removeWorkspaceLogo(slug: string): Promise<Result> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await context(slug, "admin");
   if (!c.ok) return c;
   const { db, m } = c.ctx;

@@ -1,0 +1,56 @@
+/* Invoice and estimate settings: email templates and the category lists. */
+
+.template {
+  display: grid;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.categories {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 640px;
+}
+
+.categoryList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.categoryRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 28px;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--row-height);
+  border-bottom: 1px solid var(--line);
+}
+
+.categoryRow[data-muted] .categoryName {
+  color: var(--text-faint);
+}
+
+.categoryName {
+  font-weight: var(--weight-medium);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.categoryMeta {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-variant-numeric: tabular-nums;
+}
+
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}

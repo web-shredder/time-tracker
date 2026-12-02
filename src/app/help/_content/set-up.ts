@@ -3,7 +3,7 @@ import type { Guide } from "./types";
 export const setUp: Guide = {
   slug: "set-up",
   title: "Set up the time tracker",
-  description: "Workspace settings, the task list, clients, projects, contracts, holidays, billing amounts, the reports, closing a month and downloading your data.",
+  description: "Set your workspace settings, tasks, clients, projects, contracts and holidays, then find each report, close a month and download your data.",
   lead: "At the end of this guide your workspace has its settings, tasks, clients, projects, contracts and holidays, and you know where to find each report.",
   before: [
     "You are an Owner or Admin of the workspace.",

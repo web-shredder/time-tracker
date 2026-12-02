@@ -124,7 +124,7 @@ export function openApiDocument(server = SPEC_SERVER_PLACEHOLDER): Schema {
     const success = route.support === "not_supported" && route.handler !== "emptyList" && route.handler !== "emptyReport" ? null : route.status;
     const responses: Record<string, unknown> = {};
     if (success !== null) responses[String(success)] = schema ? { description: "OK", content: { "application/json": { schema } } } : { description: "OK, with no body." };
-    for (const code of ["401", "403", "404", "422", "429"]) responses[code] = ERROR;
+    for (const code of ["400", "401", "403", "404", "422", "429"]) responses[code] = ERROR;
     (paths[path] ??= {})[route.method.toLowerCase()] = {
       operationId: `${route.method.toLowerCase()}${path.replace(/[{}]/g, "").replace(/[/_](\w)/g, (_m, c: string) => c.toUpperCase())}`,
       summary: route.summary,
@@ -156,7 +156,7 @@ export function openApiDocument(server = SPEC_SERVER_PLACEHOLDER): Schema {
       },
       responses: {
         Error: {
-          description: "An error. A 401 has error and error_description; the others have status, error and message.",
+          description: "An error, in Harvest's shapes: a 401 has error and error_description; a 404 for a record has status and error; 400 and 422 have message only; 403, 413, 429 and 500 have status, error and message. An unknown path is a 404 HTML page.",
           content: {
             "application/json": {
               schema: {

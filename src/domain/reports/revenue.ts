@@ -2,6 +2,8 @@
 // (Retainers, Efficiency, Agency health, Client health, Compare groups, the Projects and Clients
 // lists, and the assistant through the same loaders).
 //
+//   0. with the Invoices module on, the invoiced amount: the lines of sent invoices (open, paid
+//      or written off) for the project and month, less each invoice's discount share;
 //   1. a billed amount (public.project_billings) for the project and month, when one exists;
 //   2. otherwise, for a retainer, the monthly fee of the terms that apply to the month;
 //   3. otherwise, for an hourly project, the billable amount: minutes x billable rate, plus the
@@ -10,12 +12,16 @@
 //
 // Amounts are whole cents. An hourly month's billable amount is rounded to cents per project and
 // month, so a total is always the sum of the amounts it is made of.
+//
+// The database keeps the same rule (app.project_month_fee, migration 0053) and writes the
+// invoiced amount into project_billings.amount_cents, so a reader of amount_cents gets step 0 and
+// step 1 together; readers that know both pass invoicedCents and billedCents (the typed amount).
 
 import type { ProjectType } from "./filter";
 import { centsFromCentMinutes, int } from "./numbers";
 
-/** Where a fee came from: a billed amount, a retainer's standing fee, hours at rate, or none. */
-export type FeeSource = "billed" | "standing" | "rate" | "none";
+/** Where a fee came from: sent invoices, a billed amount, a retainer's standing fee, hours at rate, or none. */
+export type FeeSource = "invoiced" | "billed" | "standing" | "rate" | "none";
 
 export type MonthFee = { cents: number | null; source: FeeSource };
 
@@ -27,12 +33,15 @@ export type MonthFee = { cents: number | null; source: FeeSource };
  */
 export function projectMonthFee(input: {
   type: ProjectType;
+  /** The invoiced amount of the month (Invoices on and a sent invoice exists), else null. */
+  invoicedCents?: number | null;
   billedCents: number | null;
   standingFeeCents?: number | null;
   billableCentMinutes?: number | null;
   /** An hourly month's AI usage billable amount in cents (null: none or not visible). */
   usageBillableCents?: number | null;
 }): MonthFee {
+  if (input.invoicedCents !== undefined && input.invoicedCents !== null) return { cents: input.invoicedCents, source: "invoiced" };
   if (input.billedCents !== null) return { cents: input.billedCents, source: "billed" };
   if (input.type === "retainer") {
     const fee = input.standingFeeCents ?? null;
@@ -120,7 +129,7 @@ export type FeeSources = { billed: number; standing: number; rate: number };
 
 export function addSource(into: FeeSources, fee: MonthFee) {
   if (fee.cents === null) return;
-  if (fee.source === "billed") into.billed += fee.cents;
+  if (fee.source === "billed" || fee.source === "invoiced") into.billed += fee.cents;
   else if (fee.source === "standing") into.standing += fee.cents;
   else if (fee.source === "rate") into.rate += fee.cents;
 }

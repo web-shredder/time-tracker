@@ -41,8 +41,8 @@ export async function prepareCalendarRevocation(memberId: string): Promise<() =>
   };
 }
 
-/** The real dependencies: the secret-key client, the logos bucket and Google revocation. */
+/** The real dependencies: the secret-key client, the logos and receipts buckets and Google revocation. */
 export function deletionDeps(): DeletionDeps {
   const service = createServiceSupabase();
-  return { service, files: service.storage.from(LOGO_BUCKET), revokeCalendars: revokeCalendarTokens };
+  return { service, files: service.storage.from(LOGO_BUCKET), receipts: service.storage.from("receipts"), revokeCalendars: revokeCalendarTokens };
 }

@@ -6,6 +6,8 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { loadEntries, loadPeople, loadPicker, loadWorkspace } from "@/server/time-data";
 import { getCalendarData } from "@/server/calendar/actions";
 import { calendarEnabled } from "@/server/calendar/config";
+import { readModules } from "@/server/invoicing/context";
+import { listExpenseCategories } from "@/server/invoicing/settings";
 import { monthGrid } from "./format";
 import { TimeScreen, type View } from "./TimeScreen";
 
@@ -44,6 +46,12 @@ export default async function TimePage({ params, searchParams }: PageProps<"/w/[
   const holidays: Record<string, string> = {};
   for (const h of holidayRows ?? []) holidays[String(h.holiday_on).slice(0, 10)] = String(h.name);
 
+  // Add expense for the day, while the Expenses module is on.
+  const modules = await readModules(supabase, workspace.id);
+  const expenseCategories = modules.expenses
+    ? await listExpenseCategories({ db: supabase, workspaceId: workspace.id, memberId: membership.memberId, role: membership.role })
+    : null;
+
   const visiblePeople = canPickPerson ? people : people.filter((p) => p.id === membership.memberId);
 
   return (
@@ -58,6 +66,8 @@ export default async function TimePage({ params, searchParams }: PageProps<"/w/[
       canPickPerson={canPickPerson}
       initial={{ date, view, personId, entries, picker }}
       holidays={holidays}
+      invoicesOn={modules.invoices}
+      expenses={expenseCategories ? { categories: expenseCategories, canSetBillableAll: membership.role === "owner" || membership.role === "admin" } : null}
       calendar={calendar === null ? null : calendar.ok ? calendar.data : { status: "disconnected", email: null, lastSyncedAt: null, error: null, events: [], rules: [], prefs: { includeAllDay: false, includeFree: false, titleAsNote: true }, clientDomains: {} }}
     />
   );

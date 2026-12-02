@@ -39,6 +39,8 @@ export type OutgoingEmail = {
   html: string;
   /** Resend keeps a key for 24 hours and sends one message per key. */
   idempotencyKey: string;
+  /** Files sent with the message, such as an invoice PDF. A dry run records their names and sizes only. */
+  attachments?: { filename: string; content: Uint8Array; contentType?: string }[];
 };
 
 /** The provider settings, or null when RESEND_API_KEY or the sender (BRAND_EMAIL_FROM) is not set. */
@@ -55,7 +57,7 @@ export function emailProviderConfigured(env: Record<string, string | undefined> 
 }
 
 /** Messages a dry run would have sent, newest last, in this server process (at most 50). */
-export const dryRunOutbox: (OutgoingEmail & { from: string; at: string })[] = [];
+export const dryRunOutbox: (Omit<OutgoingEmail, "attachments"> & { from: string; at: string; attachments?: { filename: string; bytes: number }[] })[] = [];
 
 let dryRunCount = 0;
 
@@ -66,7 +68,13 @@ export async function sendEmail(message: OutgoingEmail, opts: { config?: EmailCo
   if (!message.to || !message.to.includes("@")) return { sent: false, reason: "no_address", retry: false };
 
   if (config.dryRun) {
-    dryRunOutbox.push({ ...message, from: config.from, at: new Date().toISOString() });
+    const { attachments, ...rest } = message;
+    dryRunOutbox.push({
+      ...rest,
+      from: config.from,
+      at: new Date().toISOString(),
+      ...(attachments ? { attachments: attachments.map((a) => ({ filename: a.filename, bytes: a.content.length })) } : {}),
+    });
     if (dryRunOutbox.length > 50) dryRunOutbox.shift();
     dryRunCount += 1;
     console.info(`Email dry run (EMAIL_DRY_RUN=1), not sent: to ${message.to}, subject "${message.subject}"`);
@@ -90,6 +98,15 @@ export async function sendEmail(message: OutgoingEmail, opts: { config?: EmailCo
         subject: message.subject,
         text: message.text,
         html: message.html,
+        ...(message.attachments?.length
+          ? {
+              attachments: message.attachments.map((a) => ({
+                filename: a.filename,
+                content: Buffer.from(a.content).toString("base64"),
+                ...(a.contentType ? { content_type: a.contentType } : {}),
+              })),
+            }
+          : {}),
       }),
     });
   } catch (e) {

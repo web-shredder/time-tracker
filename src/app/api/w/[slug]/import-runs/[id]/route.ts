@@ -1,3 +1,4 @@
+import { isDemoRequest } from "@/lib/demo/request";
 import { getSession } from "@/lib/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { RUN_COLUMNS, runState, type RunRecord } from "@/server/harvest/progress";
@@ -10,6 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function GET(_request: Request, ctx: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await ctx.params;
+  if (await isDemoRequest()) return Response.json({ error: "Not found" }, { status: 404 });
   const session = await getSession();
   const membership = session?.memberships.find((m) => m.slug === slug);
   if (!membership || membership.role !== "owner") return Response.json({ error: "Not found" }, { status: 404 });

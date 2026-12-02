@@ -59,6 +59,12 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
     } else if (!open && dialog.open) {
       dialog.close();
     }
+    // A route the app router keeps alive while hidden (cacheComponents) cleans its effects up but
+    // keeps its DOM; an open modal dialog there would leave the page the person moved to inert.
+    // Closing on cleanup frees it, and the effect opens the dialog again if the route comes back.
+    return () => {
+      if (dialog.open) dialog.close();
+    };
   }, [open]);
 
   function onKeyDown(e: KeyboardEvent<HTMLDialogElement>) {

@@ -1,11 +1,15 @@
 import type { MetadataRoute } from "next";
 import { appOrigin } from "@/brand/legal";
 
-/** Search engines may index the public home, privacy, terms and help pages only. */
+/**
+ * Search engines and AI crawlers may read the public home, privacy, terms, the docs under /docs
+ * (with their Markdown), the old /help addresses that redirect there and the guide screenshots under
+ * /help, /llms.txt, /llms-full.txt and the OpenAPI document only.
+ */
 export default function robots(): MetadataRoute.Robots {
   const origin = appOrigin();
   return {
-    rules: { userAgent: "*", allow: ["/$", "/privacy", "/terms", "/help"], disallow: "/" },
+    rules: { userAgent: "*", allow: ["/$", "/privacy", "/terms", "/docs", "/help", "/llms.txt", "/llms-full.txt", "/api/v2/openapi.json"], disallow: "/" },
     sitemap: origin ? `${origin}/sitemap.xml` : undefined,
   };
 }

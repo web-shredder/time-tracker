@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { accountMatches, QUERY_TOKEN_REFUSED, readCredentials } from "@/domain/harvest-api/auth";
-import { apiError, UNAUTHORIZED, type ApiError } from "@/domain/harvest-api/errors";
+import { apiError, htmlBadRequest, htmlNotFound, noSuchAccount, UNAUTHORIZED, type ApiError } from "@/domain/harvest-api/errors";
 import { bodyFromText, fromForm } from "@/domain/harvest-api/params";
 import { matchRoute } from "@/domain/harvest-api/routes";
 import type { Role } from "@/domain/harvest-api/serialize";
@@ -30,6 +30,12 @@ export type Identity = {
 
 export type Deps = {
   identity(hash: string): Promise<Identity | null>;
+  /**
+   * The shared count across server instances (public.api_rate_take, migration 0059): counts one
+   * request for the key and returns the seconds to wait, 0 when within the limits, or null when the
+   * count could not be read, in which case the in-memory limits of this instance decide.
+   */
+  rateTake?(key: string, report: boolean): Promise<number | null>;
   limiters?: { general: RateLimiter; reports: RateLimiter };
 };
 
@@ -46,12 +52,11 @@ export async function admit(
   headers: Headers,
   deps: Deps,
 ): Promise<{ ok: false; reply: Reply } | { ok: true; route: NonNullable<ReturnType<typeof matchRoute>["match"]>; id: Identity }> {
-  const path = url.pathname.replace(/^\/api/, "");
-  const { match, allowed } = matchRoute(method, path);
-  if (!match) {
-    if (allowed.length) return { ok: false, reply: reply(apiError(405, `Use ${allowed.join(", ")} on this path.`, { Allow: allowed.join(", ") })) };
-    return { ok: false, reply: reply(apiError(404, "Not found.")) };
-  }
+  // Harvest (a Rails app) also answers a path with a .json suffix, and takes PUT as PATCH.
+  const path = url.pathname.replace(/^\/api/, "").replace(/\.json$/, "");
+  const { match } = matchRoute(method === "PUT" ? "PATCH" : method, path);
+  // An unknown path, or a known path with a method it does not take, is Harvest's HTML 404.
+  if (!match) return { ok: false, reply: reply(htmlNotFound()) };
   const creds = readCredentials(headers, url.searchParams);
   if (!creds.ok) return { ok: false, reply: reply(creds.error) };
   // A token in the URL is never accepted for a write, whatever the workspace setting.
@@ -59,17 +64,22 @@ export async function admit(
   const hash = createHash("sha256").update(creds.value.token, "utf8").digest("hex");
   const key = hash.slice(0, 24);
   const limiters = deps.limiters ?? { general, reports };
+  const tooMany = (wait: number) => ({ ok: false as const, reply: reply(apiError(429, `Too many requests. Retry in ${wait} seconds.`, { "Retry-After": String(wait) })) });
+  // This instance's own count first: it is never above the shared count, so it refuses only what
+  // the shared count would, and it still limits when the shared count cannot be read.
   for (const [limiter, on] of [[limiters.general, true], [limiters.reports, match.route.report === true]] as const) {
     if (!on) continue;
-    if (!limiter.take(key)) {
-      const wait = Math.max(1, limiter.retryAfter(key));
-      return { ok: false, reply: reply(apiError(429, `Too many requests. Retry in ${wait} seconds.`, { "Retry-After": String(wait) })) };
-    }
+    if (!limiter.take(key)) return tooMany(Math.max(1, limiter.retryAfter(key)));
   }
-  const id = await deps.identity(hash);
-  if (!id || !accountMatches(creds.value.account, { accountId: Number(id.account_id), slug: id.slug })) {
-    return { ok: false, reply: reply(apiError(401, UNAUTHORIZED)) };
-  }
+  // The shared count runs alongside the token lookup, so it adds no wait of its own.
+  const [id, sharedWait] = await Promise.all([
+    deps.identity(hash),
+    deps.rateTake ? deps.rateTake(key, match.route.report === true).catch(() => null) : Promise.resolve(null),
+  ]);
+  if (sharedWait !== null && sharedWait > 0) return tooMany(sharedWait);
+  if (!id) return { ok: false, reply: reply(apiError(401, UNAUTHORIZED)) };
+  // A valid token sent with another account id: Harvest's 404 "No such account." in plain text.
+  if (!accountMatches(creds.value.account, { accountId: Number(id.account_id), slug: id.slug })) return { ok: false, reply: reply(noSuchAccount()) };
   if (creds.value.fromQuery && !id.query_tokens) return { ok: false, reply: reply(apiError(401, QUERY_TOKEN_REFUSED)) };
   if (!id.scopes.includes(match.route.scope)) {
     return { ok: false, reply: reply(apiError(403, `This token does not have the ${match.route.scope} scope. Create a token with it in Settings, API tokens.`)) };
@@ -130,6 +140,7 @@ export async function readRequestBody(request: Request, max: number): Promise<{ 
     }
   }
   const parsed = bodyFromText(new TextDecoder().decode(read.bytes), type);
-  if (!parsed.ok) return { ok: false, reply: reply(apiError(400, parsed.error)) };
+  // A body that is not JSON is Harvest's HTML 400 page.
+  if (!parsed.ok) return { ok: false, reply: reply(parsed.error === "The body is over 256 KB" ? apiError(413, "The body is over 256 KB.") : htmlBadRequest()) };
   return { ok: true, body: parsed.value };
 }

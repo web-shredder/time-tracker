@@ -646,6 +646,158 @@ async function moveFromHarvest(page: Page) {
   await page.getByRole("cell", { name: "$4,000.00" }).first().waitFor();
 }
 
+/** Turns one module on in Settings, Modules, and captures the section for the guide. */
+async function moduleOn(page: Page, label: "Invoices" | "Estimates" | "Expenses", file: string | null) {
+  await open(page, "/settings");
+  const section = page.locator("section", { has: page.getByRole("heading", { name: "Modules", exact: true }) });
+  const sw = section.getByRole("switch", { name: label, exact: true });
+  if ((await sw.getAttribute("aria-checked")) !== "true") {
+    await sw.click();
+    await toast(page, `${label} on.`);
+  }
+  if (file) await capture(page, file, section, { outline: sw });
+}
+
+/** Last month's billable time on Search retainer for the owner, at $150 an hour, so an invoice can be made from it. */
+async function seedInvoiceTime(sql: postgres.Sql) {
+  const [ws] = await sql<{ id: string }[]>`select id from public.workspaces where slug = ${SLUG}`;
+  const [me] = await sql<{ id: string }[]>`select m.id from public.members m where m.workspace_id = ${ws.id} and m.role = 'owner' limit 1`;
+  const [proj] = await sql<{ id: string }[]>`select id from public.projects where workspace_id = ${ws.id} and name = 'Search retainer'`;
+  const tasks = await sql<{ id: string }[]>`select t.id from public.project_tasks pt join public.tasks t on t.id = pt.task_id where pt.project_id = ${proj.id} and t.archived_at is null order by t.name limit 3`;
+  await sql`insert into public.member_rates (workspace_id, member_id, kind, cents, effective_from) values (${ws.id}, ${me.id}, 'billable', 15000, '2000-01-01') on conflict (member_id, kind, effective_from) do update set cents = 15000`;
+  const last = monthFromNow(-1);
+  // "Set up" closes last month; the sample time goes in with the month open, then it is closed again.
+  const locks = await sql<{ locked_by: string | null }[]>`delete from public.month_locks where workspace_id = ${ws.id} and month = ${`${last}-01`} returning locked_by`;
+  const days = [3, 4, 8, 11, 15, 18, 22, 25];
+  for (const [i, d] of days.entries()) {
+    await sql`insert into public.time_entries (workspace_id, member_id, project_id, task_id, entry_date, minutes, note, billable)
+      values (${ws.id}, ${me.id}, ${proj.id}, ${tasks[i % tasks.length].id}, ${`${last}-${String(d).padStart(2, "0")}`}, ${[90, 120, 60, 150, 105, 75, 135, 90][i]}, 'Keyword and page work', true)`;
+  }
+  if (locks.length) await sql`insert into public.month_locks (workspace_id, month, locked_by) values (${ws.id}, ${`${last}-01`}, ${locks[0].locked_by})`;
+}
+
+async function sendAnInvoice(page: Page, sql: postgres.Sql) {
+  const g = "send-an-invoice";
+  await moduleOn(page, "Invoices", `${g}/01-modules.webp`);
+  await open(page, "/settings/billing");
+  await page.getByLabel("Address").fill("100 Example Street\nSpringfield, IL 62701");
+  await page.getByRole("button", { name: "Save header" }).click();
+  await toast(page, "Settings saved.");
+  await page.getByLabel("Instructions").fill("Pay by bank transfer to Example Bank, account 000000000. Put the invoice number in the reference.");
+  await page.getByRole("button", { name: "Save instructions" }).click();
+  await toast(page, "Settings saved.");
+
+  // The billing contact.
+  await open(page, "/clients");
+  await rowMenu(page, "Example Client A");
+  await page.getByRole("menuitem", { name: "Contacts" }).click();
+  await page.waitForURL(/\/clients\/[0-9a-f-]+$/);
+  await page.getByRole("button", { name: "Add contact" }).click();
+  const d = page.getByRole("dialog");
+  await d.getByLabel("Name").fill("Pat Example");
+  await d.getByLabel("Email").fill("pat@example.com");
+  await d.getByLabel("Title").fill("Accounts payable");
+  await capture(page, `${g}/02-contact.webp`, d, { pad: 0 });
+  await d.getByRole("button", { name: "Add contact" }).click();
+  await d.waitFor({ state: "detached" });
+
+  // From tracked time.
+  await seedInvoiceTime(sql);
+  await open(page, "/invoices/new");
+  await pick(page, page.getByRole("combobox").first(), "Example Client A");
+  await page.getByLabel("Time", { exact: true }).selectOption("task");
+  const panel = page.locator("section").filter({ has: page.getByRole("button", { name: "Preview lines" }) });
+  await capture(page, `${g}/03-from-time.webp`, panel, { outline: page.getByRole("checkbox", { name: "Search retainer" }) });
+  await page.getByRole("button", { name: "Preview lines" }).click();
+  await page.getByRole("table").waitFor();
+  await capture(page, `${g}/04-preview.webp`, [page.getByRole("button", { name: "Preview lines" }), page.getByRole("table")], { outline: page.getByRole("button", { name: "Create invoice" }) });
+  await page.getByRole("button", { name: "Create invoice" }).click();
+  await page.waitForURL(/\/invoices\/[0-9a-f-]+$/, { timeout: 30_000 });
+  await settle(page);
+  await capture(page, `${g}/05-draft.webp`, page.locator("main"), { pad: 0 });
+
+  // Send.
+  await page.getByRole("button", { name: "Send invoice" }).click();
+  const send = page.getByRole("dialog");
+  await capture(page, `${g}/06-send.webp`, send, { pad: 0 });
+  await send.getByRole("button", { name: "Send invoice" }).click();
+  await toast(page, /Invoice sent to/);
+
+  // Payment.
+  await page.getByRole("button", { name: "Record payment" }).click();
+  const pay = page.getByRole("dialog");
+  await capture(page, `${g}/07-payment.webp`, pay, { pad: 0 });
+  await pay.getByRole("button", { name: "Record payment" }).click();
+  await toast(page, "Payment recorded.");
+}
+
+async function sendAnEstimate(page: Page, sql: postgres.Sql) {
+  const g = "send-an-estimate";
+  await moduleOn(page, "Estimates", `${g}/01-modules.webp`);
+  await open(page, "/estimates");
+  await page.getByRole("button", { name: "New estimate" }).first().click();
+  const d = page.getByRole("dialog");
+  await pick(page, d.getByRole("combobox").first(), "Example Client A");
+  await d.getByRole("button", { name: "Create estimate" }).click();
+  await page.waitForURL(/\/estimates\/[0-9a-f-]+$/, { timeout: 30_000 });
+  await settle(page);
+  await page.getByLabel("Subject").fill("Content audit and plan");
+  await page.getByRole("button", { name: "Add line" }).click();
+  await page.getByLabel("Line 1 description").fill("Content audit of 120 pages");
+  await page.getByLabel("Line 1 quantity").fill("1");
+  await page.getByLabel("Line 1 unit price").fill("4800");
+  await page.getByRole("button", { name: "Add line" }).click();
+  await page.getByLabel("Line 2 description").fill("Six-month content plan");
+  await page.getByLabel("Line 2 quantity").fill("1");
+  await page.getByLabel("Line 2 unit price").fill("3200");
+  await capture(page, `${g}/02-lines.webp`, page.getByRole("article"), { pad: 0 });
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await toast(page, /saved/i);
+  await page.getByRole("button", { name: "Send estimate" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Send estimate" }).click();
+  await toast(page, /Estimate sent to/);
+
+  // The client's page, through the estimate's link.
+  const id = page.url().split("/").pop()!;
+  const [row] = await sql<{ public_token: string }[]>`select public_token from public.estimates where id = ${id}`;
+  const client = await page.context().newPage();
+  await client.goto(`${BASE}/estimate/${row.public_token}`, { waitUntil: "networkidle" });
+  await quiet(client);
+  await client.getByLabel("Your name").fill("Pat Example");
+  await capture(client, `${g}/03-public.webp`, client.locator("main"), { pad: 0, outline: client.getByRole("button", { name: "Accept estimate" }) });
+  await client.getByRole("button", { name: "Accept estimate" }).click();
+  await client.getByText(/Accepted by Pat Example/).waitFor();
+  await client.close();
+
+  // Convert, with a project.
+  await page.reload({ waitUntil: "networkidle" });
+  await quiet(page);
+  await page.getByRole("button", { name: "Create invoice" }).first().click();
+  const conv = page.getByRole("dialog");
+  await conv.getByRole("switch", { name: "Also create a fixed-fee project" }).click();
+  await conv.getByLabel("Hours budget").fill("50");
+  await capture(page, `${g}/04-convert.webp`, conv, { pad: 0 });
+  await conv.getByRole("button", { name: "Create invoice" }).click();
+  await page.waitForURL(/\/invoices\/[0-9a-f-]+$/, { timeout: 30_000 });
+}
+
+async function trackExpenses(page: Page) {
+  const g = "track-expenses";
+  await moduleOn(page, "Expenses", `${g}/01-modules.webp`);
+  await open(page, "/expenses");
+  await page.getByRole("button", { name: "Add expense" }).first().click();
+  const d = page.getByRole("dialog");
+  await pick(page, d.getByRole("combobox").first(), "Search retainer");
+  await d.getByLabel("Expense category").selectOption({ label: "Travel" });
+  await d.getByLabel("Amount").fill("186.40");
+  await d.getByLabel("Notes").fill("Train to the client workshop");
+  await capture(page, `${g}/02-dialog.webp`, d, { pad: 0 });
+  await d.getByRole("button", { name: "Add expense" }).click();
+  await d.waitFor({ state: "detached" });
+  await settle(page);
+  await capture(page, `${g}/03-list.webp`, page.locator("main"), { pad: 0 });
+}
+
 async function main() {
   if (process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_DRY_RUN?.trim() !== "1") {
     throw new Error("Set EMAIL_DRY_RUN=1 in .env.local (the dev server reads it too), or remove RESEND_API_KEY: inviting would email example.com addresses.");
@@ -708,6 +860,24 @@ async function main() {
     if (wanted("add-your-team")) {
       console.log("Add your team");
       await addYourTeam(page, projectUrl, true);
+    }
+    if (wanted("send-an-invoice") || wanted("send-an-estimate")) {
+      console.log("Send an invoice");
+      await sendAnInvoice(page, sql);
+    }
+    if (wanted("send-an-estimate")) {
+      console.log("Send an estimate");
+      await sendAnEstimate(page, sql).catch(async (e: unknown) => {
+        // Where it stopped, in the system's temporary folder, for the person running the script.
+        const file = join(tmpdir(), "help-screenshots-error.png");
+        await page.screenshot({ path: file }).catch(() => undefined);
+        console.log(`Stopped in Send an estimate; the page is in ${file}.`);
+        throw e;
+      });
+    }
+    if (wanted("track-expenses")) {
+      console.log("Track expenses");
+      await trackExpenses(page);
     }
   } finally {
     await browser.close();

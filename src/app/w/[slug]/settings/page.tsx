@@ -5,6 +5,7 @@ import { logoUrl } from "@/server/logos/url";
 import { pageAccess, readFailed } from "../_manage/access";
 import { emailConfig } from "@/server/notices/email";
 import { SettingsScreen } from "./SettingsScreen";
+import { readModules } from "@/server/invoicing/context";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -90,9 +91,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
   }
   const myDomain = email.includes("@") ? email.split("@").pop()!.toLowerCase() : "";
 
+  const modules = await readModules(db, m.workspaceId);
+
   return (
     <SettingsScreen
       slug={slug}
+      modules={modules}
       standardRateCents={standardRateCents}
       canEdit={canEdit}
       assistant={assistantSpend(spend.data)}

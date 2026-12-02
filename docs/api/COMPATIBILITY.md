@@ -4,7 +4,7 @@
 
 This API serves Harvest API v2's paths, methods, query parameters, request bodies and response objects under `/api/v2`. A Harvest client changes its base URL from `https://api.harvestapp.com/v2` to `https://<your host>/api/v2`, sends a token from Settings, API tokens as `Authorization: Bearer <token>`, and sends the account id shown on that page as `Harvest-Account-Id`.
 
-Harvest endpoints (method and path): 122. Supported: 1. Supported with differences: 53. Not supported: 68.
+Harvest endpoints (method and path): 123. Supported: 2. Supported with differences: 59. Not supported: 62.
 
 ## Differences that apply to every endpoint
 
@@ -14,9 +14,12 @@ Harvest endpoints (method and path): 122. Supported: 1. Supported with differenc
 - Scopes: reports:read for every GET; time:write, projects:write, clients:write and people:write for writes; rates:read adds billable rates, fees and amounts; people:read adds other people's emails for an owner or admin. A token's scopes are limited to what its creator's role may use.
 - Cost rates and every figure derived from cost are null for every role and scope, and cost rate lists are empty. This is deliberate.
 - The token is read from the Authorization header. A token in the access_token query parameter is refused unless an owner or admin turns on Accept API tokens in the URL, and then only for GET requests. account_id in the query is accepted.
-- Lists use page numbers. links.next and the other links are page links; cursor links are not issued. per_page is 1 to 2000, default 2000.
-- Rate limits match Harvest's: 100 requests in 15 seconds, and 100 requests in 15 minutes for the reports endpoints, per token. Over the limit the answer is 429 with Retry-After in seconds. The count is kept in memory on each server instance.
-- Errors: a 401 has error and error_description; other errors have status, error and message. A request without User-Agent is refused with 400, as in Harvest.
+- Pagination is Harvest's: the first page links to the next by a cursor (ref=next_cursor); a page read by a cursor has page, next_page and previous_page null and links on by cursors (next_cursor, previous_cursor); other pages link by page number; first and last are page links. Every link keeps the request's filters, with keys in alphabetical order. page and cursor are both accepted, and a cursor wins. This API's cursors name a page, where Harvest's name a record; a client treats both as opaque. per_page is 1 to 2000, default 2000. Lists are newest first, time entries by date then newest, billable rates oldest first, reports by name, as in Harvest.
+- Filters are read as Harvest reads them: a boolean other than true or false is ignored, an id filter that is not an integer and an unknown approval_status match nothing, a date may be sent as YYYY-MM-DD, YYYYMMDD or a date-time, and unknown parameters are ignored. A bad page, per_page, date or updated_since is refused with 400 and Harvest's message, such as Invalid per_page parameter: must be from 1 to 2000.
+- Rate limits match Harvest's: 100 requests in 15 seconds, and 100 requests in 15 minutes for the reports endpoints, per token. Over the limit the answer is 429 with Retry-After in seconds. The count is kept in the database for the whole service and read in the same round trip as the token. Each response has an X-Request-Id header.
+- Errors have Harvest's bodies, checked against the real Harvest API: a missing record is 404 with status and error; 400 and 422 have message only, such as Name can't be blank; a 401 has error and error_description. An unknown path, or a known path with another method, is a 404 HTML page (Harvest has no 405), and a body that is not JSON a 400 HTML page. No account id is 400 bad_request; an account id that is not the token's workspace is 404 No such account. in plain text. 403, 413, 429 and 500 have status, error and message. A request without User-Agent is refused with 400, as in Harvest.
+- A request without Bearer credentials (no Authorization header, or another scheme) is a 404 with an empty body, as in Harvest; Bearer with a bad or empty token is 401 invalid_token. A .json suffix is accepted and PUT is taken as PATCH, as in Harvest. Responses are application/json; charset=utf-8.
+- Still different from Harvest: a path with a trailing slash is redirected (308) to the path without it, where Harvest answers it directly. Answering it directly needs skipTrailingSlashRedirect in next.config for the whole app, not only this API.
 - Money is in US dollars (currency USD). The time tracker has no invoices, estimates, expenses, client contacts, timesheet approval or time rounding.
 
 ## Company
@@ -39,7 +42,8 @@ Harvest endpoints (method and path): 122. Supported: 1. Supported with differenc
 | GET | `/v2/users/{user_id}` | Supported with differences | Retrieve a user. |
 | POST | `/v2/users` | Supported with differences | Create a user. Adds the person with the role from access_roles (administrator becomes admin, manager, member) and sends the app's invitation. Only an owner can add an owner. default_hourly_rate and cost_rate are not taken: set rates with the billable rates endpoint. timezone, is_contractor and has_access_to_all_future_projects are ignored. |
 | PATCH | `/v2/users/{user_id}` | Supported with differences | Update a user. Changes the name, weekly capacity, role (access_roles) and is_active (false archives, true restores). Email, timezone and the other fields are ignored. |
-| DELETE | `/v2/users/{user_id}` | Not supported | Delete a user. Removing a person is done in the app, which asks whether to keep or delete their time. Archive with is_active false instead. |
+| PATCH | `/v2/users/me` | Supported with differences | Update the token's person. The update of /v2/users/{user_id} for the token's own person, with the same fields and rules. An owner or admin edits people, themselves included; other roles cannot hold people:write, so their tokens are refused (403). PUT is accepted too, as in Harvest. |
+| DELETE | `/v2/users/{user_id}` | Supported with differences | Delete a user. As in Harvest, only a person with no time entries can be deleted; anyone else is refused (422): archive them with is_active false. Needs an owner or admin token; the app's rules on owners and the last owner apply. |
 | GET | `/v2/users/{user_id}/billable_rates` | Supported with differences | List a user's billable rates. Needs rates:read, and an owner, admin or manager token, as in the app. |
 | GET | `/v2/users/{user_id}/billable_rates/{billable_rate_id}` | Supported with differences | Retrieve a billable rate. |
 | POST | `/v2/users/{user_id}/billable_rates` | Supported with differences | Create a billable rate. start_date is required here: the app keeps rate history from a date and does not replace it. |
@@ -60,11 +64,11 @@ Harvest endpoints (method and path): 122. Supported: 1. Supported with differenc
 | POST | `/v2/clients` | Supported with differences | Create a client. address and currency are ignored. |
 | PATCH | `/v2/clients/{client_id}` | Supported with differences | Update a client. Changes name and is_active. address and currency are ignored. |
 | DELETE | `/v2/clients/{client_id}` | Not supported | Delete a client. Archive with is_active false. Deleting clients is not offered by the app. |
-| GET | `/v2/contacts` | Not supported | List contacts. The time tracker has no client contacts. The list is empty, a single contact is not found (404), and a write is refused (422). |
-| GET | `/v2/contacts/{contact_id}` | Not supported | Retrieve one. The time tracker has no client contacts. The list is empty, a single contact is not found (404), and a write is refused (422). |
-| POST | `/v2/contacts` | Not supported | Create. The time tracker has no client contacts. The list is empty, a single contact is not found (404), and a write is refused (422). |
-| PATCH | `/v2/contacts/{contact_id}` | Not supported | Update. The time tracker has no client contacts. The list is empty, a single contact is not found (404), and a write is refused (422). |
-| DELETE | `/v2/contacts/{contact_id}` | Not supported | Delete. The time tracker has no client contacts. The list is empty, a single contact is not found (404), and a write is refused (422). |
+| GET | `/v2/contacts` | Supported with differences | List contacts. Owners, admins and managers; a member is refused (403). A contact has one name and one phone number: first_name is the first word of the name, the phone is phone_office, and phone_mobile and fax are empty. invoice_recipient_status is none: invoice recipients are chosen per client in the app. |
+| GET | `/v2/contacts/{contact_id}` | Supported with differences | Retrieve a contact. |
+| POST | `/v2/contacts` | Supported with differences | Create a contact. email is required here: the app sends invoices to contacts by email. phone_office, or else phone_mobile, is kept as the one phone number; fax is ignored. A client has one contact per email address. |
+| PATCH | `/v2/contacts/{contact_id}` | Supported with differences | Update a contact. Changes first_name, last_name, title, email and the phone number. client_id and fax are ignored: a contact stays with its client. |
+| DELETE | `/v2/contacts/{contact_id}` | Supported | Delete a contact. |
 
 ## Projects and assignments
 
@@ -81,7 +85,7 @@ Harvest endpoints (method and path): 122. Supported: 1. Supported with differenc
 | POST | `/v2/projects/{project_id}/user_assignments` | Supported with differences | Assign a person to a project. is_project_manager needs an owner or admin token, as in the app. hourly_rate is the person's rate on the project when use_default_rates is false. budget is ignored. |
 | PATCH | `/v2/projects/{project_id}/user_assignments/{user_assignment_id}` | Supported with differences | Update a user assignment. is_active and budget are ignored: remove the assignment to take the person off the project. |
 | DELETE | `/v2/projects/{project_id}/user_assignments/{user_assignment_id}` | Supported with differences | Remove a user assignment. Allowed when the person has time on the project; their entries stay. A person on the project through a team stays on it. |
-| GET | `/v2/task_assignments` | Supported with differences | List task assignments. budget is null; hourly_rate is the project rate. A member is refused (403). |
+| GET | `/v2/task_assignments` | Supported with differences | List task assignments. budget and hourly_rate are null: a task rate applies to projects billed by task, which the time tracker does not have. A member is refused (403). |
 | GET | `/v2/projects/{project_id}/task_assignments` | Supported with differences | List a project's task assignments. |
 | GET | `/v2/projects/{project_id}/task_assignments/{task_assignment_id}` | Supported with differences | Retrieve a task assignment. |
 | POST | `/v2/projects/{project_id}/task_assignments` | Supported with differences | Add a task to a project. hourly_rate and budget are ignored: rates are set on people and projects. |
@@ -129,7 +133,7 @@ Harvest endpoints (method and path): 122. Supported: 1. Supported with differenc
 | GET | `/v2/reports/time/projects` | Supported with differences | Time report by project. scheduled_hours is not included: the time tracker has no forecast schedule. |
 | GET | `/v2/reports/time/tasks` | Supported with differences | Time report by task. |
 | GET | `/v2/reports/time/team` | Supported with differences | Time report by person. |
-| GET | `/v2/reports/uninvoiced` | Supported with differences | Uninvoiced report. Nothing is invoiced here, so uninvoiced hours are the billable hours and the amount is the billable amount. uninvoiced_expenses is 0. |
+| GET | `/v2/reports/uninvoiced` | Supported with differences | Uninvoiced report. The time entries this API reports are not invoiced, so uninvoiced hours are the billable hours, the amount is the billable amount and invoiced_amount is 0. uninvoiced_expenses is 0. |
 | GET | `/v2/reports/project_budget` | Supported with differences | Project budget report. Budgets are in hours. A retainer's budget is its monthly hours and its spent hours are this month's. |
 | GET | `/v2/reports/expenses/clients` | Not supported | Expense report by client. The time tracker has no expenses. Lists are empty, a single record is not found (404), and a write is refused (422). |
 | GET | `/v2/reports/expenses/projects` | Not supported | Expense report by project. The time tracker has no expenses. Lists are empty, a single record is not found (404), and a write is refused (422). |
@@ -194,16 +198,22 @@ These fields are always present with the empty value of their type.
 |---|---|---|
 | company | plan_type | An empty string. |
 | company | color_scheme | An empty string. |
-| company | weekly_capacity | 0. Capacity is set per person; see weekly_capacity on users. |
+| company | e_invoicing_status | Null. |
+| company | saml_sign_in_required | False. |
+| user | employee_id | Null. |
 | user | telephone | An empty string. |
 | user | has_access_to_all_future_projects | False. |
 | user | is_contractor | False. |
 | user | cost_rate | Null. |
+| user | calendar_integration_enabled | False. |
+| user | calendar_integration_source | Null. |
 | project_assignment | budget | Null. |
+| project_assignment_task | hourly_rate | Null: a task rate applies to projects billed by task, which the time tracker does not have. The rate is on the project and the person. |
 | project_assignment_task | budget | Null. |
 | client | address | Null. |
 | client | statement_key | An empty string. |
-| project | code | An empty string. |
+| contact | fax | An empty string. |
+| project | code | Null. |
 | project | cost_budget | Null. |
 | project | cost_budget_include_expenses | False. |
 | project | over_budget_notification_date | Null. |
@@ -211,12 +221,15 @@ These fields are always present with the empty value of their type.
 | project | milestones | An empty list, or null when the token may not read fees. |
 | project | notes | An empty string. |
 | project | tags | An empty list. |
-| task | default_hourly_rate | 0: rates are set on people and projects, not tasks. |
+| task | default_hourly_rate | Null: rates are set on people and projects, not tasks. |
 | user_assignment | budget | Null. |
 | user_assignment_embedded | budget | Null. |
+| task_assignment | hourly_rate | Null: a task rate applies to projects billed by task, which the time tracker does not have. The rate is on the project and the person. |
 | task_assignment | budget | Null. |
+| task_assignment_embedded | hourly_rate | Null: a task rate applies to projects billed by task, which the time tracker does not have. The rate is on the project and the person. |
 | task_assignment_embedded | budget | Null. |
 | time_entry | invoice | Null. |
+| time_entry | is_explicitly_locked | False: entries are locked by a closed month, not one by one. |
 | time_entry | is_closed | False. |
 | time_entry | approval_status | unsubmitted. |
 | time_entry | is_billed | False. |

@@ -3,6 +3,7 @@
 // row-level security and the role rules decide what comes back. No tool takes SQL, a workspace
 // id or a member id: the slug and session behind AskData fix both.
 
+import { billingAskTools, type BillingAskData } from "./ask-billing";
 import { ToolLoopAgent, isStepCount, tool, type LanguageModel } from "ai";
 import { z } from "zod";
 import { weekStartOf } from "@/domain/reports/dates";
@@ -57,6 +58,8 @@ export type AskData = {
   forecast?(): Promise<R<{ status: string; forecast: Forecast | null }>>;
   /** The Projects report: fixed-fee and hourly projects against their hours budgets (owners, admins and managers). */
   projects?(projectGroupIds: string[]): Promise<R<ProjectsReport>>;
+  /** Invoices, estimates, uninvoiced work and expenses, while their modules are on (ask-billing.ts). */
+  billing?: BillingAskData;
 };
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("YYYY-MM-DD");
@@ -198,6 +201,7 @@ export function askTools(ctx: AssistantContext, data: AskData) {
   };
 
   return {
+    ...billingAskTools(ctx, data.billing),
     list_workspace: tool({
       description:
         "Lists the clients (with their parent client), projects, tasks, people, teams (with their people), project groups (with their projects) or task groups (with their tasks) this person can see, with ids for filters.",

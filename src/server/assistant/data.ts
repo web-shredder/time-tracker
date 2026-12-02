@@ -1,9 +1,15 @@
+import type { BillingAskData } from "./agents/ask-billing";
+import { billingContext } from "@/server/invoicing/context";
+import { listInvoices, loadUninvoiced, type InvoiceFilter } from "@/server/invoicing/invoices";
+import { listEstimates } from "@/server/invoicing/estimates";
+import { groupExpenses, listExpenses } from "@/server/invoicing/expenses";
 import "server-only";
 import { listEntries, pickerFor } from "@/server/entries";
 import { suggestionsFor } from "@/domain/gcal/suggest";
 import { getCalendarData } from "@/server/calendar/actions";
 import { calendarEnabled } from "@/server/calendar/config";
 import { loadWorkspace, membershipFor } from "@/server/time-data";
+import { todayIn } from "@/domain/week";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { listMissingTime, loadCapacityReport } from "@/server/reports/capacity";
 import { loadEfficiencyReport } from "@/server/reports/efficiency";
@@ -75,6 +81,7 @@ export function logData(slug: string, memberId: string): LogData {
 
 export function askData(slug: string): AskData {
   return {
+    billing: billingData(slug),
     async options() {
       try {
         return { ok: true, value: await loadReportOptions(slug) };
@@ -135,6 +142,55 @@ export function askData(slug: string): AskData {
       } catch {
         return { ok: false, error: "The groups could not be loaded. Try again." };
       }
+    },
+  };
+}
+
+/** Ask's invoice, estimate, uninvoiced and expense reads, each through the shared functions with the person's session. */
+function billingData(slug: string): BillingAskData {
+  const fail = (error: string) => ({ ok: false as const, error });
+  return {
+    async invoices(f) {
+      const c = await billingContext(slug, "invoices");
+      if (!c.ok) return c;
+      const r = await listInvoices(c.ctx, { state: (f.state as InvoiceFilter["state"]) ?? "all", clientId: f.clientId, from: f.from, to: f.to });
+      if (!r.ok) return r;
+      if (r.invoices.length === 0 && c.ctx.role === "member") return fail("Invoices are for owners and admins.");
+      return { ok: true, value: r.invoices.map((i) => ({ id: i.id, number: i.number, client: i.client_name, issueDate: i.issue_date, dueDate: i.due_date, state: i.state, totalCents: i.total_cents, dueCents: i.due_cents, currency: i.currency })) };
+    },
+    async estimates(f) {
+      const c = await billingContext(slug, "estimates");
+      if (!c.ok) return c;
+      const r = await listEstimates(c.ctx, { state: (f.state as "draft") ?? "all", clientId: f.clientId });
+      if (!r.ok) return r;
+      return { ok: true, value: r.estimates.map((e) => ({ id: e.id, number: e.number, client: e.client_name, issueDate: e.issue_date, state: e.state, totalCents: e.total_cents, currency: e.currency })) };
+    },
+    async uninvoiced() {
+      const c = await billingContext(slug, "invoices", "admin");
+      if (!c.ok) return c;
+      const ws = await loadWorkspace(c.ctx.db, c.ctx.workspaceId);
+      const r = await loadUninvoiced(c.ctx, todayIn(ws.timezone));
+      if (!r.ok) return r;
+      return {
+        ok: true,
+        value: r.rows.map((x) => ({
+          client: x.clientName,
+          project: x.projectName,
+          type: x.projectType,
+          hours: Math.round((x.minutes / 60) * 100) / 100,
+          amountCents: (x.timeCents ?? 0) + (x.retainerCents ?? 0) + (x.feeLeftCents ?? 0),
+          expenseCents: x.expenseCents,
+          months: x.retainerMonths,
+        })),
+      };
+    },
+    async expenses(f) {
+      const c = await billingContext(slug, "expenses");
+      if (!c.ok) return c;
+      const r = await listExpenses(c.ctx, { from: f.from, to: f.to });
+      if (!r.ok) return r;
+      const groups = groupExpenses(r.expenses, f.groupBy);
+      return { ok: true, value: { groups: groups.map((g) => ({ name: g.name, count: g.count, cents: g.cents, billableCents: g.billableCents })), totalCents: r.expenses.reduce((s, x) => s + x.amount_cents, 0), count: r.expenses.length } };
     },
   };
 }

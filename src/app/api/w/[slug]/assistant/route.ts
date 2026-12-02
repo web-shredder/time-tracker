@@ -1,5 +1,7 @@
 import { todayLine } from "@/domain/assistant/dates";
+import { readModules } from "@/server/invoicing/context";
 import { messagesError, messagesToSend, type AssistantMessage } from "@/domain/assistant/messages";
+import { isDemoRequest } from "@/lib/demo/request";
 import { getSession, requireMember } from "@/lib/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { askData, logData } from "@/server/assistant/data";
@@ -82,6 +84,8 @@ function isMessageList(value: unknown): value is AssistantMessage[] {
 
 export async function POST(request: Request, ctx: RouteContext<"/api/w/[slug]/assistant">) {
   const { slug } = await ctx.params;
+  // Each message costs money to answer, so the public demo never sends one (docs/setup/DEMO.md).
+  if (await isDemoRequest()) return refuse(403, "The assistant is off in the demo. Sign in to use it in your own workspace.");
   const session = await getSession();
   if (!session) return refuse(401, "Sign in again to use the assistant.");
   if (!session.memberships.some((m) => m.slug === slug)) return refuse(404, "You are not a member of this workspace.");
@@ -116,6 +120,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/w/[slug]/as
       loadWorkspace(db, membership.workspaceId),
       db.from("members").select("name, email, weekly_capacity_minutes").eq("id", membership.memberId).single(),
       readScreen((body as { screen?: unknown }).screen, membership.workspaceId),
+      readModules(db, membership.workspaceId),
     ]);
   })();
   // A failed read is reported after the reservation, which is then given back.
@@ -134,7 +139,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/w/[slug]/as
   const reservationId = reservation;
 
   try {
-    const [workspace, me, screen] = await details;
+    const [workspace, me, screen, modules] = await details;
     const { today, weekday } = todayLine(workspace.timezone);
     return await runAssistant({
       ctx: {
@@ -152,6 +157,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/w/[slug]/as
           weeklyCapacityMinutes: (me.data?.weekly_capacity_minutes as number | undefined) ?? 2400,
         },
         screen,
+        modules,
       },
       messages,
       budgetCents,

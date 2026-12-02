@@ -13,6 +13,7 @@ import { inviteMember } from "@/server/members";
 import { invitationNote } from "@/server/invitations/send";
 import { addRetainerTerms, archiveProject, changeProjectType, createProjectWithClient, renameProject, setProjectMembers } from "@/server/projects";
 import { setProjectBilling } from "@/server/billings";
+import { addExpenseByNameAction, draftInvoiceForClientAction } from "@/server/invoicing/actions";
 import { setProjectRate } from "@/server/rates";
 
 const hoursText = (minutes: number) => String(Math.round((minutes / 60) * 100) / 100);
@@ -135,6 +136,16 @@ export async function applyManage(slug: string, p: ManageProposal): Promise<Writ
           done.push(p.archive ? "archived" : "restored");
         }
         return { status: "done", summary: `${p.project.clientName} / ${p.rename ?? p.project.name}: ${done.join(", ")}.` };
+      }
+      case "expense": {
+        const r = await addExpenseByNameAction(slug, { projectId: p.project.id, category: p.category, date: p.date, amountCents: p.cents, units: p.units, notes: p.notes });
+        if (!r.ok) return refused(r.error);
+        return { status: "done", summary: `Added the expense on ${p.project.clientName} / ${p.project.name} for ${p.date}.` };
+      }
+      case "invoice": {
+        const r = await draftInvoiceForClientAction(slug, { clientId: p.client.id, from: p.from, to: p.to });
+        if (!r.ok) return refused(r.error);
+        return { status: "done", summary: `Made draft invoice ${r.number} for ${p.client.name} (/w/${slug}/invoices/${r.id}). It is not sent.` };
       }
       case "billing": {
         const r = await setProjectBilling(slug, { projectId: p.project.id, month: `${p.month}-01`, amountCents: p.cents, note: p.note });

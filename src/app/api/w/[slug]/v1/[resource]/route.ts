@@ -1,3 +1,4 @@
+import { isDemoRequest } from "@/lib/demo/request";
 import { serveRead } from "@/server/api/service";
 
 // Read API for scripts and agents (docs/setup/API.md): time-entries, hours, retainers, clients,
@@ -8,6 +9,8 @@ export const maxDuration = 60;
 
 export async function GET(request: Request, ctx: { params: Promise<{ slug: string; resource: string }> }) {
   const { slug, resource } = await ctx.params;
+  // The public demo has no API: no token can exist for it (migration 0057), and its visitors get none.
+  if (await isDemoRequest()) return Response.json({ error: "The demo has no API." }, { status: 403, headers: { "Cache-Control": "no-store" } });
   try {
     const result = await serveRead(slug, resource, request.headers.get("authorization"), new URL(request.url).searchParams);
     return Response.json(result.body, { status: result.status, headers: { "Cache-Control": "no-store", ...result.headers } });

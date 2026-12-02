@@ -20,9 +20,24 @@ const nextConfig: NextConfig = {
   // BRAND_TERMS_URL; the built-in pages then redirect there, and every link in the app follows.
   async redirects() {
     return [
+      // The help guides and API docs moved from /help to /docs. Old addresses, their .md versions and
+      // requests for Markdown redirect permanently; the guide screenshots stay under /help.
+      { source: "/help", destination: "/docs", permanent: true },
+      { source: "/help.md", destination: "/docs.md", permanent: true },
+      { source: "/help/:path((?!.*\\.(?:webp|png|jpg|jpeg|gif|svg)$).*)", destination: "/docs/:path", permanent: true },
       ...(privacyUrl ? [{ source: "/privacy", destination: privacyUrl, permanent: false }] : []),
       ...(termsUrl ? [{ source: "/terms", destination: termsUrl, permanent: false }] : []),
     ];
+  },
+  // The invoice and estimate PDF reads its three font files from disk (src/server/documents/pdf.ts);
+  // only the functions that draw a PDF carry them.
+  outputFileTracingIncludes: {
+    "/api/cron/invoices": ["./src/server/documents/fonts/*.ttf"],
+    "/api/w/[slug]/documents/[kind]/[id]/pdf": ["./src/server/documents/fonts/*.ttf"],
+    "/invoice/[token]/pdf": ["./src/server/documents/fonts/*.ttf"],
+    "/estimate/[token]/pdf": ["./src/server/documents/fonts/*.ttf"],
+    "/w/[slug]/invoices/[id]": ["./src/server/documents/fonts/*.ttf"],
+    "/w/[slug]/estimates/[id]": ["./src/server/documents/fonts/*.ttf"],
   },
   cacheComponents: true,
   partialPrefetching: true,

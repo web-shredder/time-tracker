@@ -3,6 +3,7 @@ import Link from "next/link";
 import { brand } from "@/brand/config";
 import { appOrigin, modelProvider, operator } from "@/brand/legal";
 import { buttonClass } from "@/ui/Button";
+import { DemoLink } from "./_public/DemoLink";
 import { PublicFrame } from "./_public/PublicFrame";
 import styles from "./_public/public.module.css";
 
@@ -69,6 +70,7 @@ export default function Home() {
           <Link href="/sign-in" className={`${buttonClass("primary")} ${styles.signIn}`}>
             Sign in
           </Link>
+          <DemoLink className={`${buttonClass("secondary")} ${styles.signIn}`} />
           <Link href="/privacy" className={styles.textLink}>
             How we handle your data
           </Link>

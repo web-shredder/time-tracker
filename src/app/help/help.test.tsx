@@ -124,12 +124,10 @@ describe("help guides", () => {
     }
   });
 
-  it("is public: each guide has its own page, and the proxy lets signed-out visitors read /help and each guide", () => {
-    expect(existsSync(join(process.cwd(), "src", "app", "help", "page.tsx"))).toBe(true);
-    expect(needsSession("/help")).toBe(false);
-    for (const g of GUIDES) {
-      expect(existsSync(join(process.cwd(), "src", "app", "help", g.slug, "page.tsx")), g.slug).toBe(true);
-      expect(needsSession(`/help/${g.slug}`)).toBe(false);
-    }
+  it("is public: the docs route serves each guide, and the proxy lets signed-out visitors read /docs and each guide", () => {
+    // Guides are served at /docs/<slug> by one route that lists the guides registry; /help redirects there.
+    expect(existsSync(join(process.cwd(), "src", "app", "docs", "[slug]", "page.tsx"))).toBe(true);
+    expect(needsSession("/docs")).toBe(false);
+    for (const g of GUIDES) expect(needsSession(`/docs/${g.slug}`)).toBe(false);
   });
 });

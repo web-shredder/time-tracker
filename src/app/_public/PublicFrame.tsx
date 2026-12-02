@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { brand } from "@/brand/config";
+import { DemoLink } from "./DemoLink";
 import styles from "./public.module.css";
 
 /** The product name with its mark, linking to the public home page. */
@@ -16,10 +17,11 @@ export function BrandLink() {
   );
 }
 
-/** Privacy and Terms links, for the foot of public pages and the sign-in page. */
-export function LegalLinks({ className }: { className?: string }) {
+/** Privacy and Terms links, for the foot of public pages and the sign-in page; with docs, Docs first. */
+export function LegalLinks({ className, docs = false }: { className?: string; docs?: boolean }) {
   return (
-    <nav aria-label="Legal" className={[styles.legalLinks, className ?? ""].filter(Boolean).join(" ")}>
+    <nav aria-label={docs ? "Docs and legal" : "Legal"} className={[styles.legalLinks, className ?? ""].filter(Boolean).join(" ")}>
+      {docs ? <Link href="/docs">Docs</Link> : null}
       <Link href="/privacy">Privacy</Link>
       <Link href="/terms">Terms</Link>
     </nav>
@@ -34,9 +36,12 @@ export function PublicFrame({ children, wide = false }: { children: ReactNode; w
         <BrandLink />
         {/* The home page has its own Sign in button. */}
         {wide ? (
-          <Link href="/sign-in" className={styles.headerLink}>
-            Sign in
-          </Link>
+          <span className={styles.headerLinks}>
+            <DemoLink className={styles.headerLink} />
+            <Link href="/sign-in" className={styles.headerLink}>
+              Sign in
+            </Link>
+          </span>
         ) : null}
       </header>
       {children}

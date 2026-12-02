@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { logoUrl } from "../logos/url";
+import { readModules } from "../invoicing/context";
 
 // The notices control in the top bar: the caller's notices that are not dismissed and not
 // resolved (migration 0031: the contract was renewed, ended or replaced, or its dates changed),
@@ -15,6 +16,8 @@ export type InboxNotice = {
   createdAt: string;
   read: boolean;
   projectId: string;
+  /** For an invoice notice (migration 0055): the invoice it is about. */
+  invoiceId: string | null;
   projectName: string;
   clientName: string;
   clientId: string;
@@ -32,7 +35,8 @@ type Row = {
     body: string;
     due_on: string;
     created_at: string;
-    project_id: string;
+    project_id: string | null;
+    invoice_id?: string | null;
     project: { name: string; client: { id: string; name: string; logo_path: string | null } | null } | null;
   } | null;
 };
@@ -48,7 +52,7 @@ export async function loadInbox(db: SupabaseClient, workspaceId: string, memberI
     db
       .from("notice_reads")
       .select(
-        "notice_id, read_at, notice:notices!inner(kind, title, body, due_on, created_at, project_id, project:projects(name, client:clients(id, name, logo_path)))",
+        "notice_id, read_at, notice:notices!inner(*, project:projects(name, client:clients(id, name, logo_path)))",
       )
       .eq("workspace_id", workspaceId)
       .eq("member_id", memberId)
@@ -70,8 +74,10 @@ export async function loadInbox(db: SupabaseClient, workspaceId: string, memberI
     console.error("Could not read notices", (error ?? countError)?.message);
     return { notices: [], unread: 0, receivesNotices: role === "owner" || role === "admin" };
   }
+  // Invoice notices show only while the Invoices module is on.
+  const invoicesOn = (data ?? []).some((r) => r.notice?.kind.startsWith("invoice_")) ? (await readModules(db, workspaceId)).invoices : false;
   const notices = (data ?? [])
-    .filter((r) => r.notice)
+    .filter((r) => r.notice && (invoicesOn || !r.notice.kind.startsWith("invoice_")))
     .map((r) => {
       const n = r.notice!;
       return {
@@ -82,7 +88,8 @@ export async function loadInbox(db: SupabaseClient, workspaceId: string, memberI
         dueOn: n.due_on,
         createdAt: n.created_at,
         read: r.read_at !== null,
-        projectId: n.project_id,
+        projectId: n.project_id ?? "",
+        invoiceId: n.invoice_id ?? null,
         projectName: n.project?.name ?? "",
         clientName: n.project?.client?.name ?? "",
         clientId: n.project?.client?.id ?? "",

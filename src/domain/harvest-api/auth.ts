@@ -5,7 +5,7 @@
 // which Harvest answers 400. Here the account is the workspace's account id (shown in Settings,
 // API tokens) or its slug.
 
-import { apiError, UNAUTHORIZED, type ApiError } from "./errors";
+import { apiError, missingAccount, noCredentials, UNAUTHORIZED, type ApiError } from "./errors";
 
 const TOKEN = /^tt_[A-Za-z0-9_-]{20,100}$/;
 
@@ -21,15 +21,21 @@ export function readCredentials(headers: Headers, query: URLSearchParams): { ok:
   let token: string | null = null;
   let fromQuery = false;
   if (auth) {
-    const m = /^Bearer\s+(\S+)\s*$/i.exec(auth);
+    // Harvest answers a request with no Bearer credentials (no header, or another scheme such as
+    // Basic) with an empty 404, and "Bearer" with a bad or empty token with 401 invalid_token.
+    if (!/^Bearer(\s|$)/i.test(auth.trim())) return { ok: false, error: noCredentials() };
+    const m = /^Bearer\s+(\S+)\s*$/i.exec(auth.trim());
     token = m ? m[1] : null;
   } else if (query.has("access_token")) {
     token = query.get("access_token");
     fromQuery = true;
+  } else {
+    return { ok: false, error: noCredentials() };
   }
   if (!token || !TOKEN.test(token)) return { ok: false, error: apiError(401, UNAUTHORIZED) };
   const account = (headers.get("harvest-account-id") ?? query.get("account_id") ?? "").trim();
-  if (!account) return { ok: false, error: apiError(401, "Send the account id in the Harvest-Account-Id header. It is shown in Settings, API tokens.") };
+  // Harvest's answer to a request without an account id: 400 bad_request.
+  if (!account) return { ok: false, error: missingAccount() };
   if (account.length > 64) return { ok: false, error: apiError(401, UNAUTHORIZED) };
   return { ok: true, value: { token, account, fromQuery } };
 }

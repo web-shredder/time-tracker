@@ -1,0 +1,214 @@
+/*
+  The public invoice and estimate page: the client's view. The workspace's name in a quiet bar,
+  one line of status with the one action that matters (Pay online, or Accept), then the document
+  as a sheet. Light paper ground in both color schemes would look like the PDF; the page follows
+  the visitor's scheme through the tokens like the rest of the app.
+*/
+
+.page {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--space-5) var(--gutter);
+}
+
+.who {
+  font-family: var(--font-display);
+  font-weight: var(--weight-heading);
+  font-size: var(--text-lg);
+}
+
+.download {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-height);
+  padding: 0 var(--control-pad);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.download:hover {
+  background: var(--bg-hover);
+}
+
+.download:focus-visible,
+.pay:focus-visible,
+.accept:focus-visible,
+.decline:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.main {
+  display: grid;
+  gap: var(--space-5);
+  align-content: start;
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 var(--gutter) var(--space-10);
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.statusText {
+  margin: 0;
+  font-weight: var(--weight-strong);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.pay,
+.accept {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-height-lg);
+  padding: 0 var(--space-6);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+  font: inherit;
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.decline {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-height-lg);
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.accept:disabled,
+.decline:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.nameField {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.nameField input {
+  width: 220px;
+  height: var(--control-height-lg);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-ui);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-field);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.nameField input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.answerButtons {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.answerError {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger-text);
+}
+
+.answered {
+  margin: 0;
+  font-weight: var(--weight-medium);
+}
+
+.footer {
+  padding: var(--space-5) var(--gutter) var(--space-7);
+  text-align: center;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.unavailable {
+  display: grid;
+  place-content: center;
+  gap: var(--space-2);
+  min-height: 70dvh;
+  padding: var(--gutter);
+  text-align: center;
+}
+
+.unavailableTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--weight-heading);
+  font-size: var(--text-2xl);
+  line-height: var(--text-2xl-lh);
+}
+
+.unavailableText {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+@media (max-width: 767px) {
+  .answer,
+  .answerButtons,
+  .nameField,
+  .nameField input {
+    width: 100%;
+  }
+
+  .accept,
+  .decline {
+    flex: 1;
+    justify-content: center;
+  }
+}

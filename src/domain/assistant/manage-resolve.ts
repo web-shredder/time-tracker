@@ -17,6 +17,8 @@ import type {
   ProposeProjectChangeInput,
   ProposeProjectInput,
   ProposeBillingInput,
+  ProposeExpenseInput,
+  ProposeInvoiceInput,
 } from "./manage-schemas";
 
 export type Role = "owner" | "admin" | "manager" | "member";
@@ -100,6 +102,8 @@ export type ManageProposal =
       budget: BudgetChange | null;
     }
   | { kind: "billing"; project: LookupProject; month: string; cents: number; note: string }
+  | { kind: "expense"; project: LookupProject; category: string; date: string; cents: number | null; units: number | null; notes: string }
+  | { kind: "invoice"; client: LookupClient; from: string; to: string }
   | { kind: "clientStatus"; client: LookupClient; active: boolean; projects: number }
   | { kind: "invite"; email: string; name: string; role: Role }
   | { kind: "contract"; project: LookupProject; contract: ContractPick & { startsOn: string } }
@@ -386,6 +390,29 @@ export function resolveBilling(input: ProposeBillingInput, l: ManageLookup): Man
   return { ok: true, value: { kind: "billing", project: f.value, month: input.month, cents: amount.value, note: (input.note ?? "").trim() } };
 }
 
+/** An expense for the person asking, on a project they can see. The category is matched by name when it is added. */
+export function resolveExpense(input: ProposeExpenseInput, l: ManageLookup): ManageResolved {
+  const f = findProject(l, input.project);
+  if (!f.ok) return f.result;
+  let cents: number | null = null;
+  if (input.units === undefined) {
+    if (!input.amount) return ask("How much was the expense?");
+    const amount = parseMoney(input.amount);
+    if (!amount.ok) return ask(`${amount.error}. How much was the expense?`);
+    cents = amount.value;
+  }
+  return { ok: true, value: { kind: "expense", project: f.value, category: input.category.trim(), date: input.date, cents, units: input.units ?? null, notes: (input.notes ?? "").trim() } };
+}
+
+/** A draft invoice for a client's billable work in a date range: owner and admin. Nothing is sent. */
+export function resolveInvoice(input: ProposeInvoiceInput, l: ManageLookup): ManageResolved {
+  if (l.role !== "owner" && l.role !== "admin") return refuse("Only an owner or admin can make invoices.");
+  const f = findClient(l, input.client);
+  if (!f.ok) return f.result;
+  if (input.from > input.to) return ask("Which dates should the invoice cover?");
+  return { ok: true, value: { kind: "invoice", client: f.value, from: input.from, to: input.to } };
+}
+
 export function resolveClientStatus(input: ProposeClientStatusInput, l: ManageLookup): ManageResolved {
   if (l.role === "member") return refuse(MEMBER_REFUSAL);
   const f = findClient(l, input.client);
@@ -517,6 +544,10 @@ export function describeManage(p: ManageProposal): string {
       return `changes to ${p.project.clientName} / ${p.project.name}${p.type ? `, now ${TYPE_WORDS[p.type].toLowerCase()}` : ""}`;
     case "billing":
       return `${dollarsText(p.cents)} billed for ${p.project.clientName} / ${p.project.name} in ${monthText(p.month)}`;
+    case "expense":
+      return `expense of ${p.cents !== null ? dollarsText(p.cents) : `${p.units} units`} for ${p.category} on ${p.project.clientName} / ${p.project.name}, ${p.date}`;
+    case "invoice":
+      return `draft invoice for ${p.client.name}, ${p.from} to ${p.to}`;
     case "clientStatus":
       return `${p.client.name} ${p.active ? "active" : "inactive"}, ${p.projects} ${p.projects === 1 ? "project" : "projects"} ${p.active ? "restored" : "archived"}`;
     case "invite":

@@ -19,6 +19,8 @@ export type AssistantContext = {
   person: { memberId: string; name: string; role: Role; weeklyCapacityMinutes: number };
   /** The screen the person sent the message from, as the panel reported it and the server checked it. */
   screen?: ScreenContext;
+  /** The workspace's optional modules; their tools are given only while on. Absent means all off. */
+  modules?: { invoices: boolean; estimates: boolean; expenses: boolean };
 };
 
 export type ScreenContext = {

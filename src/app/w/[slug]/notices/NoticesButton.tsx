@@ -98,15 +98,21 @@ export function NoticesButton({ slug, inbox }: { slug: string; inbox: Inbox }) {
               </span>
               <Link
                 className={styles.text}
-                href={`/w/${slug}/projects/${n.projectId}${n.kind.startsWith("project_") ? "" : "?tab=contract"}`}
+                href={
+                  n.invoiceId
+                    ? `/w/${slug}/invoices/${n.invoiceId}`
+                    : `/w/${slug}/projects/${n.projectId}${n.kind.startsWith("project_") ? "" : "?tab=contract"}`
+                }
                 onClick={() => {
                   setOpen(false);
                   if (!n.read) act({ type: "read", id: n.id }, () => markNoticesRead(slug, [n.id]));
                 }}
               >
-                <span className={styles.who}>
-                  {n.clientName}, {n.projectName}
-                </span>
+                {n.projectName ? (
+                  <span className={styles.who}>
+                    {n.clientName}, {n.projectName}
+                  </span>
+                ) : null}
                 <span className={styles.noticeTitle}>{n.title}</span>
                 {n.body ? <span className={styles.body}>{n.body}</span> : null}
                 <span className={styles.when}>{ago(n.createdAt)}</span>

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { passwordSignInAllowed } from "@/lib/auth/password-sign-in";
 import { safeNext } from "@/lib/safe-next";
 import { getSession } from "@/lib/session";
+import { DemoLink } from "../_public/DemoLink";
 import { LegalLinks } from "../_public/PublicFrame";
 import { Brand, Credit } from "./brand";
 import { GoogleButton } from "./google-button";
@@ -62,9 +63,12 @@ export default async function SignInPage({ searchParams }: Props) {
           <GoogleButton next={next} />
           {passwordSignInAllowed() ? <PasswordForm next={next} /> : null}
         </div>
+        <p className={styles.demo}>
+          <DemoLink className={styles.demoLink} />
+        </p>
       </main>
       <div className={styles.footer}>
-        <LegalLinks className={styles.credit} />
+        <LegalLinks className={styles.credit} docs />
         <Credit />
       </div>
     </div>

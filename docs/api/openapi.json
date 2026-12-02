@@ -40,6 +40,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -69,6 +72,9 @@
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -100,6 +106,9 @@
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -129,6 +138,9 @@
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -160,6 +172,9 @@
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -189,6 +204,9 @@
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -223,7 +241,7 @@
             "name": "is_active",
             "in": "query",
             "required": false,
-            "description": "true for active records only, false for archived only.",
+            "description": "true for active records only, false for archived only. Another value is ignored, as in Harvest.",
             "schema": {
               "type": "boolean"
             }
@@ -232,7 +250,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -242,7 +260,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -252,7 +270,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -334,6 +352,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -451,6 +472,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -491,6 +515,98 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patchUsersMe",
+        "summary": "Update the token's person",
+        "description": "Supported with differences. The update of /v2/users/{user_id} for the token's own person, with the same fields and rules. An owner or admin edits people, themselves included; other roles cannot hold people:write, so their tokens are refused (403). PUT is accepted too, as in Harvest.",
+        "tags": [
+          "users"
+        ],
+        "x-support": "differences",
+        "x-scope": "people:write",
+        "x-rate-limit": "100 requests in 15 seconds",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "first_name": {
+                    "type": "string",
+                    "description": "First name."
+                  },
+                  "last_name": {
+                    "type": "string",
+                    "description": "Last name."
+                  },
+                  "weekly_capacity": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "Weekly capacity in seconds."
+                  }
+                }
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "first_name": {
+                    "type": "string",
+                    "description": "First name."
+                  },
+                  "last_name": {
+                    "type": "string",
+                    "description": "Last name."
+                  },
+                  "weekly_capacity": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "Weekly capacity in seconds."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/user"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -542,6 +658,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -661,6 +780,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -681,11 +803,11 @@
       "delete": {
         "operationId": "deleteUsersUserId",
         "summary": "Delete a user",
-        "description": "Not supported. Removing a person is done in the app, which asks whether to keep or delete their time. Archive with is_active false instead.",
+        "description": "Supported with differences. As in Harvest, only a person with no time entries can be deleted; anyone else is refused (422): archive them with is_active false. Needs an owner or admin token; the app's rules on owners and the last owner apply.",
         "tags": [
           "users"
         ],
-        "x-support": "not_supported",
+        "x-support": "differences",
         "x-scope": "people:write",
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [
@@ -700,6 +822,12 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK, with no body."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -743,7 +871,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -753,7 +881,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -835,6 +963,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -930,6 +1061,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -990,6 +1124,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1033,7 +1170,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -1043,7 +1180,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -1126,6 +1263,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1165,6 +1305,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1215,6 +1358,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1258,7 +1404,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -1268,7 +1414,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -1278,7 +1424,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -1360,6 +1506,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -1392,10 +1541,20 @@
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [
           {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -1405,7 +1564,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -1487,6 +1646,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -1531,7 +1693,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -1541,7 +1703,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -1624,6 +1786,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1663,6 +1828,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1697,7 +1865,7 @@
             "name": "is_active",
             "in": "query",
             "required": false,
-            "description": "true for active records only, false for archived only.",
+            "description": "true for active records only, false for archived only. Another value is ignored, as in Harvest.",
             "schema": {
               "type": "boolean"
             }
@@ -1706,7 +1874,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -1716,7 +1884,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -1726,7 +1894,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -1809,6 +1977,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1889,6 +2060,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -1939,6 +2113,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -2026,6 +2203,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -2065,6 +2245,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -2087,11 +2270,11 @@
       "get": {
         "operationId": "getContacts",
         "summary": "List contacts",
-        "description": "Not supported. The time tracker has no client contacts. The list is empty, a single contact is not found (404), and a write is refused (422).",
+        "description": "Supported with differences. Owners, admins and managers; a member is refused (403). A contact has one name and one phone number: first_name is the first word of the name, the phone is phone_office, and phone_mobile and fax are empty. invoice_recipient_status is none: invoice recipients are chosen per client in the app.",
         "tags": [
           "clients"
         ],
-        "x-support": "not_supported",
+        "x-support": "differences",
         "x-scope": "reports:read",
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [
@@ -2109,7 +2292,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -2119,7 +2302,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -2129,7 +2312,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -2212,6 +2395,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -2231,16 +2417,116 @@
       },
       "post": {
         "operationId": "postContacts",
-        "summary": "Create",
-        "description": "Not supported. The time tracker has no client contacts. The list is empty, a single contact is not found (404), and a write is refused (422).",
+        "summary": "Create a contact",
+        "description": "Supported with differences. email is required here: the app sends invoices to contacts by email. phone_office, or else phone_mobile, is kept as the one phone number; fax is ignored. A client has one contact per email address.",
         "tags": [
           "clients"
         ],
-        "x-support": "not_supported",
-        "x-scope": "reports:read",
+        "x-support": "differences",
+        "x-scope": "clients:write",
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "client_id",
+                  "first_name",
+                  "email"
+                ],
+                "properties": {
+                  "client_id": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "The client."
+                  },
+                  "first_name": {
+                    "type": "string",
+                    "description": "First name."
+                  },
+                  "last_name": {
+                    "type": "string",
+                    "description": "Last name."
+                  },
+                  "email": {
+                    "type": "string",
+                    "description": "Email."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "Title."
+                  },
+                  "phone_office": {
+                    "type": "string",
+                    "description": "Phone number."
+                  },
+                  "phone_mobile": {
+                    "type": "string",
+                    "description": "Used when phone_office is not sent."
+                  }
+                }
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "client_id",
+                  "first_name",
+                  "email"
+                ],
+                "properties": {
+                  "client_id": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "The client."
+                  },
+                  "first_name": {
+                    "type": "string",
+                    "description": "First name."
+                  },
+                  "last_name": {
+                    "type": "string",
+                    "description": "Last name."
+                  },
+                  "email": {
+                    "type": "string",
+                    "description": "Email."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "Title."
+                  },
+                  "phone_office": {
+                    "type": "string",
+                    "description": "Phone number."
+                  },
+                  "phone_mobile": {
+                    "type": "string",
+                    "description": "Used when phone_office is not sent."
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/contact"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -2262,12 +2548,12 @@
     "/contacts/{contact_id}": {
       "get": {
         "operationId": "getContactsContactId",
-        "summary": "Retrieve one",
-        "description": "Not supported. The time tracker has no client contacts. The list is empty, a single contact is not found (404), and a write is refused (422).",
+        "summary": "Retrieve a contact",
+        "description": "Supported with differences.",
         "tags": [
           "clients"
         ],
-        "x-support": "not_supported",
+        "x-support": "differences",
         "x-scope": "reports:read",
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [
@@ -2282,6 +2568,19 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/contact"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -2301,13 +2600,13 @@
       },
       "patch": {
         "operationId": "patchContactsContactId",
-        "summary": "Update",
-        "description": "Not supported. The time tracker has no client contacts. The list is empty, a single contact is not found (404), and a write is refused (422).",
+        "summary": "Update a contact",
+        "description": "Supported with differences. Changes first_name, last_name, title, email and the phone number. client_id and fax are ignored: a contact stays with its client.",
         "tags": [
           "clients"
         ],
-        "x-support": "not_supported",
-        "x-scope": "reports:read",
+        "x-support": "differences",
+        "x-scope": "clients:write",
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [
           {
@@ -2320,7 +2619,81 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "first_name": {
+                    "type": "string",
+                    "description": "First name."
+                  },
+                  "last_name": {
+                    "type": "string",
+                    "description": "Last name."
+                  },
+                  "email": {
+                    "type": "string",
+                    "description": "Email."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "Title."
+                  },
+                  "phone_office": {
+                    "type": "string",
+                    "description": "Phone number."
+                  }
+                }
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "first_name": {
+                    "type": "string",
+                    "description": "First name."
+                  },
+                  "last_name": {
+                    "type": "string",
+                    "description": "Last name."
+                  },
+                  "email": {
+                    "type": "string",
+                    "description": "Email."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "Title."
+                  },
+                  "phone_office": {
+                    "type": "string",
+                    "description": "Phone number."
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/contact"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -2340,13 +2713,13 @@
       },
       "delete": {
         "operationId": "deleteContactsContactId",
-        "summary": "Delete",
-        "description": "Not supported. The time tracker has no client contacts. The list is empty, a single contact is not found (404), and a write is refused (422).",
+        "summary": "Delete a contact",
+        "description": "Supported.",
         "tags": [
           "clients"
         ],
-        "x-support": "not_supported",
-        "x-scope": "reports:read",
+        "x-support": "supported",
+        "x-scope": "clients:write",
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [
           {
@@ -2360,6 +2733,12 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK, with no body."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -2394,7 +2773,7 @@
             "name": "is_active",
             "in": "query",
             "required": false,
-            "description": "true for active records only, false for archived only.",
+            "description": "true for active records only, false for archived only. Another value is ignored, as in Harvest.",
             "schema": {
               "type": "boolean"
             }
@@ -2413,7 +2792,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -2423,7 +2802,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -2433,7 +2812,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -2515,6 +2894,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -2682,6 +3064,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -2732,6 +3117,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -2865,6 +3253,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -2904,6 +3295,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -2948,7 +3342,7 @@
             "name": "is_active",
             "in": "query",
             "required": false,
-            "description": "true for active records only, false for archived only.",
+            "description": "true for active records only, false for archived only. Another value is ignored, as in Harvest.",
             "schema": {
               "type": "boolean"
             }
@@ -2957,7 +3351,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -2967,7 +3361,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -2977,7 +3371,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -3059,6 +3453,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -3113,7 +3510,7 @@
             "name": "is_active",
             "in": "query",
             "required": false,
-            "description": "true for active records only, false for archived only.",
+            "description": "true for active records only, false for archived only. Another value is ignored, as in Harvest.",
             "schema": {
               "type": "boolean"
             }
@@ -3122,7 +3519,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -3132,7 +3529,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -3142,7 +3539,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -3224,6 +3621,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -3333,6 +3733,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -3392,6 +3795,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -3496,6 +3902,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -3547,6 +3956,9 @@
           "200": {
             "description": "OK, with no body."
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -3569,7 +3981,7 @@
       "get": {
         "operationId": "getTaskAssignments",
         "summary": "List task assignments",
-        "description": "Supported with differences. budget is null; hourly_rate is the project rate. A member is refused (403).",
+        "description": "Supported with differences. budget and hourly_rate are null: a task rate applies to projects billed by task, which the time tracker does not have. A member is refused (403).",
         "tags": [
           "task-assignments"
         ],
@@ -3581,7 +3993,7 @@
             "name": "is_active",
             "in": "query",
             "required": false,
-            "description": "true for active records only, false for archived only.",
+            "description": "true for active records only, false for archived only. Another value is ignored, as in Harvest.",
             "schema": {
               "type": "boolean"
             }
@@ -3590,7 +4002,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -3600,7 +4012,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -3610,7 +4022,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -3692,6 +4104,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -3736,7 +4151,7 @@
             "name": "is_active",
             "in": "query",
             "required": false,
-            "description": "true for active records only, false for archived only.",
+            "description": "true for active records only, false for archived only. Another value is ignored, as in Harvest.",
             "schema": {
               "type": "boolean"
             }
@@ -3745,7 +4160,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -3755,7 +4170,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -3765,7 +4180,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -3847,6 +4262,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -3940,6 +4358,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -3999,6 +4420,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -4087,6 +4511,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -4138,6 +4565,9 @@
           "200": {
             "description": "OK, with no body."
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -4172,7 +4602,7 @@
             "name": "is_active",
             "in": "query",
             "required": false,
-            "description": "true for active records only, false for archived only.",
+            "description": "true for active records only, false for archived only. Another value is ignored, as in Harvest.",
             "schema": {
               "type": "boolean"
             }
@@ -4181,7 +4611,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -4191,7 +4621,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -4201,7 +4631,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -4283,6 +4713,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -4380,6 +4813,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -4430,6 +4866,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -4533,6 +4972,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -4572,6 +5014,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -4603,10 +5048,20 @@
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [
           {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -4616,7 +5071,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -4698,6 +5153,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -4785,6 +5243,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -4835,6 +5296,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -4928,6 +5392,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -4970,6 +5437,9 @@
           "200": {
             "description": "OK, with no body."
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -5004,7 +5474,7 @@
             "name": "user_id",
             "in": "query",
             "required": false,
-            "description": "Only this person's entries.",
+            "description": "Only this person's entries. An id that is not an integer matches none.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -5053,7 +5523,7 @@
             "name": "is_billed",
             "in": "query",
             "required": false,
-            "description": "true matches no entry: nothing is invoiced here. false matches each entry.",
+            "description": "true matches no entry: nothing is invoiced here. false matches each entry. Another value is ignored.",
             "schema": {
               "type": "boolean"
             }
@@ -5062,7 +5532,7 @@
             "name": "is_running",
             "in": "query",
             "required": false,
-            "description": "true for running timers only, false for stopped entries only.",
+            "description": "true for running timers only, false for stopped entries only. Another value is ignored.",
             "schema": {
               "type": "boolean"
             }
@@ -5071,7 +5541,7 @@
             "name": "approval_status",
             "in": "query",
             "required": false,
-            "description": "unsubmitted matches each entry; submitted and approved match none.",
+            "description": "unsubmitted matches each entry; submitted, approved and any other value match none.",
             "schema": {
               "type": "string"
             }
@@ -5080,7 +5550,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -5090,7 +5560,7 @@
             "name": "from",
             "in": "query",
             "required": false,
-            "description": "Only entries on or after this date.",
+            "description": "Only entries on or after this date: YYYY-MM-DD, YYYYMMDD or a date-time. Another value is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -5110,7 +5580,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -5120,7 +5590,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -5202,6 +5672,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -5351,6 +5824,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -5401,6 +5877,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -5542,6 +6021,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -5583,6 +6065,9 @@
         "responses": {
           "200": {
             "description": "OK, with no body."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -5627,6 +6112,9 @@
         "responses": {
           "200": {
             "description": "OK, with no body."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
           },
           "401": {
             "$ref": "#/components/responses/Error"
@@ -5679,6 +6167,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -5730,6 +6221,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -5764,7 +6258,7 @@
             "name": "from",
             "in": "query",
             "required": true,
-            "description": "The first date, YYYY-MM-DD or YYYYMMDD.",
+            "description": "The first date, YYYY-MM-DD or YYYYMMDD. Without it the report is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -5774,7 +6268,7 @@
             "name": "to",
             "in": "query",
             "required": true,
-            "description": "The last date. At most 365 days after from.",
+            "description": "The last date, at most one year after from (400 otherwise). A to before from returns no rows.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -5784,7 +6278,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -5794,7 +6288,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -5886,6 +6380,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -5920,7 +6417,7 @@
             "name": "from",
             "in": "query",
             "required": true,
-            "description": "The first date, YYYY-MM-DD or YYYYMMDD.",
+            "description": "The first date, YYYY-MM-DD or YYYYMMDD. Without it the report is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -5930,7 +6427,7 @@
             "name": "to",
             "in": "query",
             "required": true,
-            "description": "The last date. At most 365 days after from.",
+            "description": "The last date, at most one year after from (400 otherwise). A to before from returns no rows.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -5940,7 +6437,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -5950,7 +6447,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6051,6 +6548,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -6085,7 +6585,7 @@
             "name": "from",
             "in": "query",
             "required": true,
-            "description": "The first date, YYYY-MM-DD or YYYYMMDD.",
+            "description": "The first date, YYYY-MM-DD or YYYYMMDD. Without it the report is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -6095,7 +6595,7 @@
             "name": "to",
             "in": "query",
             "required": true,
-            "description": "The last date. At most 365 days after from.",
+            "description": "The last date, at most one year after from (400 otherwise). A to before from returns no rows.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -6105,7 +6605,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6115,7 +6615,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6207,6 +6707,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -6241,7 +6744,7 @@
             "name": "from",
             "in": "query",
             "required": true,
-            "description": "The first date, YYYY-MM-DD or YYYYMMDD.",
+            "description": "The first date, YYYY-MM-DD or YYYYMMDD. Without it the report is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -6251,7 +6754,7 @@
             "name": "to",
             "in": "query",
             "required": true,
-            "description": "The last date. At most 365 days after from.",
+            "description": "The last date, at most one year after from (400 otherwise). A to before from returns no rows.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -6261,7 +6764,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6271,7 +6774,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6372,6 +6875,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -6394,7 +6900,7 @@
       "get": {
         "operationId": "getReportsUninvoiced",
         "summary": "Uninvoiced report",
-        "description": "Supported with differences. Nothing is invoiced here, so uninvoiced hours are the billable hours and the amount is the billable amount. uninvoiced_expenses is 0.",
+        "description": "Supported with differences. The time entries this API reports are not invoiced, so uninvoiced hours are the billable hours, the amount is the billable amount and invoiced_amount is 0. uninvoiced_expenses is 0.",
         "tags": [
           "reports"
         ],
@@ -6406,7 +6912,7 @@
             "name": "from",
             "in": "query",
             "required": true,
-            "description": "The first date, YYYY-MM-DD or YYYYMMDD.",
+            "description": "The first date, YYYY-MM-DD or YYYYMMDD. Without it the report is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -6416,7 +6922,7 @@
             "name": "to",
             "in": "query",
             "required": true,
-            "description": "The last date. At most 365 days after from.",
+            "description": "The last date, at most one year after from (400 otherwise). A to before from returns no rows.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -6426,7 +6932,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6436,7 +6942,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6528,6 +7034,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -6562,7 +7071,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6572,7 +7081,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6582,7 +7091,7 @@
             "name": "is_active",
             "in": "query",
             "required": false,
-            "description": "true for active records only, false for archived only.",
+            "description": "true for active records only, false for archived only. Another value is ignored, as in Harvest.",
             "schema": {
               "type": "boolean"
             }
@@ -6664,6 +7173,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -6698,7 +7210,7 @@
             "name": "from",
             "in": "query",
             "required": true,
-            "description": "The first date, YYYY-MM-DD or YYYYMMDD.",
+            "description": "The first date, YYYY-MM-DD or YYYYMMDD. Without it the report is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -6708,7 +7220,7 @@
             "name": "to",
             "in": "query",
             "required": true,
-            "description": "The last date. At most 365 days after from.",
+            "description": "The last date, at most one year after from (400 otherwise). A to before from returns no rows.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -6718,7 +7230,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6728,7 +7240,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6811,6 +7323,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -6845,7 +7360,7 @@
             "name": "from",
             "in": "query",
             "required": true,
-            "description": "The first date, YYYY-MM-DD or YYYYMMDD.",
+            "description": "The first date, YYYY-MM-DD or YYYYMMDD. Without it the report is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -6855,7 +7370,7 @@
             "name": "to",
             "in": "query",
             "required": true,
-            "description": "The last date. At most 365 days after from.",
+            "description": "The last date, at most one year after from (400 otherwise). A to before from returns no rows.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -6865,7 +7380,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6875,7 +7390,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -6958,6 +7473,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -6992,7 +7510,7 @@
             "name": "from",
             "in": "query",
             "required": true,
-            "description": "The first date, YYYY-MM-DD or YYYYMMDD.",
+            "description": "The first date, YYYY-MM-DD or YYYYMMDD. Without it the report is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -7002,7 +7520,7 @@
             "name": "to",
             "in": "query",
             "required": true,
-            "description": "The last date. At most 365 days after from.",
+            "description": "The last date, at most one year after from (400 otherwise). A to before from returns no rows.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -7012,7 +7530,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -7022,7 +7540,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -7105,6 +7623,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7139,7 +7660,7 @@
             "name": "from",
             "in": "query",
             "required": true,
-            "description": "The first date, YYYY-MM-DD or YYYYMMDD.",
+            "description": "The first date, YYYY-MM-DD or YYYYMMDD. Without it the report is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -7149,7 +7670,7 @@
             "name": "to",
             "in": "query",
             "required": true,
-            "description": "The last date. At most 365 days after from.",
+            "description": "The last date, at most one year after from (400 otherwise). A to before from returns no rows.",
             "schema": {
               "type": "string",
               "format": "date"
@@ -7159,7 +7680,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -7169,7 +7690,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -7252,6 +7773,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7306,7 +7830,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -7345,7 +7869,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -7355,7 +7879,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -7438,6 +7962,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7467,6 +7994,9 @@
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7508,6 +8038,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7547,6 +8080,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7586,6 +8122,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7627,6 +8166,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7668,6 +8210,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7709,6 +8254,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7752,7 +8300,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -7762,7 +8310,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -7770,6 +8318,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7809,6 +8360,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7850,6 +8404,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7900,6 +8457,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -7943,7 +8503,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -7953,7 +8513,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -7961,6 +8521,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8000,6 +8563,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8050,6 +8616,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8084,7 +8653,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -8094,7 +8663,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -8104,7 +8673,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -8187,6 +8756,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8216,6 +8788,9 @@
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8257,6 +8832,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8296,6 +8874,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8335,6 +8916,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8379,7 +8963,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -8418,7 +9002,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -8428,7 +9012,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -8511,6 +9095,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8540,6 +9127,9 @@
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8581,6 +9171,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8620,6 +9213,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8659,6 +9255,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8702,7 +9301,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -8712,7 +9311,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -8720,6 +9319,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8759,6 +9361,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8809,6 +9414,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8843,7 +9451,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -8853,7 +9461,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -8863,7 +9471,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -8946,6 +9554,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -8975,6 +9586,9 @@
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9016,6 +9630,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9055,6 +9672,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9094,6 +9714,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9167,7 +9790,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -9197,7 +9820,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -9207,7 +9830,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -9290,6 +9913,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9319,6 +9945,9 @@
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9360,6 +9989,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9399,6 +10031,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9438,6 +10073,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9479,6 +10117,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9520,6 +10161,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9554,7 +10198,7 @@
             "name": "is_active",
             "in": "query",
             "required": false,
-            "description": "true for active records only, false for archived only.",
+            "description": "true for active records only, false for archived only. Another value is ignored, as in Harvest.",
             "schema": {
               "type": "boolean"
             }
@@ -9563,7 +10207,7 @@
             "name": "updated_since",
             "in": "query",
             "required": false,
-            "description": "Only records changed at or after this ISO 8601 date-time.",
+            "description": "Only records changed at or after this ISO 8601 date-time. A value that is not a date-time is refused with 400.",
             "schema": {
               "type": "string",
               "format": "date-time"
@@ -9573,7 +10217,7 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "The page to return, from 1. Default 1.",
+            "description": "The page to return, from 1. Default 1. A page past the end returns no records.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -9583,7 +10227,7 @@
             "name": "per_page",
             "in": "query",
             "required": false,
-            "description": "Records per page, 1 to 2000. Default 2000.",
+            "description": "Records per page, 1 to 2000. Default 2000. Another value is refused with 400.",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -9666,6 +10310,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9695,6 +10342,9 @@
         "x-rate-limit": "100 requests in 15 seconds",
         "parameters": [],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9736,6 +10386,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9775,6 +10428,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9814,6 +10470,9 @@
           }
         ],
         "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
           "401": {
             "$ref": "#/components/responses/Error"
           },
@@ -9849,7 +10508,7 @@
     },
     "responses": {
       "Error": {
-        "description": "An error. A 401 has error and error_description; the others have status, error and message.",
+        "description": "An error, in Harvest's shapes: a 401 has error and error_description; a 404 for a record has status and error; 400 and 422 have message only; 403, 413, 429 and 500 have status, error and message. An unknown path is a 404 HTML page.",
         "content": {
           "application/json": {
             "schema": {
@@ -9898,7 +10557,11 @@
           "invoice_feature",
           "estimate_feature",
           "approval_feature",
-          "team_feature"
+          "team_feature",
+          "currency",
+          "day_entry_notes_required",
+          "e_invoicing_status",
+          "saml_sign_in_required"
         ],
         "properties": {
           "base_uri": {
@@ -9964,7 +10627,7 @@
           "weekly_capacity": {
             "type": "integer",
             "format": "int64",
-            "description": "0. Capacity is set per person; see weekly_capacity on users. The time tracker has no such data, so this is the empty value."
+            "description": "144000 (40 hours), the capacity a new person gets. Capacity is set per person; see weekly_capacity on users."
           },
           "expense_feature": {
             "type": "boolean",
@@ -9985,6 +10648,29 @@
           "team_feature": {
             "type": "boolean",
             "description": "True: teams are listed as roles."
+          },
+          "currency": {
+            "type": "string",
+            "description": "USD."
+          },
+          "day_entry_notes_required": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null. Harvest gives the time notes became required. The workspace's notes rule is in the app and has no such time."
+          },
+          "e_invoicing_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null. The time tracker has no such data, so this is the empty value."
+          },
+          "saml_sign_in_required": {
+            "type": "boolean",
+            "description": "False. The time tracker has no such data, so this is the empty value."
           }
         }
       },
@@ -9995,6 +10681,7 @@
           "id",
           "first_name",
           "last_name",
+          "employee_id",
           "email",
           "telephone",
           "timezone",
@@ -10006,6 +10693,11 @@
           "cost_rate",
           "roles",
           "access_roles",
+          "permissions_profile",
+          "permissions_claims",
+          "can_create_projects",
+          "calendar_integration_enabled",
+          "calendar_integration_source",
           "avatar_url",
           "created_at",
           "updated_at"
@@ -10024,6 +10716,13 @@
             "type": "string",
             "description": "The rest of the person's name."
           },
+          "employee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null. The time tracker has no such data, so this is the empty value."
+          },
           "email": {
             "type": [
               "string",
@@ -10037,7 +10736,7 @@
           },
           "timezone": {
             "type": "string",
-            "description": "The workspace time zone, as an IANA name such as America/Chicago."
+            "description": "The workspace time zone, as a Rails time zone name such as Central Time (US & Canada), as Harvest writes it. A zone with no Rails name is written as its IANA name, such as America/Boise."
           },
           "has_access_to_all_future_projects": {
             "type": "boolean",
@@ -10083,6 +10782,32 @@
               "type": "string"
             },
             "description": "administrator for an owner or admin, manager for a manager, member for a member."
+          },
+          "permissions_profile": {
+            "type": "string",
+            "description": "Owner, Administrator, Manager or Member."
+          },
+          "permissions_claims": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the role can do, in Harvest's resource:action:scope form, such as timers:write:own. Lists only records this API has: no invoices, estimates, expenses or cost."
+          },
+          "can_create_projects": {
+            "type": "boolean",
+            "description": "True for an owner, admin or manager."
+          },
+          "calendar_integration_enabled": {
+            "type": "boolean",
+            "description": "False. The time tracker has no such data, so this is the empty value."
+          },
+          "calendar_integration_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null. The time tracker has no such data, so this is the empty value."
           },
           "avatar_url": {
             "type": "string",
@@ -10276,11 +11001,11 @@
             "description": "When the record was last changed."
           },
           "project": {
-            "$ref": "#/components/schemas/project_ref",
+            "$ref": "#/components/schemas/project_ref_billable",
             "description": "The project."
           },
           "client": {
-            "$ref": "#/components/schemas/client_ref",
+            "$ref": "#/components/schemas/client_ref_currency",
             "description": "The project's client."
           },
           "task_assignments": {
@@ -10288,7 +11013,7 @@
             "items": {
               "$ref": "#/components/schemas/project_assignment_task"
             },
-            "description": "The project's tasks."
+            "description": "The project's tasks, by task name."
           }
         }
       },
@@ -10334,7 +11059,7 @@
               "number",
               "null"
             ],
-            "description": "The project's billable rate. Null unless the token has rates:read and its person is an owner, an admin or a manager of the project."
+            "description": "Null: a task rate applies to projects billed by task, which the time tracker does not have. The rate is on the project and the person. The time tracker has no such data, so this is the empty value."
           },
           "budget": {
             "type": [
@@ -10504,35 +11229,35 @@
           },
           "title": {
             "type": "string",
-            "description": "Title."
+            "description": "The contact's title, or an empty string."
           },
           "first_name": {
             "type": "string",
-            "description": "First name."
+            "description": "The first word of the contact's name."
           },
           "last_name": {
             "type": "string",
-            "description": "Last name."
+            "description": "The rest of the contact's name."
           },
           "email": {
             "type": "string",
-            "description": "Email."
+            "description": "The contact's email."
           },
           "phone_office": {
             "type": "string",
-            "description": "Office phone."
+            "description": "The contact's phone number, or an empty string. The time tracker keeps one phone number per contact."
           },
           "phone_mobile": {
             "type": "string",
-            "description": "Mobile phone."
+            "description": "An empty string. The time tracker keeps one phone number per contact, returned as phone_office."
           },
           "fax": {
             "type": "string",
-            "description": "Fax."
+            "description": "An empty string. The time tracker has no such data, so this is the empty value."
           },
           "invoice_recipient_status": {
             "type": "string",
-            "description": "none, recipient, cc or bcc."
+            "description": "none. Invoice recipients are chosen per client in the app, not on the contact."
           },
           "created_at": {
             "type": "string",
@@ -10594,8 +11319,11 @@
             "description": "The project's name."
           },
           "code": {
-            "type": "string",
-            "description": "An empty string. The time tracker has no such data, so this is the empty value."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null. The time tracker has no such data, so this is the empty value."
           },
           "currency": {
             "type": "string",
@@ -10752,8 +11480,43 @@
             "description": "The project's name."
           },
           "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null."
+          }
+        }
+      },
+      "project_ref_billable": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "code",
+          "is_billable"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The project's id."
+          },
+          "name": {
             "type": "string",
-            "description": "An empty string."
+            "description": "The project's name."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null."
+          },
+          "is_billable": {
+            "type": "boolean",
+            "description": "True for retainer, fixed fee and hourly projects."
           }
         }
       },
@@ -10808,7 +11571,7 @@
               "number",
               "null"
             ],
-            "description": "0: rates are set on people and projects, not tasks. The time tracker has no such data, so this is the empty value."
+            "description": "Null: rates are set on people and projects, not tasks. The time tracker has no such data, so this is the empty value."
           },
           "is_default": {
             "type": "boolean",
@@ -10923,6 +11686,7 @@
           "id",
           "is_project_manager",
           "is_active",
+          "use_default_rates",
           "budget",
           "created_at",
           "updated_at",
@@ -10941,6 +11705,10 @@
           "is_active": {
             "type": "boolean",
             "description": "False when the person is archived."
+          },
+          "use_default_rates": {
+            "type": "boolean",
+            "description": "False when the person has their own rate on the project."
           },
           "budget": {
             "type": [
@@ -11009,7 +11777,7 @@
               "number",
               "null"
             ],
-            "description": "The project rate. Null unless the token has rates:read and its person is an owner, an admin or a manager of the project."
+            "description": "Null: a task rate applies to projects billed by task, which the time tracker does not have. The rate is on the project and the person. The time tracker has no such data, so this is the empty value."
           },
           "budget": {
             "type": [
@@ -11071,7 +11839,7 @@
               "number",
               "null"
             ],
-            "description": "The project rate. Null unless the token has rates:read and its person is an owner, an admin or a manager of the project."
+            "description": "Null: a task rate applies to projects billed by task, which the time tracker does not have. The rate is on the project and the person. The time tracker has no such data, so this is the empty value."
           },
           "budget": {
             "type": [
@@ -11140,6 +11908,7 @@
           "rounded_hours",
           "notes",
           "is_locked",
+          "is_explicitly_locked",
           "locked_reason",
           "is_closed",
           "approval_status",
@@ -11175,7 +11944,7 @@
             "description": "The person's assignment to the project. On a project open to everyone, a person who is not assigned to it gets an assignment with id 0."
           },
           "client": {
-            "$ref": "#/components/schemas/client_ref",
+            "$ref": "#/components/schemas/client_ref_currency",
             "description": "The project's client."
           },
           "project": {
@@ -11234,6 +12003,10 @@
           "is_locked": {
             "type": "boolean",
             "description": "True when the entry's month is closed."
+          },
+          "is_explicitly_locked": {
+            "type": "boolean",
+            "description": "False: entries are locked by a closed month, not one by one. The time tracker has no such data, so this is the empty value."
           },
           "locked_reason": {
             "type": [
@@ -11599,7 +12372,8 @@
           "total_hours",
           "uninvoiced_hours",
           "uninvoiced_expenses",
-          "uninvoiced_amount"
+          "uninvoiced_amount",
+          "invoiced_amount"
         ],
         "properties": {
           "client_id": {
@@ -11642,6 +12416,13 @@
               "null"
             ],
             "description": "The billable amount in the range. Null unless the token has rates:read and its person is an owner, an admin or a manager of the project."
+          },
+          "invoiced_amount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "0: the entries this API reports are not invoiced. Null when the amount is hidden. Null unless the token has rates:read and its person is an owner, an admin or a manager of the project."
           }
         }
       },
@@ -11658,7 +12439,8 @@
           "is_active",
           "budget",
           "budget_spent",
-          "budget_remaining"
+          "budget_remaining",
+          "currency"
         ],
         "properties": {
           "client_id": {
@@ -11702,6 +12484,10 @@
           "budget_remaining": {
             "type": "number",
             "description": "The budget less the hours spent."
+          },
+          "currency": {
+            "type": "string",
+            "description": "USD."
           }
         }
       }

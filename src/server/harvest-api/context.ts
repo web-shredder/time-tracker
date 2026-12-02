@@ -47,7 +47,7 @@ export function rows<T>(ctx: Ctx, fn: string, args: Record<string, unknown> = {}
   return rpcRows<T>(ctx.db, fn, { p_ws: ctx.ws, ...args });
 }
 
-export type Kind = "user" | "client" | "project" | "task" | "time_entry" | "task_assignment" | "user_assignment" | "role" | "billable_rate";
+export type Kind = "user" | "client" | "project" | "task" | "time_entry" | "task_assignment" | "user_assignment" | "role" | "billable_rate" | "contact";
 
 /**
  * The record behind an integer id, read with the person's own client: an id of another workspace,

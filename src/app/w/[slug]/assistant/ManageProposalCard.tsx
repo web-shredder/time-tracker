@@ -6,6 +6,8 @@ import {
   monthText,
   resolveClient,
   resolveBilling,
+  resolveExpense,
+  resolveInvoice,
   resolveClientParent,
   resolveClientStatus,
   resolveContract,
@@ -22,6 +24,8 @@ import {
 import {
   proposeClientInput,
   proposeBillingInput,
+  proposeExpenseInput,
+  proposeInvoiceInput,
   proposeClientParentInput,
   proposeClientStatusInput,
   proposeContractInput,
@@ -103,6 +107,14 @@ async function resolvePart(part: ManagePart, slug: string): Promise<ManageResolv
       const p = proposeBillingInput.safeParse(part.input);
       return p.success ? resolveBilling(p.data, l) : unreadable;
     }
+    case "propose_expense": {
+      const p = proposeExpenseInput.safeParse(part.input);
+      return p.success ? resolveExpense(p.data, l) : unreadable;
+    }
+    case "propose_invoice": {
+      const p = proposeInvoiceInput.safeParse(part.input);
+      return p.success ? resolveInvoice(p.data, l) : unreadable;
+    }
   }
 }
 
@@ -128,6 +140,10 @@ function title(p: ManageProposal): string {
       return p.archive === true ? "Archive project" : p.archive === false ? "Restore project" : "Change project";
     case "billing":
       return "Record billed amount";
+    case "expense":
+      return "Add expense";
+    case "invoice":
+      return "Draft invoice";
     case "clientStatus":
       return p.active ? "Make client active" : "Make client inactive";
     case "invite":
@@ -231,6 +247,27 @@ function Facts({ p }: { p: ManageProposal }) {
           {p.budget?.budgetMinutes !== undefined ? <Line label="Hours budget">{hours(p.budget.budgetMinutes)} hours</Line> : null}
           {p.budget?.startsOn ? <Line label="Start date">{p.budget.startsOn}</Line> : null}
           {p.budget?.endsOn ? <Line label="End date">{p.budget.endsOn}</Line> : null}
+        </dl>
+      );
+    case "expense":
+      return (
+        <dl className={styles.facts}>
+          <Line label="Project">
+            {p.project.clientName} / {p.project.name}
+          </Line>
+          <Line label="Category">{p.category}</Line>
+          <Line label="Date">{p.date}</Line>
+          <Line label={p.cents !== null ? "Amount" : "Units"}>{p.cents !== null ? dollarsText(p.cents) : p.units}</Line>
+          {p.notes ? <Line label="Notes">{p.notes}</Line> : null}
+        </dl>
+      );
+    case "invoice":
+      return (
+        <dl className={styles.facts}>
+          <Line label="Client">{p.client.name}</Line>
+          <Line label="Work from">{p.from}</Line>
+          <Line label="Work to">{p.to}</Line>
+          <Line label="Sending">Not sent. The draft opens on the Invoices screen.</Line>
         </dl>
       );
     case "billing":
@@ -374,6 +411,8 @@ const DONE_WORDS: Record<ManageProposal["kind"], (p: ManageProposal) => string> 
   project: (p) => (p.kind === "project" && !("id" in p.client) ? "Client and project created" : "Project created"),
   change: () => "Project changed",
   billing: () => "Billed amount recorded",
+  expense: () => "Expense added",
+  invoice: () => "Draft invoice made",
   clientStatus: (p) => (p.kind === "clientStatus" && p.active ? "Client is active" : "Client is inactive"),
   invite: () => "Invited",
   contract: () => "Contract added",

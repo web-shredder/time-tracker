@@ -186,6 +186,24 @@
   text-decoration: underline;
 }
 
+/* "Explore the demo" under the sign-in card; empty without a public demo. */
+.demo:empty {
+  display: none;
+}
+
+.demoLink {
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line-strong);
+}
+
+.demoLink:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
 .footer {
   display: flex;
   align-items: center;

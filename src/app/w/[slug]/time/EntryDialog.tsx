@@ -1,5 +1,7 @@
 "use client";
 
+import { entryInvoiceMarkAction, removeEntryFromInvoiceAction } from "@/server/invoicing/actions";
+
 import { useEffect, useState } from "react";
 import { useCreate, type CreatedProject } from "../_create/CreateProvider";
 import { DAY_MINUTES, formatDuration, isLongEntry, maxMinutesFor, parseDuration } from "@/domain/duration";
@@ -52,6 +54,8 @@ type Props = {
   timezone?: string;
   /** "update" moves the entry to the event's time; "keep" stops offering the change. */
   onCalendarChange?: (entry: Entry, mode: "update" | "keep") => void;
+  /** With the Invoices module on: the workspace, to show the invoice an entry is billed on. */
+  billed?: { slug: string } | null;
 };
 
 export function EntryDialog(props: Props) {
@@ -68,7 +72,7 @@ export function EntryDialog(props: Props) {
   );
 }
 
-function EntryForm({ state, projects, projectLabel, notesRequired, onClose, onSave, onDuplicate, onDelete, onProjectCreated, calendarChange, timezone, onCalendarChange }: Props & { state: DialogState }) {
+function EntryForm({ state, projects, projectLabel, notesRequired, onClose, onSave, onDuplicate, onDelete, onProjectCreated, calendarChange, timezone, onCalendarChange, billed }: Props & { state: DialogState }) {
   const create = useCreate();
   // A project created from the picker, shown selected until the refreshed picker lists it.
   const [created, setCreated] = useState<CreatedProject | null>(null);
@@ -160,6 +164,7 @@ function EntryForm({ state, projects, projectLabel, notesRequired, onClose, onSa
         if (values) onSave(values, state.entry);
       }}
     >
+      {billed && state.entry ? <BilledNote slug={billed.slug} entryId={state.entry.id} /> : null}
       {calendarChange && state.entry && timezone && onCalendarChange ? (
         <CalendarChangeNotice change={calendarChange} timezone={timezone} onUpdate={() => onCalendarChange(state.entry!, "update")} onKeep={() => onCalendarChange(state.entry!, "keep")} />
       ) : null}
@@ -269,5 +274,42 @@ function CalendarChangeNotice({ change, timezone, onUpdate, onKeep }: { change: 
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Why an entry cannot change: the invoice it is billed on, with Remove from invoice for owners and admins. */
+function BilledNote({ slug, entryId }: { slug: string; entryId: string }) {
+  const [mark, setMark] = useState<{ number: string; state: string; invoiceId: string | null; canRemove: boolean } | null>(null);
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void entryInvoiceMarkAction(slug, entryId).then((r) => {
+      if (live && r.ok) setMark(r.mark);
+    });
+    return () => {
+      live = false;
+    };
+  }, [slug, entryId]);
+  if (!mark || gone) return null;
+  const locked = mark.state !== "draft";
+  return (
+    <p className={styles.billedNote} role="note">
+      {locked ? "Billed on invoice " : "On draft invoice "}
+      {mark.invoiceId ? <a href={`/w/${slug}/invoices/${mark.invoiceId}`}>{mark.number}</a> : mark.number}.
+      {locked ? (mark.canRemove ? " Remove it from the invoice to change it." : " An owner or admin can remove it from the invoice.") : " Sending the invoice locks it."}
+      {locked && mark.canRemove ? (
+        <button
+          type="button"
+          className={styles.billedRemove}
+          onClick={() => {
+            void removeEntryFromInvoiceAction(slug, entryId).then((r) => {
+              if (r.ok) setGone(true);
+            });
+          }}
+        >
+          Remove from invoice
+        </button>
+      ) : null}
+    </p>
   );
 }

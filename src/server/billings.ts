@@ -124,8 +124,11 @@ export type BillingGrid = {
   months: string[];
   currentMonth: string;
   projects: BillingGridProject[];
-  /** Billed amounts and notes, by "projectId|month". */
-  billed: Record<string, { cents: number; note: string }>;
+  /**
+   * Billed amounts and notes, by "projectId|month". invoiced: the amount comes from sent invoices
+   * (migration 0053), which take precedence over a typed amount (typedCents, kept underneath).
+   */
+  billed: Record<string, { cents: number; note: string; invoiced?: boolean; typedCents?: number | null }>;
   /** Retainers' standing fees from their terms, by "projectId|month". */
   standing: Record<string, number>;
   clients: { id: string; name: string }[];
@@ -151,7 +154,7 @@ export async function loadBillingGrid(slug: string): Promise<Result<{ grid: Bill
       .eq("workspace_id", m.workspaceId)
       .is("archived_at", null)
       .in("type", ["retainer", "fixed_fee", "hourly"]),
-    db.from("project_billings").select("project_id, month, amount_cents, note").eq("workspace_id", m.workspaceId).gte("month", months[0]).lte("month", currentMonth),
+    db.from("project_billings").select("*").eq("workspace_id", m.workspaceId).gte("month", months[0]).lte("month", currentMonth),
     db.from("retainer_terms").select("project_id, effective_from, monthly_fee_cents").eq("workspace_id", m.workspaceId).order("effective_from"),
     db.from("project_groups").select("id, name, color").eq("workspace_id", m.workspaceId).is("archived_at", null).order("sort_order"),
     db.from("project_group_links").select("group_id, project_id").eq("workspace_id", m.workspaceId),
@@ -167,7 +170,14 @@ export async function loadBillingGrid(slug: string): Promise<Result<{ grid: Bill
     .sort((a, b) => a.clientName.localeCompare(b.clientName) || a.name.localeCompare(b.name));
 
   const billed: BillingGrid["billed"] = {};
-  for (const b of billings.data ?? []) billed[`${b.project_id}|${String(b.month).slice(0, 10)}`] = { cents: Number(b.amount_cents), note: (b.note as string) ?? "" };
+  for (const b of billings.data ?? []) {
+    const invoiced = b.invoiced_cents !== null && b.invoiced_cents !== undefined;
+    billed[`${b.project_id}|${String(b.month).slice(0, 10)}`] = {
+      cents: Number(b.amount_cents),
+      note: (b.note as string) ?? "",
+      ...(invoiced ? { invoiced: true, typedCents: b.typed_cents === null ? null : Number(b.typed_cents) } : {}),
+    };
+  }
 
   // The terms that apply to a month: the newest starting on or before its first day, or else the
   // first that starts inside it (as report_retainer_months chooses them).

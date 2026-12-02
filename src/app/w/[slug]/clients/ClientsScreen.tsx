@@ -17,7 +17,7 @@ import {
 import type { ClientListRow } from "@/server/lists";
 import { Button } from "@/ui/Button";
 import { IconButton } from "@/ui/IconButton";
-import { IconAdd, IconArchive, IconDelete, IconEdit, IconProjects, IconRestore, IconUploadImage } from "@/ui/icons";
+import { IconAdd, IconArchive, IconContacts, IconDelete, IconEdit, IconProjects, IconRestore, IconUploadImage } from "@/ui/icons";
 import { Logo } from "@/ui/Logo";
 import { Dialog } from "@/ui/Dialog";
 import { EmptyState } from "@/ui/EmptyState";
@@ -284,6 +284,7 @@ export function ClientsScreen({ slug, rows, today, seesFees, role }: { slug: str
                         ? []
                         : [{ kind: "button" as const, label: "Add project", icon: <IconAdd size={16} />, onSelect: () => create?.openProject({ clientId: r.id }) }]),
                       { kind: "link", label: "Show projects", href: `/w/${slug}/projects?client=${r.id}&status=all`, icon: <IconProjects size={16} /> },
+                      { kind: "link", label: "Contacts", href: `/w/${slug}/clients/${r.id}`, icon: <IconContacts size={16} /> },
                       { kind: "button", label: "Edit", icon: <IconEdit size={16} />, onSelect: () => editing.start(r) },
                       r.archived
                         ? { kind: "button", label: "Make active", icon: <IconRestore size={16} />, onSelect: () => setActive(r, true) }

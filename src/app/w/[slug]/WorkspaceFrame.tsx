@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { IconDeleteAccount, IconHelp, IconInstallation, IconRemovePerson } from "@/ui/icons";
+import { IconApiToken, IconDeleteAccount, IconDocs, IconInstallation, IconRemovePerson, IconSignIn } from "@/ui/icons";
 import { RemovePersonDialog } from "./_deletion/RemovePerson";
 import { DeleteAccountDialog } from "./_deletion/DeleteAccount";
 import { GoogleMark } from "./time/calendar/GoogleMark";
@@ -53,8 +53,9 @@ export function WorkspaceFrame({
   calendarEnabled = false,
   memberId,
   installAdmin = false,
+  demo = null,
   ...props
-}: Omit<ShellProps, "timer" | "timerBottom" | "topEndExtra" | "accountItems" | "aside" | "asideOpen" | "beforeSignOut"> & {
+}: Omit<ShellProps, "timer" | "timerBottom" | "topEndExtra" | "accountItems" | "aside" | "asideOpen" | "beforeSignOut" | "hideSignOut"> & {
   inbox: Inbox;
   /** The workspace time zone, for editing an entry in the timer window. */
   timezone: string;
@@ -68,6 +69,8 @@ export function WorkspaceFrame({
   memberId: string;
   /** The person is an installation administrator: the account menu links to Installation. */
   installAdmin?: boolean;
+  /** The public demo: the account menu has only Docs and Sign in (when the visitor is signed out). */
+  demo?: { signedIn: boolean } | null;
 }) {
   const a = useAssistant();
   const [dialog, setDialog] = useState<"leave" | "account" | null>(null);
@@ -88,7 +91,22 @@ export function WorkspaceFrame({
     <CommandMenuProvider slug={props.workspace.slug} role={props.role} projects={a?.setup.projects ?? []}>
     <Shell
       {...props}
-      accountItems={(className) => (
+      hideSignOut={demo !== null}
+      accountItems={(className) =>
+        demo ? (
+          <>
+            <a href="/docs" target="_blank" rel="noopener" role="menuitem" className={className}>
+              <IconDocs size={16} />
+              <span>Docs</span>
+            </a>
+            {demo.signedIn ? null : (
+              <Link href="/sign-in" role="menuitem" className={className}>
+                <IconSignIn size={16} />
+                <span>Sign in</span>
+              </Link>
+            )}
+          </>
+        ) : (
         <>
           {calendarEnabled ? (
             <Link href={`/w/${props.workspace.slug}/calendar`} role="menuitem" className={className}>
@@ -98,9 +116,14 @@ export function WorkspaceFrame({
           ) : null}
           <TimerWindowSetting className={className} />
           {reminder ? <ReminderSetting slug={props.workspace.slug} className={className} initialOn={reminder.on} when={reminder.when} /> : null}
-          <a href="/help" target="_blank" rel="noopener" role="menuitem" className={className}>
-            <IconHelp size={16} />
-            <span>Help</span>
+          {/* Every role creates its own API tokens; members reach the page only from here. */}
+          <Link href={`/w/${props.workspace.slug}/settings/api-tokens`} role="menuitem" className={className}>
+            <IconApiToken size={16} />
+            <span>API tokens</span>
+          </Link>
+          <a href="/docs" target="_blank" rel="noopener" role="menuitem" className={className}>
+            <IconDocs size={16} />
+            <span>Docs</span>
           </a>
           {installAdmin ? (
             <Link href="/install" role="menuitem" className={className}>
@@ -117,9 +140,11 @@ export function WorkspaceFrame({
             <span>Delete account</span>
           </button>
         </>
-      )}
-      timer={<TopBarTimer />}
-      timerBottom={(className) => <BottomBarTimer className={className} />}
+        )
+      }
+      // The public demo leaves the timer out: it only starts and stops timers.
+      timer={demo ? undefined : <TopBarTimer />}
+      timerBottom={demo ? undefined : (className) => <BottomBarTimer className={className} />}
       topEndExtra={
         <>
           <CommandButton />

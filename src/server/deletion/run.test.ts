@@ -103,3 +103,14 @@ describe("carrying out deletions", () => {
     expect(runs.map((r) => r.ok)).toEqual([false, true]);
   });
 });
+
+describe("receipts", () => {
+  it("removes the workspace's receipts with its logos when a receipts store is given", async () => {
+    const { service } = fakeService({ workspace_calendar_members: [], execute_workspace_deletion: { entries: 0 } });
+    const logos = memoryStore([`${WS}/aaaaaaaa-0000-4000-8000-000000000001.png`]);
+    const receipts = memoryStore([`${WS}/aaaaaaaa-0000-4000-8000-000000000002.pdf`, `${OTHER}/aaaaaaaa-0000-4000-8000-000000000003.jpg`]);
+    await carryOutWorkspaceDeletion({ service, files: logos.store, receipts: receipts.store, revokeCalendars: async () => {} }, WS);
+    expect([...logos.objects]).toEqual([]);
+    expect([...receipts.objects]).toEqual([`${OTHER}/aaaaaaaa-0000-4000-8000-000000000003.jpg`]);
+  });
+});

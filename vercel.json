@@ -4,6 +4,8 @@
     { "path": "/api/cron/notices", "schedule": "0 11 * * *" },
     { "path": "/api/cron/deletions", "schedule": "30 11 * * *" },
     { "path": "/api/cron/reminders", "schedule": "5 * * * *" },
-    { "path": "/api/cron/asana", "schedule": "0 10 * * *" }
+    { "path": "/api/cron/asana", "schedule": "0 10 * * *" },
+    { "path": "/api/cron/invoices", "schedule": "15 12 * * *" },
+    { "path": "/api/cron/demo", "schedule": "0 9 * * *" }
   ]
 }

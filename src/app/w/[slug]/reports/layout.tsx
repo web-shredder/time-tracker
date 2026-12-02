@@ -1,4 +1,5 @@
 import { requireMember } from "@/lib/session";
+import { modulesForSlug } from "@/server/invoicing/context";
 import { ReportNav } from "./_parts/ReportNav";
 import styles from "./reports.module.css";
 
@@ -9,9 +10,10 @@ export const instant = false;
 export default async function ReportsLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const m = await requireMember(slug);
+  const modules = await modulesForSlug(slug);
   return (
     <div className={styles.frame}>
-      <ReportNav slug={slug} role={m.role} />
+      <ReportNav slug={slug} role={m.role} expenses={modules.expenses} invoices={modules.invoices} />
       {children}
     </div>
   );

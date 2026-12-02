@@ -35,7 +35,7 @@ export default function HelpPage() {
             <Link href="/help/api" className={styles.indexTitle}>
               API
             </Link>
-            <p className={styles.indexText}>A Harvest API v2 compatible API for scripts and integrations, with one page per object.</p>
+            <p className={styles.indexText}>Read and write time, projects and clients from your own scripts. Tools built for the Harvest API work with it.</p>
           </li>
         </ul>
       </main>

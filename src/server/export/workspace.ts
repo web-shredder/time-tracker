@@ -23,7 +23,14 @@ export type ExportDb = {
   rpc?(fn: "project_fees", args: { p_ws: string }): PromiseLike<{ data: unknown; error: { message: string } | null }>;
 };
 
-export type ExportInput = { db: ExportDb; workspaceId: string; workspaceName: string; owner: boolean };
+export type ExportInput = {
+  db: ExportDb;
+  workspaceId: string;
+  workspaceName: string;
+  owner: boolean;
+  /** The optional modules that are on; their files are added only then. Absent: all off. */
+  modules?: { invoices: boolean; estimates: boolean; expenses: boolean };
+};
 
 async function* pages(db: ExportDb, table: string, columns: string, workspaceId: string, order: string[]): AsyncGenerator<Record<string, unknown>[]> {
   for (let from = 0; ; from += PAGE) {
@@ -218,10 +225,71 @@ export async function* exportFiles(input: ExportInput): AsyncGenerator<ZipFile> 
     chunks: [line(["Date", "Holiday"]), ...holidays.map((h) => line([str(h.holiday_on), str(h.name)]))],
   };
 
+  // Client contacts, when the workspace has any; then the files of the modules that are on. With
+  // every module off and no contacts the archive is the same as before these existed.
+  const contacts = await all(db, "client_contacts", "client_id, name, email, title, phone", ws, ["client_id", "email"]);
+  if (contacts.length) {
+    const clientName = nameMap(await all(db, "clients", "id, name", ws, ["id"]));
+    yield {
+      name: "contacts.csv",
+      chunks: [line(["Client", "Name", "Email", "Title", "Phone"]), ...contacts.map((c) => line([clientName.get(str(c.client_id)) ?? "", str(c.name), str(c.email), str(c.title), str(c.phone)]))],
+    };
+  }
+  const m = input.modules;
+  if (m?.invoices || m?.estimates) {
+    const clientName = nameMap(await all(db, "clients", "id, name", ws, ["id"]));
+    if (m.invoices) {
+      const invoices = await all(db, "invoices", "id, number, client_id, issue_date, due_date, state, currency, subject, purchase_order, subtotal_cents, discount_cents, tax_cents, tax2_cents, total_cents, paid_cents, due_cents, sent_at, paid_date", ws, ["issue_date", "number"]);
+      const number = new Map(invoices.map((i) => [str(i.id), str(i.number)]));
+      yield {
+        name: "invoices.csv",
+        chunks: [
+          line(["Number", "Client", "Issue date", "Due date", "State", "Currency", "Subject", "Purchase order", "Subtotal", "Discount", "Tax", "Second tax", "Total", "Paid", "Due", "Sent", "Paid date"]),
+          ...invoices.map((i) => line([str(i.number), clientName.get(str(i.client_id)) ?? "", str(i.issue_date), str(i.due_date), i.state === "closed" ? "written off" : i.state === "open" ? "sent" : str(i.state), str(i.currency), str(i.subject), str(i.purchase_order), money(i.subtotal_cents), money(i.discount_cents), money(i.tax_cents), money(i.tax2_cents), money(i.total_cents), money(i.paid_cents), money(i.due_cents), str(i.sent_at).slice(0, 10), str(i.paid_date)])),
+        ],
+      };
+      const lines = await all(db, "invoice_line_items", "invoice_id, position, kind, description, quantity, unit_price_cents, amount_cents, taxed, taxed2, project_id, revenue_month", ws, ["invoice_id", "position"]);
+      yield {
+        name: "invoice_lines.csv",
+        chunks: [
+          line(["Invoice", "Item", "Description", "Quantity", "Unit price", "Amount", "Taxed", "Second tax", "Project", "Revenue month"]),
+          ...lines.map((l) => line([number.get(str(l.invoice_id)) ?? "", str(l.kind), str(l.description), str(l.quantity), (Number(l.unit_price_cents) / 100).toFixed(4), money(l.amount_cents), yesNo(l.taxed), yesNo(l.taxed2), projectName.get(str(l.project_id)) ?? "", str(l.revenue_month).slice(0, 7)])),
+        ],
+      };
+      const payments = await all(db, "invoice_payments", "invoice_id, amount_cents, paid_date, note", ws, ["paid_date"]);
+      yield {
+        name: "invoice_payments.csv",
+        chunks: [line(["Invoice", "Amount", "Date received", "Note"]), ...payments.map((x) => line([number.get(str(x.invoice_id)) ?? "", money(x.amount_cents), str(x.paid_date), str(x.note)]))],
+      };
+    }
+    if (m.estimates) {
+      const estimates = await all(db, "estimates", "id, number, client_id, issue_date, state, currency, subject, total_cents, decided_by_name, accepted_at, declined_at", ws, ["issue_date", "number"]);
+      yield {
+        name: "estimates.csv",
+        chunks: [
+          line(["Number", "Client", "Issue date", "State", "Currency", "Subject", "Total", "Answered by", "Accepted", "Declined"]),
+          ...estimates.map((e) => line([str(e.number), clientName.get(str(e.client_id)) ?? "", str(e.issue_date), str(e.state), str(e.currency), str(e.subject), money(e.total_cents), str(e.decided_by_name), str(e.accepted_at).slice(0, 10), str(e.declined_at).slice(0, 10)])),
+        ],
+      };
+    }
+  }
+  if (m?.expenses) {
+    const expenses = await all(db, "expenses", "spent_date, member_id, project_id, category_id, units, amount_cents, billable, notes, receipt_path, invoice_id", ws, ["spent_date"]);
+    const categories = nameMap(await all(db, "expense_categories", "id, name", ws, ["id"]));
+    yield {
+      name: "expenses.csv",
+      chunks: [
+        line(["Date", "Person", "Client", "Project", "Category", "Units", "Amount", "Billable", "On an invoice", "Receipt", "Notes"]),
+        ...expenses.map((x) => line([str(x.spent_date), personName.get(str(x.member_id)) ?? "", projectClient.get(str(x.project_id)) ?? "", projectName.get(str(x.project_id)) ?? "", categories.get(str(x.category_id)) ?? "", str(x.units), money(x.amount_cents), yesNo(x.billable), yesNo(x.invoice_id), yesNo(x.receipt_path), str(x.notes)])),
+      ],
+    };
+  }
+
   yield { name: "README.txt", chunks: [readme(input)] };
 }
 
-function readme({ workspaceName, owner }: ExportInput): string {
+function readme(input: ExportInput): string {
+  const { workspaceName, owner } = input;
   const lines = [
     `Data export of the workspace "${workspaceName}", made ${new Date().toISOString()}.`,
     "",
@@ -246,6 +314,9 @@ function readme({ workspaceName, owner }: ExportInput): string {
     "teams.csv            Teams with their people and projects.",
     "project_groups.csv   Project groups with their projects.",
     "holidays.csv         The workspace's holidays.",
+    ...(input.modules?.invoices ? ["invoices.csv         Invoices; invoice_lines.csv their lines; invoice_payments.csv the payments recorded."] : []),
+    ...(input.modules?.estimates ? ["estimates.csv        Estimates and their answers."] : []),
+    ...(input.modules?.expenses ? ["expenses.csv         Expenses. Receipt files are not included; open them in the app."] : []),
     "",
     "Not included: Google Calendar data (personal to each person) and assistant conversations (not stored).",
   ];

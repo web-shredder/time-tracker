@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { createApiToken, revokeApiToken, setApiQueryTokens, type ApiSettings, type ApiTokenRow } from "@/server/usage/actions";
 import { scopeAllowed } from "@/server/usage/tokens";
-import { Button } from "@/ui/Button";
+import { Button, buttonClass } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { Field, Input } from "@/ui/Field";
 import { IconButton } from "@/ui/IconButton";
-import { IconBack, IconCopy, IconDelete } from "@/ui/icons";
+import { IconBack, IconCopy, IconDelete, IconDocs } from "@/ui/icons";
 import { useToast } from "@/ui/Toast";
 import { Check, FormError, useRun } from "../../_manage/shared";
 import manage from "../../_manage/manage.module.css";
@@ -104,8 +104,14 @@ export function ApiTokensScreen({ slug, tokens, settings }: { slug: string; toke
         <div className={manage.titleBlock}>
           <h1 className={manage.title}>API tokens</h1>
           <p className={manage.subtitle}>
-            Scripts and Harvest API clients use a token with the Harvest-compatible API at /api/v2. A token acts as you: it reads and changes only what you can in the app. It stops working when it is revoked, or when you are archived, removed or given a lower role. <Link href="/help/api">API documentation</Link>
+            Scripts and Harvest API clients use a token with the Harvest-compatible API at /api/v2. A token acts as you: it reads and changes only what you can in the app. It stops working when it is revoked, or when you are archived, removed or given a lower role.
           </p>
+        </div>
+        <div className={manage.actions}>
+          <a href="/docs/api" target="_blank" rel="noopener" className={buttonClass("secondary")}>
+            <IconDocs />
+            API reference
+          </a>
         </div>
       </div>
       <div className={manage.sections}>

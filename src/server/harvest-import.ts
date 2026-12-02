@@ -10,6 +10,7 @@
 // Writes go through the service connection (the import is service-level, see import.ts); the
 // workspace and the person always come from the session, never from the browser.
 
+import { refuseDemo } from "@/server/demo/guard";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { refresh } from "next/cache";
@@ -142,6 +143,8 @@ export async function checkHarvestConnection(
   slug: string,
   input: { accountId: string; token: string },
 ): Promise<Result<{ connection: HarvestConnection; accountId: string }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await owner(slug);
   if (!c.ok) return c;
   if (!checkLimiter.take(`${c.ctx.m.memberId}:check`)) return fail("Too many checks in a short time. Wait a few minutes and try again.");
@@ -194,6 +197,8 @@ export async function previewHarvestImport(
   slug: string,
   input: { accountId: string; token: string; options: ImportOptions },
 ): Promise<Result<{ preview: ImportPreview; readSeconds: number; fits: boolean; estimateSeconds: number }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await owner(slug);
   if (!c.ok) return c;
   if (!previewLimiter.take(`${c.ctx.m.memberId}:preview`)) {
@@ -235,6 +240,8 @@ export async function previewHarvestImport(
  * id, so the screen can follow it. Refused while another import runs in the workspace.
  */
 export async function startHarvestImport(slug: string, input: { options: ImportOptions }): Promise<Result<{ runId: string }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await owner(slug);
   if (!c.ok) return c;
   const options = readOptions(input?.options);
@@ -262,6 +269,8 @@ export async function runHarvestImport(
   slug: string,
   input: { accountId: string; token: string; runId: string },
 ): Promise<Result<{ summary: RunSummary }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await owner(slug);
   if (!c.ok) return c;
   const r = readCreds(input);
@@ -409,6 +418,8 @@ export async function runHarvestImport(
 
 /** Step 4: moves imported tasks' entries onto the standard list, or keeps tasks in a group. */
 export async function applyTaskMapping(slug: string, rows: TaskMappingRow[]): Promise<Result<{ moved: number; merged: number; kept: number }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await owner(slug);
   if (!c.ok) return c;
   if (!Array.isArray(rows) || rows.length === 0 || rows.length > 2000) return fail("Choose a task for each imported task.");
@@ -429,6 +440,8 @@ export async function applyTaskMapping(slug: string, rows: TaskMappingRow[]): Pr
 
 /** Puts the latest task mapping back exactly as it was. */
 export async function undoTaskMapping(slug: string): Promise<Result<{ restored: number }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await owner(slug);
   if (!c.ok) return c;
   const { data, error } = await c.ctx.db.rpc("undo_task_mapping", { ws: c.ctx.m.workspaceId });
@@ -439,6 +452,8 @@ export async function undoTaskMapping(slug: string): Promise<Result<{ restored: 
 
 /** Keeps the task mapping: the option to undo it goes away. */
 export async function dismissTaskMapping(slug: string): Promise<Result> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const c = await owner(slug);
   if (!c.ok) return c;
   const { error } = await c.ctx.db.rpc("dismiss_task_mapping", { ws: c.ctx.m.workspaceId });

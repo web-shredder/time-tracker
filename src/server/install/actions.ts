@@ -35,6 +35,14 @@ export async function removeCreator(email: string): Promise<Result> {
 }
 
 /**
+ * Makes a workspace the public demo, or stops it (migration 0057). The database accepts only a
+ * workspace of sample data, where nobody who can sign in has a real address (docs/setup/DEMO.md).
+ */
+export async function setPublicDemo(workspaceId: string, enabled: boolean): Promise<Result> {
+  return call("install_set_public_demo", { ws: String(workspaceId ?? ""), enabled: enabled === true });
+}
+
+/**
  * Creates a workspace for someone and, when the installation can send email, emails them the
  * invitation (the database function has checked that the caller is an installation admin).
  */

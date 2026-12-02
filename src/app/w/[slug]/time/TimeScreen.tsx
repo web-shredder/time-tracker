@@ -13,7 +13,7 @@ import { IconButton } from "@/ui/IconButton";
 import { IconAdd, IconCopy, IconFetch, IconMarkAllRead, IconNext, IconPrevious } from "@/ui/icons";
 import { buttonClass } from "@/ui/Button";
 import Link from "next/link";
-import { IconAiUsage } from "@/ui/icons";
+import { IconAiUsage, IconExpenses } from "@/ui/icons";
 import { Tooltip } from "@/ui/Tooltip";
 import type { Suggestion } from "@/domain/gcal/suggest";
 import { applyCalendarChange, dismissCalendarEvent, hideCalendarTitle, logCalendarEvents } from "@/server/calendar/actions";
@@ -33,10 +33,12 @@ import { TIMER_ENTRY_EVENT, useTimer } from "../timer/Timer";
 import { DayList, WeekStrip } from "./DayList";
 import { EntryDialog, type DialogState, type EntryValues } from "./EntryDialog";
 import { QuickEntry } from "./QuickEntry";
+import { DemoReadOnly, useDemo } from "../_demo/DemoContext";
 import { taskForProject } from "./TaskPicker";
 import { WeekCalendar, type EntryPatch } from "./WeekCalendar";
 import { addMonthsTo, dayTitle, monthGrid, monthTitle, weekTitle } from "./format";
 import { MonthCalendar } from "./MonthCalendar";
+import { ExpenseDialog, type ExpenseCategoryOption, type ExpenseDialogState } from "../expenses/ExpenseDialog";
 import styles from "./time.module.css";
 
 export type View = "day" | "week" | "month";
@@ -57,6 +59,10 @@ type Props = {
   holidays?: Record<string, string>;
   /** The person's Google Calendar data for the first week, or null when the feature is off. */
   calendar: CalendarData | null;
+  /** The expense categories while the Expenses module is on: the header offers Add expense for the day. */
+  expenses?: { categories: ExpenseCategoryOption[]; canSetBillableAll: boolean } | null;
+  /** The Invoices module is on: the entry dialog says which invoice an entry is billed on. */
+  invoicesOn?: boolean;
 };
 
 const CALENDAR_MESSAGES: Record<string, { message: string; tone?: "error" }> = {
@@ -104,7 +110,7 @@ function valuesOf(entry: Entry): EntryValues {
 }
 
 export function TimeScreen(props: Props) {
-  const { slug, timezone, weekStartsOn, notesRequired, viewerId, people, canPickPerson, initial } = props;
+  const { slug, timezone, weekStartsOn, notesRequired, viewerId, people, canPickPerson, initial, invoicesOn = false } = props;
   const toast = useToast();
   const isPhone = useIsPhone();
   // The running timer's stop button is the screen's one lime action while it runs.
@@ -119,9 +125,12 @@ export function TimeScreen(props: Props) {
   const [picker, setPicker] = useState<Picker>(initial.picker);
   const [loading, setLoading] = useState(false);
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [expenseDialog, setExpenseDialog] = useState<ExpenseDialogState | null>(null);
   const [quickProject, setQuickProject] = useState<string | null>(null);
   const [quickTask, setQuickTask] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
+  // The public demo: the controls that add entries are disabled, with the reason on hover.
+  const demo = useDemo();
   const [today, setToday] = useState(props.today);
   const [nowMinutes, setNowMinutes] = useState(() => utcToZoned(new Date().toISOString(), timezone).minutes);
 
@@ -752,7 +761,7 @@ export function TimeScreen(props: Props) {
             </Link>
           </Tooltip>
           <span className={styles.spacer} />
-          {calStatus === "disconnected" && ownScreen ? (
+          {calStatus === "disconnected" && ownScreen && !demo ? (
             <a href={`/api/google/calendar/start?w=${encodeURIComponent(slug)}`} className={buttonClass("secondary", "sm")}>
               <GoogleMark size={16} className={calStyles.gMark} />
               <span>Connect Google Calendar</span>
@@ -783,6 +792,7 @@ export function TimeScreen(props: Props) {
               />
             </>
           ) : null}
+          <DemoReadOnly>
           {view === "month" ? null : <IconButton
             size="sm"
             variant="secondary"
@@ -800,6 +810,15 @@ export function TimeScreen(props: Props) {
             loading={copying}
             aria-disabled={targetHasEntries || loading || undefined}
           />}
+          {props.expenses ? (
+            <IconButton
+              size="sm"
+              variant="secondary"
+              icon={<IconExpenses size={16} />}
+              label={`Add expense on ${dayTitle(date)}`}
+              onClick={() => setExpenseDialog({ expense: null, date, memberId: personId !== viewerId ? personId : undefined })}
+            />
+          ) : null}
           <Button
             variant={timerRunning ? "secondary" : "highlight"}
             size="sm"
@@ -810,6 +829,7 @@ export function TimeScreen(props: Props) {
           >
             New entry
           </Button>
+          </DemoReadOnly>
         </div>
       </header>
 
@@ -824,6 +844,8 @@ export function TimeScreen(props: Props) {
       ) : null}
 
       <div className={styles.quickWrap}>
+        {/* The public demo leaves the quick entry row out: it only adds entries. */}
+        {demo ? null : (
         <QuickEntry
           date={date}
           projects={picker.projects}
@@ -843,6 +865,7 @@ export function TimeScreen(props: Props) {
             setQuickTask(p ? taskForProject(p, null) : null);
           }}
         />
+        )}
         {view === "month" ? (
           monthEntries.length === 0 && !loading ? (
             <p className={styles.hint}>No entries this month. Choose a day, then enter a duration above and press Enter.</p>
@@ -907,6 +930,7 @@ export function TimeScreen(props: Props) {
       ) : null}
 
       <EntryDialog
+        billed={invoicesOn ? { slug } : null}
         state={dialog}
         projects={picker.projects}
         projectLabel={(id) => picker.labels.projects[id] ?? null}
@@ -934,6 +958,18 @@ export function TimeScreen(props: Props) {
           toast.show({ message: mode === "update" ? "Entry updated to the event's time." : "Entry kept as it is." });
         }}
       />
+
+      {props.expenses ? (
+        <ExpenseDialog
+          slug={slug}
+          state={expenseDialog}
+          onClose={() => setExpenseDialog(null)}
+          projects={picker.projects}
+          categories={props.expenses.categories}
+          canSetBillableAll={props.expenses.canSetBillableAll}
+          onProjectCreated={refreshPicker}
+        />
+      ) : null}
 
       {panel ? (
         <SuggestionPanel

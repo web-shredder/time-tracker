@@ -7,6 +7,7 @@
 // through the token store (store.ts). Entries are written through writeEntry, so the month lock,
 // archived projects and the project's task list apply as they do on every other path.
 
+import { refuseDemo } from "@/server/demo/guard";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MAX_EVENT_MINUTES, roundMinutes, ROUND_TO, type CalendarPrefs, type SuggestEvent, type SuggestRule } from "@/domain/gcal/suggest";
 import { normalizeTitle } from "@/domain/gcal/title";
@@ -563,6 +564,8 @@ export async function getCalendarSettings(slug: string): Promise<Result<{ settin
 
 /** The calendars to read. "primary" stands for the person's main calendar. */
 export async function setCalendarSelection(slug: string, ids: string[]): Promise<Result> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   if (!Array.isArray(ids) || ids.length === 0) return { ok: false, error: "Choose at least one calendar." };
   if (ids.length > 20 || !ids.every((id) => typeof id === "string" && id.length > 0 && id.length <= 1024)) return { ok: false, error: "Choose up to 20 calendars." };
   const ctx = await context(slug);
@@ -578,6 +581,8 @@ export async function setCalendarSelection(slug: string, ids: string[]): Promise
  * events. Remembered assignments stay, so a later reconnect remembers them.
  */
 export async function disconnectCalendar(slug: string): Promise<Result<{ revoked: boolean }>> {
+  const demo = await refuseDemo();
+  if (demo) return demo;
   const ctx = await context(slug);
   if (!ctx) return { ok: false, error: NO_ACCESS };
   const cfg = calendarConfig("");

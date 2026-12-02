@@ -1,0 +1,120 @@
+/* A client's page: contacts, projects, and the invoices and estimates when those modules are on. */
+
+.website {
+  color: var(--text-muted);
+}
+
+.card {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 960px;
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+  font-weight: var(--weight-strong);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contact,
+.docRow,
+.simpleRow {
+  display: grid;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--row-height);
+  border-top: 1px solid var(--line);
+}
+
+.contact {
+  grid-template-columns: minmax(140px, 1fr) minmax(160px, 1.2fr) minmax(0, 1fr) minmax(0, 140px) 64px;
+}
+
+.docRow {
+  grid-template-columns: 120px minmax(0, 1fr) auto 120px;
+}
+
+.simpleRow {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.rows > li:first-child {
+  border-top: 0;
+}
+
+.primary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+a.primary:hover {
+  text-decoration: underline;
+}
+
+.secondary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rowActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.link {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line-strong);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (max-width: 767px) {
+  .contact {
+    grid-template-columns: minmax(0, 1fr) 64px;
+    padding: var(--space-2) 0;
+  }
+
+  .contact .secondary {
+    grid-column: 1;
+  }
+
+  .docRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}

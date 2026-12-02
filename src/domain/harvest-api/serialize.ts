@@ -8,6 +8,7 @@
 
 import { dollarsOf, formatTimeOfDay, hoursOf } from "./params";
 import { utcToZoned } from "../zoned";
+import { railsTimeZone } from "./timezones";
 
 export type Role = "owner" | "admin" | "manager" | "member";
 
@@ -39,6 +40,32 @@ export function accessRoles(role: Role): string[] {
   return role === "owner" || role === "admin" ? ["administrator"] : [role];
 }
 
+/** Harvest's permissions_profile: the role's name as Harvest writes it. */
+export function permissionsProfile(role: Role): string {
+  return role === "owner" ? "Owner" : role === "admin" ? "Administrator" : role === "manager" ? "Manager" : "Member";
+}
+
+/**
+ * Harvest's permissions_claims, in its resource:action:scope form, for what the role can do in this
+ * app. Only claims for records this API has are listed (no invoices, estimates, expenses or cost).
+ */
+export function permissionsClaims(role: Role): string[] {
+  if (role === "owner" || role === "admin") {
+    return [
+      "billable_rates:read:all", "billable_rates:write:all", "clients:read:all", "clients:write:all", "company:read:own", "company:write:own",
+      "projects:create:all", "projects:read:all", "projects:write:all", "tasks:read:all", "tasks:write:all", "timers:read:all", "timers:write:all",
+      "users:read:all", "users:write:all",
+    ];
+  }
+  if (role === "manager") {
+    return [
+      "billable_rates:read:managed", "clients:read:all", "clients:write:all", "projects:create:all", "projects:read:managed", "projects:write:managed",
+      "tasks:read:all", "tasks:write:all", "timers:read:managed", "timers:write:own",
+    ];
+  }
+  return ["timers:read:own", "timers:write:own"];
+}
+
 // ---------------------------------------------------------------------------------------------
 
 export type CompanyRow = { name: string; timezone: string; week_starts_on: number; read_only: boolean };
@@ -67,14 +94,21 @@ export function companyJson(r: CompanyRow, origin: string): Record<string, unkno
     decimal_symbol: ".",
     thousands_separator: ",",
     color_scheme: "",
-    weekly_capacity: 0,
+    weekly_capacity: DEFAULT_WEEKLY_CAPACITY,
     expense_feature: false,
     invoice_feature: false,
     estimate_feature: false,
     approval_feature: false,
     team_feature: true,
+    currency: CURRENCY,
+    day_entry_notes_required: null,
+    e_invoicing_status: null,
+    saml_sign_in_required: false,
   };
 }
+
+/** 40 hours in seconds: the weekly capacity of a person added without one. */
+export const DEFAULT_WEEKLY_CAPACITY = 144000;
 
 export type UserRow = {
   id: string;
@@ -99,9 +133,10 @@ export function userJson(r: UserRow, g: Grants, timezone: string): Record<string
   return {
     id: num(r.int_id),
     ...splitName(r.name || ""),
+    employee_id: null,
     email: canSeeEmail(g, r.id) ? r.email : null,
     telephone: "",
-    timezone,
+    timezone: railsTimeZone(timezone),
     has_access_to_all_future_projects: false,
     is_contractor: false,
     is_active: r.is_active,
@@ -110,6 +145,11 @@ export function userJson(r: UserRow, g: Grants, timezone: string): Record<string
     cost_rate: null,
     roles: r.team_names ?? [],
     access_roles: accessRoles(r.role),
+    permissions_profile: permissionsProfile(r.role),
+    permissions_claims: permissionsClaims(r.role),
+    can_create_projects: r.role !== "member",
+    calendar_integration_enabled: false,
+    calendar_integration_source: null,
     avatar_url: r.avatar_url ?? "",
     created_at: iso(r.created_at),
     updated_at: iso(r.updated_at),
@@ -176,7 +216,7 @@ export function projectJson(r: ProjectRow, g: Grants): Record<string, unknown> {
     id: num(r.int_id),
     client: { id: num(r.client_int), name: r.client_name, currency: CURRENCY },
     name: r.name,
-    code: "",
+    code: null,
     currency: CURRENCY,
     is_active: r.is_active,
     is_billable: billable,
@@ -211,7 +251,7 @@ export function taskJson(r: TaskRow): Record<string, unknown> {
     id: num(r.int_id),
     name: r.name,
     billable_by_default: r.billable_default,
-    default_hourly_rate: 0,
+    default_hourly_rate: null,
     is_default: r.is_default,
     is_active: r.is_active,
     created_at: iso(r.created_at),
@@ -234,14 +274,15 @@ export type TaskAssignmentRow = {
   updated_at: unknown;
 };
 
-export function taskAssignmentJson(r: TaskAssignmentRow, g: Grants): Record<string, unknown> {
+export function taskAssignmentJson(r: TaskAssignmentRow): Record<string, unknown> {
   return {
     id: num(r.int_id),
-    project: { id: num(r.project_int), name: r.project_name, code: "" },
+    project: { id: num(r.project_int), name: r.project_name, code: null },
     task: { id: num(r.task_int), name: r.task_name },
     is_active: r.is_active,
     billable: r.billable,
-    hourly_rate: rate(r.hourly_rate_cents, g),
+    // Harvest's task rate applies only to projects billed by task, which this app does not have.
+    hourly_rate: null,
     budget: null,
     created_at: iso(r.created_at),
     updated_at: iso(r.updated_at),
@@ -269,7 +310,7 @@ export type UserAssignmentRow = {
 export function userAssignmentJson(r: UserAssignmentRow, g: Grants): Record<string, unknown> {
   return {
     id: num(r.int_id),
-    project: { id: num(r.project_int), name: r.project_name, code: "" },
+    project: { id: num(r.project_int), name: r.project_name, code: null },
     user: { id: num(r.user_int), name: r.user_name },
     is_active: r.is_active,
     is_project_manager: r.is_project_manager,
@@ -281,8 +322,11 @@ export function userAssignmentJson(r: UserAssignmentRow, g: Grants): Record<stri
   };
 }
 
-/** A user's assignment with the project's tasks, for /users/{id}/project_assignments. */
-export function projectAssignmentJson(r: UserAssignmentRow, tasks: TaskAssignmentRow[], g: Grants): Record<string, unknown> {
+/**
+ * A user's assignment with the project's tasks, for /users/{id}/project_assignments. `billable` is
+ * the project's is_billable; the tasks are listed by name, as Harvest lists them.
+ */
+export function projectAssignmentJson(r: UserAssignmentRow, tasks: TaskAssignmentRow[], g: Grants, billable = true): Record<string, unknown> {
   return {
     id: num(r.int_id),
     is_active: r.is_active,
@@ -292,18 +336,21 @@ export function projectAssignmentJson(r: UserAssignmentRow, tasks: TaskAssignmen
     budget: null,
     created_at: iso(r.created_at),
     updated_at: iso(r.updated_at),
-    project: { id: num(r.project_int), name: r.project_name, code: "" },
-    client: { id: num(r.client_int), name: r.client_name },
-    task_assignments: tasks.map((t) => ({
-      id: num(t.int_id),
-      billable: t.billable,
-      is_active: t.is_active,
-      created_at: iso(t.created_at),
-      updated_at: iso(t.updated_at),
-      hourly_rate: rate(t.hourly_rate_cents, g),
-      budget: null,
-      task: { id: num(t.task_int), name: t.task_name },
-    })),
+    project: { id: num(r.project_int), name: r.project_name, code: null, is_billable: billable },
+    client: { id: num(r.client_int), name: r.client_name, currency: CURRENCY },
+    task_assignments: [...tasks]
+      .sort((a, b) => a.task_name.localeCompare(b.task_name) || num(a.int_id) - num(b.int_id))
+      .map((t) => ({
+        id: num(t.int_id),
+        billable: t.billable,
+        is_active: t.is_active,
+        created_at: iso(t.created_at),
+        updated_at: iso(t.updated_at),
+        // Harvest's task rate applies only to projects billed by task, which this app does not have.
+        hourly_rate: null,
+        budget: null,
+        task: { id: num(t.task_int), name: t.task_name },
+      })),
   };
 }
 
@@ -361,6 +408,8 @@ export type EntryRow = {
   created_at: unknown;
   updated_at: unknown;
   total_count?: number | string;
+  /** True when the person has their own rate on the project; read from hv_user_assignments. */
+  ua_own_rate?: boolean | null;
 };
 
 export const LOCKED_REASON = "The month is closed. An owner or admin can reopen it in Settings.";
@@ -383,18 +432,19 @@ export function entryJson(r: EntryRow, g: Grants, timezone: string, now: Date = 
     // clients expect the object, so it is sent with id 0.
     user_assignment:
       r.ua_int === null || r.ua_int === undefined
-        ? { id: 0, is_project_manager: false, is_active: true, budget: null, created_at: iso(r.created_at), updated_at: iso(r.created_at), hourly_rate: null }
+        ? { id: 0, is_project_manager: false, is_active: true, use_default_rates: true, budget: null, created_at: iso(r.created_at), updated_at: iso(r.created_at), hourly_rate: null }
         : {
             id: num(r.ua_int),
             is_project_manager: r.ua_is_manager === true,
             is_active: r.ua_active === true,
+            use_default_rates: r.ua_own_rate !== true,
             budget: null,
             created_at: iso(r.ua_created_at),
             updated_at: iso(r.ua_updated_at ?? r.ua_created_at),
             hourly_rate: rate(r.ua_rate_cents, g),
           },
-    client: { id: num(r.client_int), name: r.client_name },
-    project: { id: num(r.project_int), name: r.project_name, code: "" },
+    client: { id: num(r.client_int), name: r.client_name, currency: CURRENCY },
+    project: { id: num(r.project_int), name: r.project_name, code: null },
     task: { id: num(r.task_int), name: r.task_name },
     task_assignment:
       r.ta_int === null || r.ta_int === undefined
@@ -405,7 +455,8 @@ export function entryJson(r: EntryRow, g: Grants, timezone: string, now: Date = 
             is_active: r.ta_active === true,
             created_at: iso(r.ta_created_at),
             updated_at: iso(r.ta_updated_at ?? r.ta_created_at),
-            hourly_rate: rate(r.ta_rate_cents, g),
+            // Harvest's task rate applies only to projects billed by task, which this app does not have.
+            hourly_rate: null,
             budget: null,
           },
     external_reference: r.asana_task_gid
@@ -424,6 +475,9 @@ export function entryJson(r: EntryRow, g: Grants, timezone: string, now: Date = 
     rounded_hours: hours,
     notes: r.note === "" ? null : r.note,
     is_locked: r.is_locked === true,
+    // Harvest's is_explicitly_locked marks an entry locked by hand rather than by approval or an
+    // invoice; a closed month here locks entries by a rule, so it is false.
+    is_explicitly_locked: false,
     locked_reason: r.is_locked ? LOCKED_REASON : null,
     is_closed: false,
     approval_status: "unsubmitted",
@@ -479,5 +533,78 @@ export function timeReportJson(group: "clients" | "projects" | "tasks" | "team",
     ...totals,
     weekly_capacity: p ? p.capacity * 60 : 0,
     avatar_url: p?.avatar ?? "",
+  };
+}
+
+/** One row of /reports/uninvoiced, from a by-project time report row. */
+export function uninvoicedJson(r: ReportRow, g: Grants): Record<string, unknown> {
+  const t = timeReportJson("projects", r, g);
+  return {
+    client_id: t.client_id,
+    client_name: t.client_name,
+    project_id: t.project_id,
+    project_name: t.project_name,
+    currency: CURRENCY,
+    total_hours: t.total_hours,
+    uninvoiced_hours: t.billable_hours,
+    uninvoiced_expenses: 0,
+    uninvoiced_amount: t.billable_amount,
+    // The time entries this API reports are not invoiced (is_billed false), so nothing of them is
+    // invoiced; null where the amount is hidden.
+    invoiced_amount: t.billable_amount === null ? null : 0,
+  };
+}
+
+export type BudgetRow = { project: ProjectRow; minutesSpent: number };
+
+/** One row of /reports/project_budget: hours budgets. */
+export function projectBudgetJson({ project: p, minutesSpent }: BudgetRow): Record<string, unknown> {
+  const budget = num(p.budget_minutes);
+  return {
+    client_id: num(p.client_int),
+    client_name: p.client_name,
+    project_id: num(p.int_id),
+    project_name: p.name,
+    budget_is_monthly: p.type === "retainer",
+    budget_by: "project",
+    is_active: p.is_active,
+    budget: hoursOf(budget),
+    budget_spent: hoursOf(minutesSpent),
+    budget_remaining: hoursOf(budget - minutesSpent),
+    currency: CURRENCY,
+  };
+}
+
+export type ContactRow = {
+  id: string;
+  int_id: number | string;
+  client_id: string;
+  client_int: number | string;
+  client_name: string;
+  name: string;
+  email: string;
+  title: string;
+  phone: string;
+  created_at: unknown;
+  updated_at: unknown;
+};
+
+/**
+ * A client contact. The app keeps one name and one phone number: the name is split into first and
+ * last name as for people, and the phone is phone_office.
+ */
+export function contactJson(r: ContactRow): Record<string, unknown> {
+  return {
+    id: num(r.int_id),
+    client: { id: num(r.client_int), name: r.client_name },
+    title: r.title ?? "",
+    ...splitName(r.name || ""),
+    email: r.email,
+    phone_office: r.phone ?? "",
+    phone_mobile: "",
+    fax: "",
+    invoice_recipient_status: "none",
+    created_at: iso(r.created_at),
+    updated_at: iso(r.updated_at),
   };
 }

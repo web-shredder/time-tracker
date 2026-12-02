@@ -16,9 +16,10 @@ import { accessTokenFor, clientFor, forgetSession } from "./session";
 //      Harvest-Account-Id or account_id). A token in the access_token query parameter is refused
 //      unless the workspace turned on api_query_tokens, and always for writes. The query string is
 //      never logged here, and the rate limits are keyed on part of the token's SHA-256 hash.
-//   3. Rate limits, per token, counted in memory on each server instance as the app's other limits
-//      are (src/server/assistant/rate-limit.ts): Harvest's 100 requests in 15 seconds, and 100 in
-//      15 minutes for the reports endpoints. Over the limit: 429 with Retry-After in seconds.
+//   3. Rate limits, per token: Harvest's 100 requests in 15 seconds, and 100 in 15 minutes for the
+//      reports endpoints. Counted across server instances in Postgres (public.api_rate_take,
+//      migration 0059), in the same round trip as step 4, and in memory on each instance as a
+//      fallback. Over the limit: 429 with Retry-After in seconds.
 //   4. public.api_token_identity (service role) returns the token's workspace, scopes and person;
 //      an unknown or revoked token, or an account id of another workspace, is the same 401.
 //   5. The route's scope must be on the token.
@@ -32,6 +33,10 @@ const serviceDeps: Deps = {
     const { data, error } = await createServiceSupabase().rpc("api_token_identity", { p_hash: hash });
     if (error) throw new Error("api_token_identity failed");
     return ((Array.isArray(data) ? data[0] : null) as Identity | null) ?? null;
+  },
+  async rateTake(key, report) {
+    const { data, error } = await createServiceSupabase().rpc("api_rate_take", { p_key: key, p_report: report });
+    return error || typeof data !== "number" ? null : data;
   },
 };
 
