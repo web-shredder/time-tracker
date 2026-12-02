@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
 import { brand } from "@/brand/config";
-import { appOrigin, operator } from "@/brand/legal";
+import { operator } from "@/brand/legal";
 import { PublicFrame } from "../_public/PublicFrame";
+import { publicPageMetadata } from "../_public/share";
 import { TermsOfUse } from "../_public/TermsOfUse";
 
 export function generateMetadata(): Metadata {
-  const origin = appOrigin();
-  return {
-    title: { absolute: `Terms of use | ${brand.name}` },
+  return publicPageMetadata({
+    title: `Terms of use | ${brand.name}`,
+    shareTitle: "Terms of use",
     description: `The terms for using ${brand.name}: accounts and workspaces, acceptable use, workspace data and liability.`,
-    alternates: origin ? { canonical: `${origin}/terms` } : undefined,
-    robots: { index: true, follow: true },
-  };
+    path: "/terms",
+  });
 }
 
 export default function TermsPage() {

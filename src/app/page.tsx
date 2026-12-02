@@ -1,22 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { brand } from "@/brand/config";
-import { appOrigin, modelProvider, operator } from "@/brand/legal";
+import { modelProvider, operator } from "@/brand/legal";
 import { buttonClass } from "@/ui/Button";
 import { DemoLink } from "./_public/DemoLink";
 import { PublicFrame } from "./_public/PublicFrame";
+import { PRODUCT_DESCRIPTION, publicPageMetadata } from "./_public/share";
 import styles from "./_public/public.module.css";
 
-const DESCRIPTION = `${brand.name} records the hours a team spends on client projects and compares them with each client's retainer, fee and contract.`;
+const DESCRIPTION = PRODUCT_DESCRIPTION;
 
 export function generateMetadata(): Metadata {
-  const origin = appOrigin();
-  return {
-    title: { absolute: brand.name },
-    description: DESCRIPTION,
-    alternates: origin ? { canonical: `${origin}/` } : undefined,
-    robots: { index: true, follow: true },
-  };
+  return publicPageMetadata({ title: brand.name, description: DESCRIPTION, path: "/" });
 }
 
 /**

@@ -13,6 +13,7 @@ import { MarkdownActions } from "../../help/api/DocsClient";
 import { DocsShell } from "../../help/api/DocsShell";
 import { GuideDocView } from "../../help/api/GuideDocView";
 import styles from "../../help/api/api.module.css";
+import { publicPageMetadata } from "../../_public/share";
 
 // The docs pages outside the API reference: the overview, the list of guides and one page per guide
 // in the guides registry, so a guide added there gets a page here.
@@ -31,14 +32,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const page = pageOf(slug);
   if (!page) return {};
-  const origin = appOrigin();
+  const origin = appOrigin() ?? "";
   const path = guideHref(slug);
-  return {
-    title: { absolute: `${page.title} | ${brand.name} docs` },
+  return publicPageMetadata({
+    title: `${page.title} | ${brand.name} docs`,
+    shareTitle: page.title,
     description: page.description,
-    alternates: origin ? { canonical: `${origin}${path}`, types: { "text/markdown": `${origin}${mdHref(path)}` } } : { types: { "text/markdown": mdHref(path) } },
-    robots: { index: true, follow: true },
-  };
+    path,
+    types: { "text/markdown": `${origin}${mdHref(path)}` },
+  });
 }
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {

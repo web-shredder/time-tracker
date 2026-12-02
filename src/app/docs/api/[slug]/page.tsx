@@ -7,6 +7,7 @@ import { API_PAGE_SLUGS, apiPage, EXAMPLE_BASE } from "../../../help/api/_conten
 import { endpointId, groupOf, routesOn } from "../../../help/api/_nav";
 import { ApiDocView } from "../../../help/api/ApiDocView";
 import { DocsShell } from "../../../help/api/DocsShell";
+import { publicPageMetadata } from "../../../_public/share";
 
 // One page per API topic and object, prerendered. The host in examples is the app's configured
 // address (APP_URL), or an example host when none is set.
@@ -19,14 +20,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const page = apiPage(slug);
   if (!page) return {};
-  const origin = appOrigin();
+  const origin = appOrigin() ?? "";
   const path = apiHref(slug);
-  return {
-    title: { absolute: `${page.title} | ${brand.name} API` },
+  return publicPageMetadata({
+    title: `${page.title} | ${brand.name} API`,
+    shareTitle: `${page.title} | API reference`,
     description: page.description,
-    alternates: origin ? { canonical: `${origin}${path}`, types: { "text/markdown": `${origin}${mdHref(path)}` } } : { types: { "text/markdown": mdHref(path) } },
-    robots: { index: true, follow: true },
-  };
+    path,
+    types: { "text/markdown": `${origin}${mdHref(path)}` },
+  });
 }
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {

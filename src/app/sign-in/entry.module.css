@@ -55,6 +55,11 @@
   letter-spacing: var(--tracking-tight);
 }
 
+/* The product name as a link home, on the demo page. */
+.brandLink {
+  justify-self: start;
+}
+
 .mark {
   display: inline-grid;
   place-items: center;

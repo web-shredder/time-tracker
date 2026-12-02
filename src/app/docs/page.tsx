@@ -10,17 +10,19 @@ import { GUIDES_INDEX } from "../help/api/_overview";
 import { MarkdownActions } from "../help/api/DocsClient";
 import { DocsShell } from "../help/api/DocsShell";
 import styles from "../help/api/api.module.css";
+import { publicPageMetadata } from "../_public/share";
 
 // /docs: four ways in. The navigation beside it lists each page.
 
 export function generateMetadata(): Metadata {
-  const origin = appOrigin();
-  return {
-    title: { absolute: `${DOCS_COPY.docsTitle} | ${brand.name}` },
+  const origin = appOrigin() ?? "";
+  return publicPageMetadata({
+    title: `${DOCS_COPY.docsTitle} | ${brand.name}`,
+    shareTitle: `${brand.name} docs`,
     description: DOCS_COPY.docsDescription,
-    alternates: origin ? { canonical: `${origin}${DOCS}`, types: { "text/markdown": `${origin}${mdHref(DOCS)}` } } : { types: { "text/markdown": mdHref(DOCS) } },
-    robots: { index: true, follow: true },
-  };
+    path: DOCS,
+    types: { "text/markdown": `${origin}${mdHref(DOCS)}` },
+  });
 }
 
 export default function DocsIndexPage() {

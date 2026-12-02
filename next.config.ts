@@ -38,6 +38,9 @@ const nextConfig: NextConfig = {
     "/estimate/[token]/pdf": ["./src/server/documents/fonts/*.ttf"],
     "/w/[slug]/invoices/[id]": ["./src/server/documents/fonts/*.ttf"],
     "/w/[slug]/estimates/[id]": ["./src/server/documents/fonts/*.ttf"],
+    // The link preview images read the same fonts and the brand mark from public/ (src/app/_public/og.tsx);
+    // the ones that are not prerendered draw at request time.
+    "/**/opengraph-image": ["./src/server/documents/fonts/*.ttf", "./public/*.svg", "./public/*.png"],
   },
   cacheComponents: true,
   partialPrefetching: true,

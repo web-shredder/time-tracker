@@ -11,17 +11,17 @@ import { DocsShell } from "../../help/api/DocsShell";
 import { Highlight } from "../../help/api/highlight";
 import { LANGS, samplesFor } from "../../help/api/samples";
 import styles from "../../help/api/api.module.css";
+import { publicPageMetadata } from "../../_public/share";
 
 export function generateMetadata(): Metadata {
-  const origin = appOrigin();
-  return {
-    title: { absolute: `${DOCS_COPY.indexTitle} | ${brand.name} API` },
+  const origin = appOrigin() ?? "";
+  return publicPageMetadata({
+    title: `${DOCS_COPY.indexTitle} | ${brand.name} API`,
+    shareTitle: DOCS_COPY.indexTitle,
     description: DOCS_COPY.apiDescription,
-    alternates: origin
-      ? { canonical: `${origin}${apiHref()}`, types: { "text/markdown": `${origin}${mdHref(apiHref())}` } }
-      : { types: { "text/markdown": mdHref(apiHref()) } },
-    robots: { index: true, follow: true },
-  };
+    path: apiHref(),
+    types: { "text/markdown": `${origin}${mdHref(apiHref())}` },
+  });
 }
 
 export default function ApiIndexPage() {

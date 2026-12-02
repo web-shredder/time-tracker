@@ -9,6 +9,7 @@ import {
   demoPathSlug,
   readDemoCookie,
 } from "@/lib/demo/token";
+import { isCrawler } from "@/lib/demo/crawler";
 import { isDocsPath, markdownRewrite } from "@/app/help/markdown-path";
 import { safeNext } from "@/lib/safe-next";
 import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
@@ -31,7 +32,7 @@ export function needsSession(pathname: string): boolean {
 }
 
 // The public demo (docs/setup/DEMO.md). Limits per IP address, counted in memory on each server
-// instance as the app's other limits are: opening /demo, and requests for the demo's pages.
+// instance as the app's other limits are: starting the demo at /demo/start, and requests for the demo's pages.
 export const DEMO_STARTS_PER_MINUTE = 10;
 export const DEMO_REQUESTS_PER_MINUTE = 240;
 const demoStarts = createRateLimiter(DEMO_STARTS_PER_MINUTE);
@@ -73,16 +74,58 @@ export function resetDemoCache(): void {
   demoSlugCache = null;
 }
 
+/** The address that starts the demo: the /demo page's "Open the demo" form posts here. */
+export const DEMO_START_PATH = "/demo/start";
+
 /**
- * /demo: sets the demo cookie and sends the visitor to the demo's Time screen. No account, no form.
- * Without a public demo the request goes on to the /demo page, which is the app's not-found page.
+ * True when a POST to start the demo comes from one of this app's own pages. Browsers send
+ * Sec-Fetch-Site and Origin with a form post; a post from another website is refused, so no other
+ * website can start the demo in a visitor's browser. A client that sends neither (a script) only
+ * sets a cookie on itself.
+ */
+export function sameOrigin(request: NextRequest): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin") return false;
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? request.nextUrl.host;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * /demo/start: sets the demo cookie and sends the visitor to the demo's Time screen. No account, no
+ * form fields. The /demo page posts here from its "Open the demo" button and, for a person with
+ * JavaScript on, by itself right after it loads. A GET (a typed address, a crawler following a link)
+ * and a crawler's post go back to /demo without a cookie; a post from another website is refused.
+ * Without a public demo the answer is not found.
  */
 async function startDemo(request: NextRequest): Promise<NextResponse> {
+  const back = () => {
+    const url = request.nextUrl.clone();
+    url.pathname = "/demo";
+    url.search = "";
+    const res = NextResponse.redirect(url, 303);
+    res.headers.set("X-Robots-Tag", "noindex");
+    return res;
+  };
+  if (request.method !== "POST" || isCrawler(request.headers.get("user-agent"))) return back();
+  if (!sameOrigin(request)) {
+    return new NextResponse("The demo starts from its own page.", {
+      status: 403,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "X-Robots-Tag": "noindex" },
+    });
+  }
   const ip = clientIp(request);
   if (!demoStarts.take(ip)) return tooMany(demoStarts.retryAfter(ip));
   const slug = await publicDemoSlug();
   const value = slug ? demoCookieValue(slug) : null;
-  if (!slug || !value) return NextResponse.next();
+  if (!slug || !value) {
+    return new NextResponse("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "X-Robots-Tag": "noindex" } });
+  }
   const url = request.nextUrl.clone();
   url.pathname = `/w/${slug}/time`;
   url.search = "";
@@ -105,7 +148,7 @@ async function startDemo(request: NextRequest): Promise<NextResponse> {
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  if (pathname === "/demo") return startDemo(request);
+  if (pathname === DEMO_START_PATH) return startDemo(request);
 
   // Docs pages as Markdown: at their address plus .md, or when the Accept header asks
   // for text/markdown (src/app/help/markdown-path.ts). These are public, so the session is not read.

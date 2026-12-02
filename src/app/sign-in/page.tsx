@@ -1,16 +1,27 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { brand } from "@/brand/config";
 import { passwordSignInAllowed } from "@/lib/auth/password-sign-in";
 import { safeNext } from "@/lib/safe-next";
 import { getSession } from "@/lib/session";
 import { DemoLink } from "../_public/DemoLink";
 import { LegalLinks } from "../_public/PublicFrame";
+import { publicPageMetadata } from "../_public/share";
 import { Brand, Credit } from "./brand";
 import { GoogleButton } from "./google-button";
 import { PasswordForm } from "./password-form";
 import styles from "./entry.module.css";
 
-export const metadata: Metadata = { title: "Sign in" };
+export function generateMetadata(): Metadata {
+  return publicPageMetadata({
+    title: `Sign in | ${brand.name}`,
+    shareTitle: `Sign in to ${brand.name}`,
+    description: `The page where people with an account sign in to ${brand.name}.`,
+    path: "/sign-in",
+    // Reachable by anyone, but not a page for search results.
+    index: false,
+  });
+}
 
 // Reads the session and the query string, so the page renders per request.
 export const instant = false;
