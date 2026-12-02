@@ -9,6 +9,7 @@ import type { CapacityReport, MissingTimeRow } from "@/domain/reports/capacity";
 import type { EfficiencyReport } from "@/domain/reports/efficiency";
 import type { EntryFilter } from "@/domain/reports/filter";
 import type { RetainersReport } from "@/domain/reports/retainers";
+import { PROJECT_STATUS_WORDS, type ProjectFeeSource, type ProjectsReport } from "@/domain/reports/projects";
 import type { TimeEntryRow, TimeGroups } from "@/domain/reports/time";
 import { dollars, hours } from "./shared";
 
@@ -125,6 +126,51 @@ export function shapeRetainers(slug: string, report: RetainersReport): Json {
       }),
     ),
     link: retainersLink(slug, report.month),
+  };
+}
+
+const FEE_SOURCE_WORDS: Record<ProjectFeeSource, string | null> = {
+  total_fee: "total fee",
+  billed: "billed to date",
+  rate: "hours at rate to date",
+  mixed: "billed and hours at rate to date",
+  none: null,
+};
+
+/**
+ * The Projects report: hours to date against each hours budget. Fees, fee per hour and margin
+ * come null from the loader where the caller may not see them, and their keys are left out.
+ */
+export function shapeProjects(slug: string, report: ProjectsReport): Json {
+  return {
+    today: report.today,
+    hoursAre: "to date, from the project's first entry or start date to today; not for one month",
+    statusMeaning:
+      "Over budget: hours used exceed the hours budget. Projected over: projected hours at the end date exceed the budget by more than 5%, or the share of the budget used leads the share of the schedule elapsed by more than 15 points. Past end date: the end date passed and time was logged after it. No hours budget: none is set (estimatedBudgetHours is a suggestion from the fee, not a decision). Not started: today is before the start date.",
+    projects: report.rows.map((r) =>
+      present({
+        client: r.clientName,
+        project: r.projectName,
+        type: r.type === "hourly" ? "Hourly" : "Fixed fee",
+        status: PROJECT_STATUS_WORDS[r.status],
+        usedHours: hours(r.usedMinutes),
+        budgetHours: r.budgetMinutes === null ? null : hours(r.budgetMinutes),
+        budgetIsEstimate: r.budgetSource === "estimated" ? true : null,
+        estimatedBudgetHours: r.estimate ? hours(r.estimate.minutes) : null,
+        budgetUsed: pct(r.budgetShare),
+        scheduleElapsed: pct(r.scheduleShare),
+        projectedHoursAtEnd: r.projection && r.projection.method !== "ended" ? hours(r.projection.minutes) : null,
+        startsOn: r.startsOn,
+        endsOn: r.endsOn,
+        [r.type === "hourly" ? "cap" : "totalFee"]: money(r.feeCents),
+        feeToDate: money(r.feeToDateCents),
+        feeSource: r.feeToDateCents === null ? null : FEE_SOURCE_WORDS[r.feeSource],
+        feePerHourWorked: money(r.feePerHourCents),
+        margin: money(r.marginCents),
+        entriesLink: timeReportLink(slug, r.filter, { view: "entries" }),
+      }),
+    ),
+    link: `/w/${slug}/reports/projects`,
   };
 }
 

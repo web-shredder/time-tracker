@@ -1,8 +1,13 @@
 .wrap {
   position: relative;
   display: inline-flex;
-  width: 100%;
   min-width: 0;
+}
+
+/* Full width by default at zero specificity, so a width class passed by a screen wins
+   whichever stylesheet loads last. */
+:where(.wrap) {
+  width: 100%;
 }
 
 .select {

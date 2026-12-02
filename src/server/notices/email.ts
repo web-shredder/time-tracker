@@ -19,7 +19,14 @@ import { emailConfig, escapeHtml, sendEmail, type EmailConfig, type SendResult }
 
 export { emailConfig, emailProviderConfigured, RESEND_URL, type EmailConfig, type SendResult } from "@/server/email/send";
 
-export type NoticeKind = "contract_notice_deadline" | "contract_ending" | "contract_expired" | "contract_auto_renewed";
+export type NoticeKind =
+  | "contract_notice_deadline"
+  | "contract_ending"
+  | "contract_expired"
+  | "contract_auto_renewed"
+  | "project_budget_80"
+  | "project_over_budget"
+  | "project_end_date";
 
 export type NoticeEmailInput = {
   kind: NoticeKind;
@@ -30,8 +37,11 @@ export type NoticeEmailInput = {
   endsOn: string | null;
   renewal: "auto" | "manual" | "none";
   renewalTermMonths: number | null;
-  /** Absolute URL of the project's Contract tab. */
+  /** Absolute URL of the project's Contract tab, or of the project page for a budget notice. */
   link: string;
+  /** A project budget or end date notice's title and body as the database wrote them. */
+  title?: string;
+  body?: string;
 };
 
 export type NoticeRecipient = { memberId: string; name: string; email: string };
@@ -87,6 +97,17 @@ export function noticeEmail(n: NoticeEmailInput): { subject: string; text: strin
         "Nothing to decide now. The next notice deadline is on the contract.",
       ];
       break;
+    case "project_budget_80":
+    case "project_over_budget":
+    case "project_end_date":
+      subject = n.title ?? who;
+      lines = [
+        n.body ?? "",
+        n.kind === "project_end_date"
+          ? "Decide: move the end date, close the project, or agree on more work with the client."
+          : "Decide: raise the hours budget with a change of scope, or plan the remaining work within it.",
+      ];
+      return { subject, text: [...lines, "", `Open the project: ${n.link}`, ""].join("\n") };
   }
   return { subject, text: [...lines, "", `Open the contract: ${n.link}`, ""].join("\n") };
 }
@@ -96,10 +117,10 @@ export function noticeHtml(n: NoticeEmailInput): string {
   const { text } = noticeEmail(n);
   const paragraphs = text
     .split("\n")
-    .filter((l) => l.trim() !== "" && !l.startsWith("Open the contract: "))
+    .filter((l) => l.trim() !== "" && !l.startsWith("Open the contract: ") && !l.startsWith("Open the project: "))
     .map((l) => `<p style="margin:0 0 12px">${escapeHtml(l)}</p>`)
     .join("");
-  return `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#1f201b">${paragraphs}<p style="margin:16px 0 0"><a href="${escapeHtml(n.link)}" style="color:#1f201b">Open the contract</a></p></body></html>`;
+  return `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#1f201b">${paragraphs}<p style="margin:16px 0 0"><a href="${escapeHtml(n.link)}" style="color:#1f201b">${n.kind.startsWith("project_") ? "Open the project" : "Open the contract"}</a></p></body></html>`;
 }
 
 /** Sends one notice email to one workspace member. Without a provider it sends nothing. */

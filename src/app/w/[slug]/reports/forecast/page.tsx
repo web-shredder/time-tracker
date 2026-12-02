@@ -30,6 +30,8 @@ function listQuery(query: Record<string, string | string[] | undefined>): Foreca
       return isId(param(query.client)) ? { kind: "client", clientId: param(query.client), week } : null;
     case "retainer":
       return isId(param(query.project)) ? { kind: "retainer", projectId: param(query.project) } : null;
+    case "project":
+      return isId(param(query.project)) ? { kind: "project", projectId: param(query.project) } : null;
     default:
       return null;
   }

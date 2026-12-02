@@ -31,6 +31,12 @@ export default function HelpPage() {
               <p className={styles.indexText}>{g.description}</p>
             </li>
           ))}
+          <li>
+            <Link href="/help/api" className={styles.indexTitle}>
+              API
+            </Link>
+            <p className={styles.indexText}>A Harvest API v2 compatible API for scripts and integrations, with one page per object.</p>
+          </li>
         </ul>
       </main>
     </PublicFrame>

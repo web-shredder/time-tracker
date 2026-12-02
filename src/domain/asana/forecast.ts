@@ -62,6 +62,16 @@ export type ForecastRetainerInput = {
   remainingMinutes: number | null;
 };
 
+/** A fixed-fee or hourly project's hours budget left to date (the Projects report). */
+export type ForecastProjectInput = {
+  projectId: string;
+  projectName: string;
+  clientId: string;
+  clientName: string;
+  /** Hours budget minus hours used to date; null without an hours budget. */
+  remainingMinutes: number | null;
+};
+
 export type PlacedTask = ForecastTask & {
   minutes: number;
   basis: EstimateBasis;
@@ -77,6 +87,8 @@ export type WeekCell = { weekStart: string; expected: number; available: number 
 export type ForecastPersonRow = { memberId: string; name: string; email: string; weeks: WeekCell[]; expected: number };
 export type ForecastClientRow = { clientId: string; clientName: string; weeks: { weekStart: string; expected: number }[]; expected: number };
 export type ForecastRetainerRow = ForecastRetainerInput & { expected: number; difference: number | null };
+/** expected: the project's placed hours in the whole horizon. */
+export type ForecastProjectRow = ForecastProjectInput & { expected: number; difference: number | null };
 
 export type Overload = { memberId: string; name: string; weekStart: string; expected: number; available: number; over: number };
 
@@ -92,9 +104,12 @@ export type Forecast = {
   unassigned: { weeks: { weekStart: string; expected: number }[]; expected: number };
   clients: ForecastClientRow[];
   retainers: ForecastRetainerRow[];
+  projects: ForecastProjectRow[];
   needs: {
     overloads: Overload[];
     retainersOver: ForecastRetainerRow[];
+    /** Fixed-fee and hourly projects whose expected hours in the horizon pass their remaining budget. */
+    projectsOver: ForecastProjectRow[];
     noAssignee: PlacedTask[];
     unknownAssignee: PlacedTask[];
     noDueDate: PlacedTask[];
@@ -180,6 +195,7 @@ export function buildForecast(input: {
   history: HistoryTask[];
   people: ForecastPersonInput[];
   retainers: ForecastRetainerInput[];
+  projects?: ForecastProjectInput[];
 }): Forecast {
   const weeks = input.weeks ?? FORECAST_WEEKS;
   const holidays = new Set(input.holidays);
@@ -242,6 +258,15 @@ export function buildForecast(input: {
     .filter((r) => r.expected > 0)
     .sort((a, b) => (a.difference ?? Infinity) - (b.difference ?? Infinity));
 
+  // Fixed-fee and hourly projects: the expected hours in the horizon against the budget left today.
+  const projects: ForecastProjectRow[] = (input.projects ?? [])
+    .map((r) => {
+      const expected = placed.filter((t) => t.projectId === r.projectId).reduce((s, t) => s + sumWeeks(t), 0);
+      return { ...r, expected, difference: r.remainingMinutes === null ? null : r.remainingMinutes - expected };
+    })
+    .filter((r) => r.expected > 0)
+    .sort((a, b) => (a.difference ?? Infinity) - (b.difference ?? Infinity));
+
   const overloads: Overload[] = [];
   for (const p of people) {
     for (const c of p.weeks) {
@@ -266,9 +291,11 @@ export function buildForecast(input: {
     unassigned: { weeks: unassignedWeeks, expected: unassignedWeeks.reduce((s, w) => s + w.expected, 0) },
     clients,
     retainers,
+    projects,
     needs: {
       overloads,
       retainersOver: retainers.filter((r) => r.difference !== null && r.difference < 0),
+      projectsOver: projects.filter((r) => r.difference !== null && r.difference < 0),
       noAssignee: placed.filter((t) => !t.assigneeEmail),
       unknownAssignee: placed.filter((t) => t.assigneeEmail && t.memberId === null),
       noDueDate: placed.filter((t) => !t.dueOn),
@@ -289,7 +316,8 @@ export type ForecastListQuery =
   | { kind: "person"; memberId: string; week?: string }
   | { kind: "unassigned"; week?: string }
   | { kind: "client"; clientId: string; week?: string }
-  | { kind: "retainer"; projectId: string };
+  | { kind: "retainer"; projectId: string }
+  | { kind: "project"; projectId: string };
 
 /** The tasks behind a figure, with the minutes each puts in it: in the week, in the horizon or this month. */
 export function forecastTaskList(f: Forecast, q: ForecastListQuery): { task: PlacedTask; minutes: number }[] {
@@ -319,6 +347,9 @@ export function forecastTaskList(f: Forecast, q: ForecastListQuery): { task: Pla
       break;
     case "retainer":
       rows = f.tasks.filter((t) => t.projectId === q.projectId).map((t) => ({ task: t, minutes: t.thisMonthMinutes })).filter((r) => r.minutes > 0);
+      break;
+    case "project":
+      rows = f.tasks.filter((t) => t.projectId === q.projectId).map((t) => ({ task: t, minutes: inWeek(t) })).filter((r) => r.minutes > 0);
       break;
   }
   return rows.sort((a, b) => (a.task.dueOn ?? "9999").localeCompare(b.task.dueOn ?? "9999") || b.minutes - a.minutes || a.task.name.localeCompare(b.task.name));

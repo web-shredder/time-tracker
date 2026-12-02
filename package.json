@@ -32,6 +32,7 @@
     "harvest:reconcile": "tsx scripts/harvest-reconcile.ts",
     "fake-harvest": "tsx scripts/fake-harvest.ts",
     "fake-asana": "tsx scripts/fake-asana.ts",
+    "harvest-api:docs": "tsx scripts/harvest-api-docs.ts",
     "standardize-tasks": "tsx scripts/standardize-tasks.ts",
     "help-screenshots": "tsx scripts/help-screenshots.ts",
     "backfill-logos": "tsx --conditions=react-server scripts/backfill-logos.ts",

@@ -43,6 +43,8 @@ export type ProjectListRow = ProjectListItem & {
   clientArchived: boolean;
   /** The parent client's name, for "Child, under Parent" where the list groups by client. */
   clientParentName: string | null;
+  /** A fixed-fee or hourly project's hours to date against its hours budget (the Projects report's row); owner, admin and its managers. */
+  budget?: { usedMinutes: number; budgetMinutes: number | null; estimated: boolean; statusWord: string } | null;
 };
 
 type ClientOption = { id: string; name: string; archived: boolean };
@@ -60,7 +62,7 @@ function compare(sort: string): (a: ProjectListRow, b: ProjectListRow) => number
     case "type":
       return (a, b) => byText(TYPE_LABELS[a.type] ?? a.type, TYPE_LABELS[b.type] ?? b.type);
     case "month":
-      return (a, b) => a.monthMinutes - b.monthMinutes;
+      return (a, b) => shownMinutes(a) - shownMinutes(b);
     case "fee":
       return (a, b) => (a.monthlyFeeCents === null || b.monthlyFeeCents === null ? null : a.monthlyFeeCents - b.monthlyFeeCents);
     case "last":
@@ -89,26 +91,62 @@ export function sortRows(rows: ProjectListRow[], sort: string, dir: SortDir): Pr
   });
 }
 
+/** The hours the Hours column shows: to date for a project with an hours budget, else this month. */
+function shownMinutes(r: ProjectListRow): number {
+  return r.budget && r.budget.budgetMinutes !== null ? r.budget.usedMinutes : r.monthMinutes;
+}
+
+/** Hours against a limit with the list's short bar: a retainer this month, a project to date. */
+function HoursOf({ used, of, tip, label }: { used: number; of: number; tip: string; label: string }) {
+  const over = used > of;
+  const share = Math.min(1, used / of);
+  return (
+    <Tooltip label={tip}>
+      <span className={styles.month} tabIndex={0}>
+        <span className={`${styles.monthFigure} ${over ? styles.monthOver : ""}`}>
+          {formatHours(used)}
+          <span className={styles.monthOf}> / {formatHours(of)}</span>
+        </span>
+        <span className={styles.bar} data-over={over ? "" : undefined} role="img" aria-label={label}>
+          <span className={styles.barFill} style={{ width: `${share * 100}%` }} />
+        </span>
+      </span>
+    </Tooltip>
+  );
+}
+
 function MonthCell({ row, seesFees }: { row: ProjectListRow; seesFees: boolean }) {
   const allotted = seesFees && row.type === "retainer" ? row.allottedMinutes : null;
   const used = row.monthMinutes;
   if (allotted && allotted > 0) {
-    const over = used > allotted;
-    const share = Math.min(1, used / allotted);
     return (
-      <span className={styles.month}>
-        <span className={`${styles.monthFigure} ${over ? styles.monthOver : ""}`}>
-          {formatHours(used)}
-          <span className={styles.monthOf}> / {formatHours(allotted)}</span>
-        </span>
-        <span className={styles.bar} data-over={over ? "" : undefined} role="img" aria-label={`${Math.round((used / allotted) * 100)}% of the allotment`}>
-          <span className={styles.barFill} style={{ width: `${share * 100}%` }} />
-        </span>
-      </span>
+      <HoursOf
+        used={used}
+        of={allotted}
+        tip={`This month, of ${formatHours(allotted)} a month`}
+        label={`${Math.round((used / allotted) * 100)}% of the allotment this month`}
+      />
+    );
+  }
+  const b = row.budget;
+  if (b && b.budgetMinutes !== null && b.budgetMinutes > 0) {
+    return (
+      <HoursOf
+        used={b.usedMinutes}
+        of={b.budgetMinutes}
+        tip={`To date, of ${formatHours(b.budgetMinutes)}${b.estimated ? ", estimated from the fee" : ""}. ${b.statusWord}.`}
+        label={`${Math.round((b.usedMinutes / b.budgetMinutes) * 100)}% of the hours budget to date`}
+      />
     );
   }
   if (used <= 0) return null;
-  return <span className={styles.monthFigure}>{formatHours(used)}</span>;
+  return (
+    <Tooltip label="This month">
+      <span className={styles.monthFigure} tabIndex={0}>
+        {formatHours(used)}
+      </span>
+    </Tooltip>
+  );
 }
 
 export function ProjectsScreen({
@@ -245,8 +283,8 @@ export function ProjectsScreen({
     role === "member"
       ? "Your hours on the project this month."
       : role === "manager"
-        ? "Hours logged this month. On projects you do not manage, only your own hours."
-        : "Hours logged this month by everyone.";
+        ? "Hours logged this month; on a retainer, against its monthly hours; on a fixed-fee or hourly project you manage with an hours budget, to date against the budget. On projects you do not manage, only your own hours this month."
+        : "Hours logged this month; on a retainer, against its monthly hours; on a fixed-fee or hourly project with an hours budget, to date against the budget.";
 
   const renderRow = (r: ProjectListRow, first: boolean, inGroup = false) => (
       <tr
@@ -391,7 +429,7 @@ export function ProjectsScreen({
             <tr>
               <SortHead sizing={sizing} col="client" label="Client and project" sort={view.sort} dir={view.dir as SortDir} onSort={sort} />
               <SortHead sizing={sizing} col="type" label="Type" sort={view.sort} dir={view.dir as SortDir} onSort={sort} />
-              <SortHead sizing={sizing} col="month" label="This month" title={monthTitle} numeric firstDir="desc" sort={view.sort} dir={view.dir as SortDir} onSort={sort} />
+              <SortHead sizing={sizing} col="month" label="Hours" title={monthTitle} numeric firstDir="desc" sort={view.sort} dir={view.dir as SortDir} onSort={sort} />
               {seesFees ? <SortHead sizing={sizing} col="fee" label="Monthly fee" numeric firstDir="desc" sort={view.sort} dir={view.dir as SortDir} onSort={sort} /> : null}
               <SortHead sizing={sizing} col="last" label="Last entry" firstDir="desc" sort={view.sort} dir={view.dir as SortDir} onSort={sort} />
               {projectGroups.length ? <SortHead sizing={sizing} col="groups" label="Groups" sort={view.sort} dir={view.dir as SortDir} onSort={sort} /> : null}

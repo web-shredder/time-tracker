@@ -1,0 +1,148 @@
+/* Reports, Projects: the pieces the Retainers report does not have. */
+
+.projectLink {
+  display: block;
+  min-width: 0;
+  color: var(--text);
+  border-radius: var(--radius-xs);
+}
+
+.projectLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.est {
+  margin-left: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  border-radius: var(--radius-xs);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.dates {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The fee and, under it, where it comes from: "Total fee", "Billed", "At rate". */
+.feeStack {
+  display: inline-grid;
+  justify-items: end;
+  line-height: var(--text-xs-lh);
+}
+
+.feeStack[data-align="start"] {
+  justify-items: start;
+  white-space: nowrap;
+}
+
+.typeWord {
+  color: var(--text-faint);
+}
+
+.feeWord {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  line-height: var(--text-2xs-lh);
+}
+
+.estimateLine {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.useButton {
+  font: inherit;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  border-radius: var(--radius-xs);
+}
+
+.useButton:hover,
+.useButton:focus-visible {
+  text-decoration-color: currentColor;
+}
+
+/* Hours by week: eight bars with the hours above and the week under each. */
+.weeks {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.weekRow {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.week {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 2px 0;
+  color: var(--text);
+  border-radius: var(--radius-xs);
+}
+
+.week:hover .weekName,
+.week:focus-visible .weekName {
+  color: var(--text);
+}
+
+.weekValue {
+  min-height: var(--text-xs-lh);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  font-variant-numeric: tabular-nums;
+}
+
+.weekName {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  line-height: var(--text-2xs-lh);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Budget history: newest first, the date in a fixed column. */
+.history {
+  list-style: none;
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+}
+
+.change {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.changeDate {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.changeNote {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* A project with no hours budget and an estimate: the estimate in the bar's place. */
+.estimateCell {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  border-radius: var(--radius-xs);
+}

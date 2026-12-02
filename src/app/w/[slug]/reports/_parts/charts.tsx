@@ -23,12 +23,15 @@ export function UseBar({
   used,
   allotted,
   projected,
+  expected = null,
   width = 160,
   label,
 }: {
   used: number;
   allotted: number;
   projected: number | null;
+  /** A project's hours on schedule today (the budget times the share of the schedule elapsed): a small caret under the track. */
+  expected?: number | null;
   width?: number;
   label: string;
 }) {
@@ -38,9 +41,11 @@ export function UseBar({
   const xa = x(allotted, max, width);
   const xu = x(used, max, width);
   const xp = projected !== null ? x(projected, max, width) : null;
+  const xe = expected !== null ? Math.min(x(expected, max, width), width - 1) : null;
   const within = Math.min(xu, xa);
   return (
     <svg className={styles.viz} width={width} height={h} viewBox={`0 0 ${width} ${h}`} role="img" aria-label={label}>
+      {xe !== null ? <path className={styles.vizSchedule} d={`M ${xe} ${mid + BAR / 2 + 1} l 3.5 5 h -7 z`} /> : null}
       <rect className={styles.vizTrack} x={0} y={mid - BAR / 2} width={Math.max(xa, 1)} height={BAR} rx={3} />
       {within > 0 ? <rect className={styles.vizFill} x={0} y={mid - BAR / 2} width={within} height={BAR} rx={3} /> : null}
       {xu > xa ? <rect className={styles.vizOver} x={xa} y={mid - BAR / 2} width={xu - xa} height={BAR} rx={3} /> : null}

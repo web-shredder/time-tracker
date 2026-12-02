@@ -16,6 +16,7 @@ import { loadGroups } from "@/server/group-data";
 import { listUsage } from "@/server/usage/actions";
 import { loadAsanaTasks } from "@/server/asana/actions";
 import { loadForecast } from "@/server/reports/forecast";
+import { loadProjectsReport } from "@/server/reports/projects";
 import type { AskData } from "./agents/ask";
 import type { LogData } from "./agents/log";
 
@@ -117,6 +118,10 @@ export function askData(slug: string): AskData {
     async asanaTasks(projectId) {
       const r = await loadAsanaTasks(slug, projectId);
       return r.ok ? { ok: true, value: { linked: r.linked, tasks: r.tasks } } : r;
+    },
+    async projects(projectGroupIds) {
+      const r = await loadProjectsReport(slug, projectGroupIds);
+      return r.ok ? { ok: true, value: r.report } : r;
     },
     async forecast() {
       const r = await loadForecast(slug);

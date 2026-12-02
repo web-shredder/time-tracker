@@ -3,7 +3,8 @@
 import { typeChangeError } from "@/domain/projects/type-change";
 import { refresh } from "next/cache";
 import { kindOfProjectType, type TaskKind } from "@/domain/tasks/standard";
-import { parseOptionalHours, parseOptionalMoney, parseHours, MAX_CENTS } from "@/domain/money";
+import { parseOptionalMoney, parseHours, MAX_CENTS } from "@/domain/money";
+import { readBudgetFields, type BudgetFields } from "./budget-fields";
 import { atLeast, cleanName, context, dbMessage, fail, isDate, isId, monthStart, NO_PERMISSION, type Ctx, type Result } from "./act";
 import { setClientWebsite } from "./clients";
 import { normalizeDomain } from "./logos/hosts";
@@ -25,7 +26,13 @@ export type ProjectInput = {
   clientId: string;
   name: string;
   openToAll: boolean;
-  /** Fixed fee and hourly only. */
+  /** Fixed fee and hourly only: the total fee (fixed fee) or the cap (hourly), in dollars; empty for none. */
+  fee?: string;
+  /** Fixed fee and hourly only: the hours budget; empty for none. */
+  budgetHours?: string;
+  /** "estimated" when the hours budget is an accepted estimate from the fee; otherwise "set". */
+  budgetSource?: "set" | "estimated";
+  /** Older form of the budget: one of hours or dollars. Used when fee and budgetHours are both left out. */
   budgetKind?: BudgetKind;
   budget?: string;
   startsOn?: string;
@@ -51,6 +58,7 @@ type ProjectRow = {
   name: string;
   open_to_all: boolean;
   budget_minutes: number | null;
+  budget_minutes_source: "set" | "estimated" | null;
   budget_cents: number | null;
   starts_on: string | null;
   ends_on: string | null;
@@ -61,33 +69,24 @@ function readProject(input: ProjectInput, type: ProjectType): { ok: true; row: P
   const name = cleanName(input.name, "project name");
   if (!name.ok) return name;
 
-  let budgetMinutes: number | null = null;
-  let budgetCents: number | null = null;
-  let startsOn: string | null = null;
-  let endsOn: string | null = null;
+  let budget: BudgetFields = { budgetMinutes: null, budgetSource: null, budgetCents: null, startsOn: null, endsOn: null };
 
   if (type === "fixed_fee" || type === "hourly") {
-    const kind = input.budgetKind ?? "none";
-    if (kind === "hours") {
-      const h = parseOptionalHours(input.budget ?? "");
-      if (!h.ok) return fail(`Budget: ${h.error}.`);
-      budgetMinutes = h.value;
-    } else if (kind === "dollars") {
-      const d = parseOptionalMoney(input.budget ?? "");
-      if (!d.ok) return fail(`Budget: ${d.error}.`);
-      budgetCents = d.value;
-    } else if (kind !== "none") {
-      return fail("Choose a budget type.");
+    if (input.fee === undefined && input.budgetHours === undefined && input.budgetKind !== undefined) {
+      // The older form: one budget, in hours or in dollars.
+      const kind = input.budgetKind;
+      if (kind !== "none" && kind !== "hours" && kind !== "dollars") return fail("Choose a budget type.");
+      const legacy = readBudgetFields(
+        { fee: kind === "dollars" ? input.budget : "", budgetHours: kind === "hours" ? input.budget : "", startsOn: input.startsOn, endsOn: input.endsOn },
+        type,
+      );
+      if (!legacy.ok) return fail(legacy.error.replace(/^(Total fee|Cap|Hours budget):/, "Budget:"));
+      budget = legacy.value;
+    } else {
+      const b = readBudgetFields(input, type);
+      if (!b.ok) return b;
+      budget = b.value;
     }
-    if (input.startsOn) {
-      if (!isDate(input.startsOn)) return fail("Enter a start date like 2026-11-01.");
-      startsOn = input.startsOn;
-    }
-    if (input.endsOn) {
-      if (!isDate(input.endsOn)) return fail("Enter an end date like 2026-12-31.");
-      endsOn = input.endsOn;
-    }
-    if (startsOn && endsOn && endsOn < startsOn) return fail("The end date is before the start date.");
   }
 
   return {
@@ -96,10 +95,11 @@ function readProject(input: ProjectInput, type: ProjectType): { ok: true; row: P
       client_id: input.clientId,
       name: name.value,
       open_to_all: input.openToAll === true,
-      budget_minutes: budgetMinutes,
-      budget_cents: budgetCents,
-      starts_on: startsOn,
-      ends_on: endsOn,
+      budget_minutes: budget.budgetMinutes,
+      budget_minutes_source: budget.budgetSource,
+      budget_cents: budget.budgetCents,
+      starts_on: budget.startsOn,
+      ends_on: budget.endsOn,
     },
   };
 }
@@ -511,7 +511,11 @@ export type OneStepProjectInput = {
   name: string;
   type: ProjectType;
   openToAll?: boolean;
-  /** Fixed fee and hourly only. */
+  /** Fixed fee and hourly only: the total fee or cap and the hours budget, as typed (see ProjectInput). */
+  fee?: string;
+  budgetHours?: string;
+  budgetSource?: "set" | "estimated";
+  /** Older form of the budget (see ProjectInput). */
   budgetKind?: BudgetKind;
   budget?: string;
   startsOn?: string;
@@ -661,6 +665,11 @@ export async function createProjectWithClient(slug: string, input: OneStepProjec
   const { data, error } = await db.rpc("create_project_with_client", { p_ws: m.workspaceId, p: payload });
   if (error) return fail(dbMessage(error, "Another contract on this project starts on that date."));
   const out = data as { project_id: string; client_id: string; client_created: boolean; client_name: string };
+
+  if (p.row.budget_minutes_source === "estimated") {
+    // create_project_with_client stores a typed hours budget as set; an accepted estimate is marked after it.
+    await db.from("projects").update({ budget_minutes_source: "estimated" }).eq("id", out.project_id);
+  }
 
   if (out.client_created && website) {
     // The icon fetch runs after the transaction; the client is saved either way.

@@ -716,6 +716,9 @@
   stroke-width: 1.5;
   stroke-dasharray: 2 2;
 }
+.vizSchedule {
+  fill: var(--viz-projection);
+}
 .vizProjectionEnd {
   stroke: var(--viz-projection);
   stroke-width: 1.5;

@@ -179,4 +179,6 @@ export type NoticeSettings = {
   onExpiry: boolean;
   onRenewal: boolean;
   managers: boolean;
+  /** Also email the project budget and end date notices (migration 0049). In the bell always. */
+  budgetEmail?: boolean;
 };

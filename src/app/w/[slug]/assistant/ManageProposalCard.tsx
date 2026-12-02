@@ -178,9 +178,8 @@ function Facts({ p }: { p: ManageProposal }) {
               {p.terms.rolloverMonths ? `, rollover ${plural(p.terms.rolloverMonths, "month", "months")}` : ""}
             </Line>
           ) : null}
-          {p.budget ? (
-            <Line label="Budget">{p.budget.kind === "hours" ? `${hours(p.budget.minutes ?? 0)} hours` : dollarsText(p.budget.cents ?? 0)}</Line>
-          ) : null}
+          {p.feeCents !== null ? <Line label={p.type === "hourly" ? "Cap" : "Total fee"}>{dollarsText(p.feeCents)}</Line> : null}
+          {p.budgetMinutes !== null ? <Line label="Hours budget">{hours(p.budgetMinutes)} hours</Line> : null}
           {p.startsOn || p.endsOn ? <Line label="Dates">{[p.startsOn ?? "Open", p.endsOn ?? "Open"].join(" to ")}</Line> : null}
           {p.rateCents !== null ? <Line label="Project rate">{dollarsText(p.rateCents)} an hour</Line> : null}
           <Line label="People">
@@ -228,6 +227,10 @@ function Facts({ p }: { p: ManageProposal }) {
           {p.add.length ? <Line label="Add">{p.add.map((x) => `${x.name}${x.manager ? " (manager)" : ""}`).join(", ")}</Line> : null}
           {p.remove.length ? <Line label="Remove">{p.remove.map((x) => x.name).join(", ")}</Line> : null}
           {p.rateCents !== null ? <Line label="Project rate">{dollarsText(p.rateCents)} an hour</Line> : null}
+          {p.budget?.feeCents !== undefined ? <Line label={(p.type ?? p.project.type) === "hourly" ? "Cap" : "Total fee"}>{dollarsText(p.budget.feeCents)}</Line> : null}
+          {p.budget?.budgetMinutes !== undefined ? <Line label="Hours budget">{hours(p.budget.budgetMinutes)} hours</Line> : null}
+          {p.budget?.startsOn ? <Line label="Start date">{p.budget.startsOn}</Line> : null}
+          {p.budget?.endsOn ? <Line label="End date">{p.budget.endsOn}</Line> : null}
         </dl>
       );
     case "billing":

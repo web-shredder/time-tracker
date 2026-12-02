@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { createApiToken, revokeApiToken, type ApiTokenRow } from "@/server/usage/actions";
+import { createApiToken, revokeApiToken, setApiQueryTokens, type ApiSettings, type ApiTokenRow } from "@/server/usage/actions";
+import { scopeAllowed } from "@/server/usage/tokens";
 import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { Field, Input } from "@/ui/Field";
@@ -28,10 +29,14 @@ function Section({ title, note, children }: { title: string; note?: ReactNode; c
 
 /** The scopes in the order the form lists them, with what each lets a token do. */
 const SCOPES: { scope: string; label: string; hint: string }[] = [
-  { scope: "usage:write", label: "Add AI usage", hint: "usage:write. Posts AI usage entries. Reads nothing." },
-  { scope: "reports:read", label: "Read time and retainers", hint: "reports:read. Entries, hours, retainers, clients, projects and people, without rates, fees or emails." },
-  { scope: "rates:read", label: "Include billable rates and fees", hint: "rates:read. Adds billable rates and amounts and retainer fees. Never cost or margin." },
-  { scope: "people:read", label: "Include emails", hint: "people:read. Adds people's email addresses." },
+  { scope: "reports:read", label: "Read", hint: "reports:read. Time entries, projects, clients, tasks, people and reports that you can see in the app, without rates, fees or emails." },
+  { scope: "rates:read", label: "Include billable rates and fees", hint: "rates:read. Adds billable rates and amounts where your role sees them in the app. Never cost or margin." },
+  { scope: "people:read", label: "Include emails", hint: "people:read. Adds other people's emails for an owner or admin." },
+  { scope: "time:write", label: "Write time entries", hint: "time:write. Creates, changes and deletes time entries and runs timers, as in the app." },
+  { scope: "projects:write", label: "Write projects and tasks", hint: "projects:write. Creates and changes projects, tasks and assignments." },
+  { scope: "clients:write", label: "Write clients", hint: "clients:write. Creates and changes clients." },
+  { scope: "people:write", label: "Write people and roles", hint: "people:write. Adds and changes people, billable rates and teams." },
+  { scope: "usage:write", label: "Add AI usage", hint: "usage:write. Posts AI usage entries to /api/w/<slug>/usage." },
 ];
 
 function when(iso: string | null): string {
@@ -39,17 +44,22 @@ function when(iso: string | null): string {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-export function ApiTokensScreen({ slug, tokens }: { slug: string; tokens: ApiTokenRow[] }) {
+export function ApiTokensScreen({ slug, tokens, settings }: { slug: string; tokens: ApiTokenRow[]; settings: ApiSettings }) {
   const router = useRouter();
   const toast = useToast();
   const { run, pending } = useRun();
   const [name, setName] = useState("");
-  const [scopes, setScopes] = useState<string[]>(["usage:write"]);
+  // Read-only by default.
+  const [scopes, setScopes] = useState<string[]>(["reports:read"]);
+  const role = settings.role as "owner" | "admin" | "manager" | "member";
+  const offered = SCOPES.filter((s) => scopeAllowed(role, s.scope));
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ name: string; token: string; reads: boolean; writes: boolean } | null>(null);
   const [revoking, setRevoking] = useState<ApiTokenRow | null>(null);
+  const [queryTokens, setQueryTokens] = useState(settings.queryTokens);
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const endpoint = `${origin}/api/w/${slug}/usage`;
+  const v2 = `${origin}/api/v2`;
   const readsNeeded = scopes.some((s) => s === "rates:read" || s === "people:read") && !scopes.includes("reports:read");
 
   function toggle(scope: string, on: boolean) {
@@ -62,6 +72,7 @@ export function ApiTokensScreen({ slug, tokens }: { slug: string; tokens: ApiTok
       onOk: (r) => {
         setError(null);
         setCreated({ name: name.trim(), token: r.token, reads: scopes.includes("reports:read"), writes: scopes.includes("usage:write") });
+        setScopes(["reports:read"]);
         setName("");
         router.refresh();
       },
@@ -79,9 +90,9 @@ export function ApiTokensScreen({ slug, tokens }: { slug: string; tokens: ApiTok
 
   const curl = !created
     ? ""
-    : created.writes
+    : created.writes && !created.reads
       ? `curl -X POST ${endpoint} \\\n  -H "Authorization: Bearer ${created.token}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"client":"Example Client","project":"Retainer","task":"Content writing","model":"claude-sonnet-5.5","input_tokens":12000,"output_tokens":800,"external_id":"run-1"}'`
-      : `curl "${origin}/api/w/${slug}/v1/hours?from=2026-11-01&to=2026-11-30&group=client" \\\n  -H "Authorization: Bearer ${created.token}"`;
+      : `curl "${v2}/users/me" \\\n  -H "Authorization: Bearer ${created.token}" \\\n  -H "Harvest-Account-Id: ${settings.accountId}" \\\n  -H "User-Agent: MyApp (admin@example.com)"`;
 
   return (
     <div className={manage.page}>
@@ -93,23 +104,45 @@ export function ApiTokensScreen({ slug, tokens }: { slug: string; tokens: ApiTok
         <div className={manage.titleBlock}>
           <h1 className={manage.title}>API tokens</h1>
           <p className={manage.subtitle}>
-            Agents and scripts post AI usage entries to /api/w/{slug}/usage and read time, hours and retainers from /api/w/{slug}/v1 with a token. A token stops working when it is revoked or when the person who created it is no longer an owner or admin.
+            Scripts and Harvest API clients use a token with the Harvest-compatible API at /api/v2. A token acts as you: it reads and changes only what you can in the app. It stops working when it is revoked, or when you are archived, removed or given a lower role. <Link href="/help/api">API documentation</Link>
           </p>
         </div>
       </div>
       <div className={manage.sections}>
-        <Section title="New token" note="The token is shown once. Only a fingerprint of it is stored.">
+        <Section title="Account" note="Send this number in the Harvest-Account-Id header. The workspace slug works too.">
+          <div className={styles.secret}>
+            <div className={styles.secretValue}>Account ID {settings.accountId}</div>
+            <IconButton label="Copy the account ID" icon={<IconCopy />} onClick={() => copy(String(settings.accountId), "Account ID")} />
+          </div>
+          {settings.canManage ? (
+            <Check
+              label="Accept API tokens in the URL (for older Harvest integrations)"
+              hint="Off by default. When on, a token in the access_token query parameter works for reads only. A token in a URL can end up in server logs, browser history and proxies."
+              checked={queryTokens}
+              onChange={(on) =>
+                run(() => setApiQueryTokens(slug, on), {
+                  onError: setError,
+                  onOk: () => {
+                    setQueryTokens(on);
+                    router.refresh();
+                  },
+                })
+              }
+            />
+          ) : null}
+        </Section>
+        <Section title="New token" note="The token is shown once. Only a fingerprint of it is stored. Scopes start at read only.">
           <div className={styles.form}>
             <Field label="Name" hint="What uses it, such as Report agent.">
               <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
             </Field>
             <fieldset className={styles.scopes}>
               <legend className={styles.scopesLegend}>Scopes</legend>
-              {SCOPES.map((s) => (
+              {offered.map((s) => (
                 <Check key={s.scope} label={s.label} hint={s.hint} checked={scopes.includes(s.scope)} onChange={(on) => toggle(s.scope, on)} />
               ))}
             </fieldset>
-            {readsNeeded ? <p className={manage.note}>Rates and emails are added to reads: choose Read time and retainers too.</p> : null}
+            {readsNeeded ? <p className={manage.note}>Rates and emails are added to reads: choose Read too.</p> : null}
             <div>
               <Button variant="primary" onClick={create} loading={pending} disabled={!name.trim() || scopes.length === 0 || readsNeeded}>
                 Create token

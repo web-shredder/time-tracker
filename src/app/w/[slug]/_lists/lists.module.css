@@ -68,12 +68,16 @@
   gap: var(--space-4);
 }
 
-.filter {
+/* The class is doubled so these widths win over the Select's own full width whichever
+   stylesheet loads last. */
+.filter.filter {
   width: 148px;
+  flex: none;
 }
 
-.filterWide {
+.filterWide.filterWide {
   width: 184px;
+  flex: none;
 }
 
 .count {

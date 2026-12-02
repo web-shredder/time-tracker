@@ -10,6 +10,7 @@ import { PROJECT_TYPES, type EntryFilter } from "@/domain/reports/filter";
 import type { CapacityReport, MissingTimeRow } from "@/domain/reports/capacity";
 import type { EfficiencyReport } from "@/domain/reports/efficiency";
 import type { RetainersReport } from "@/domain/reports/retainers";
+import type { ProjectsReport } from "@/domain/reports/projects";
 import type { RenewalsReport } from "@/domain/reports/renewals";
 import { GROUP_TITLES } from "@/domain/reports/renewals";
 import { RENEWAL_SHORT, STATUS_WORDS } from "@/domain/contracts";
@@ -24,6 +25,7 @@ import {
   shapeEfficiency,
   shapeEntries,
   shapeMissingTime,
+  shapeProjects,
   shapeRetainers,
   shapeTimeGroups,
 } from "./ask-shape";
@@ -53,6 +55,8 @@ export type AskData = {
   asanaTasks?(projectId: string): Promise<R<{ linked: boolean; tasks: PickerAsanaTask[] }>>;
   /** The forecast from Asana tasks (owners, admins and managers). */
   forecast?(): Promise<R<{ status: string; forecast: Forecast | null }>>;
+  /** The Projects report: fixed-fee and hourly projects against their hours budgets (owners, admins and managers). */
+  projects?(projectGroupIds: string[]): Promise<R<ProjectsReport>>;
 };
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("YYYY-MM-DD");
@@ -151,6 +155,7 @@ How to answer:
 - A figure that is missing from a tool result is one this person cannot see. Do not guess it and do not mention that it was left out unless they ask for it.
 - For planning questions, show the figures you used and keep the reasoning to a few sentences.
 - For contract end dates, notice deadlines and renewals, use contracts_report.
+- For fixed-fee and hourly projects against their hours budgets (over budget, projected over, past the end date, no hours budget), use projects_report. Its hours are to date, not for a month.
 - AI usage (requests, tokens, and cost for the owner) is separate from hours: use usage_totals, and never add tokens to hours. Upcoming work and hours expected from Asana tasks come from forecast; a project's open Asana tasks from asana_tasks.
 ${ctx.person.role === "owner" ? "" : `- ${OWNER_ONLY_RULE}\n`}
 ${SCOPE_RULE}
@@ -323,6 +328,17 @@ export function askTools(ctx: AssistantContext, data: AskData) {
       execute: async ({ fromMonth, toMonth }) => {
         const r = await data.efficiency(`${fromMonth}-01`, `${toMonth}-01`);
         return r.ok ? shapeEfficiency(ctx.slug, r.value) : { error: r.error };
+      },
+    }),
+
+    projects_report: tool({
+      description:
+        "The Projects report: each active fixed-fee and hourly project's hours used to date (not for a month) against its hours budget, status, share of the budget used against share of the schedule elapsed, projected hours at the end date, dates, fee to date with its source and fee per hour worked. projectGroupIds keeps the projects in those project groups. Owners, admins and managers (their managed projects).",
+      inputSchema: z.object({ projectGroupIds: ids.describe("Project group ids from list_workspace (project groups).") }),
+      execute: async ({ projectGroupIds }) => {
+        if (!data.projects) return { error: "The Projects report is not available here." };
+        const r = await data.projects(projectGroupIds ?? []);
+        return r.ok ? shapeProjects(ctx.slug, r.value) : { error: r.error };
       },
     }),
 

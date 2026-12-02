@@ -30,6 +30,12 @@
  * - invented billed amounts on four projects (project_billings): a fixed-fee project billed monthly,
  *   one hourly month and two retainer months that differ from the standing fee;
  *
+ * - six fixed-fee and hourly projects shaped for the Projects report from the hours actually
+ *   seeded, whatever today is: Content program over budget, Website redesign projected over
+ *   (with its budget raised once, so it has a budget history), Brand refresh past its end date,
+ *   Platform build and Site migration with no hours budget (Site migration has a total fee and a
+ *   project rate, so the report offers an estimate), and Technical audit on track;
+ *
  * - the standard task list and groups (the six task names earlier seeds made are archived), three
  *   teams with people and projects, three project groups, and Example Agency Partner as the parent
  *   client of Example Client D and Example Client E.
@@ -40,6 +46,7 @@
  */
 import { join } from "node:path";
 import { addMonths, isWeekday, monthEndOf, monthOf, weekdaysBetween } from "../src/domain/reports/dates";
+import { projectAtEnd, projectStatus, scheduleShare } from "../src/domain/reports/projects";
 import { todayIn, weekOf } from "../src/domain/week";
 import { addDays, zonedToUtc } from "../src/domain/zoned";
 import { kindOfProjectType, STANDARD_TASKS, standardSortOrder, standardTasksOf } from "../src/domain/tasks/standard";
@@ -73,6 +80,8 @@ const PROJECTS: ProjectSeed[] = [
   { key: "off", client: 2, name: "Time off", type: "time_off", open: true, assigned: false },
   { key: "brand", client: 4, name: "Brand refresh", type: "hourly", open: false, assigned: true, people: ["riley"] },
   { key: "platform", client: 3, name: "Platform build", type: "hourly", open: false, assigned: true, people: ["jordan", "riley"] },
+  { key: "migration", client: 4, name: "Site migration", type: "fixed_fee", open: false, assigned: true, people: ["riley"] },
+  { key: "audit", client: 1, name: "Technical audit", type: "fixed_fee", open: false, assigned: false, people: ["jordan"] },
 ];
 
 /** The invented people. The E2E user is "e2e" and keeps its own name and role. */
@@ -138,6 +147,8 @@ const HISTORY: Record<string, { months: number[]; shape?: "over" | "projected_ov
   analytics: { months: [0.8, 0.85, 0.9, 0.82, 0.88, 0.9, 0.86, 0.84, 0.9, 0.92, 0.75, 0.88, 0.95], shape: "on_track", people: { jordan: 2, e2e: 1 }, tasks: ["Reporting", "Development"] },
   web: { months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 46, 52], people: { e2e: 2, jordan: 1 }, tasks: ["Design", "Development", "Meetings"] },
   content: { months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 28], people: { jordan: 1, riley: 1 }, tasks: ["Writing", "Strategy"] },
+  migration: { months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 18], people: { riley: 1, e2e: 1 }, tasks: ["Development", "Meetings"] },
+  audit: { months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14], people: { jordan: 1 }, tasks: ["Development", "Reporting"] },
   ops: { months: [15, 14, 16, 13, 15, 17, 14, 15, 16, 14, 14, 16, 15], people: { e2e: 1, jordan: 1, riley: 1 }, tasks: ["Meetings", "Strategy"] },
   // Grows in the last three months.
   bizdev: { months: [6, 5, 7, 6, 5, 6, 7, 6, 5, 6, 9, 14, 18], people: { e2e: 2, jordan: 1 }, tasks: ["Meetings", "Writing"] },
@@ -146,7 +157,7 @@ const HISTORY: Record<string, { months: number[]; shape?: "over" | "projected_ov
 };
 
 /** Current-month hours for the non-retainer projects. */
-const CURRENT_HOURS: Record<string, number> = { web: 40, content: 22, ops: 13, bizdev: 12 };
+const CURRENT_HOURS: Record<string, number> = { web: 40, content: 22, ops: 13, bizdev: 12, migration: 4, audit: 3 };
 
 /** Days off: person, month offset and the working-day numbers in that month (1 = first weekday). */
 const TIME_OFF: { person: string; month: number; days: number[] }[] = [
@@ -737,6 +748,9 @@ async function main() {
     "add billed amounts",
   );
 
+  // Budgets for the Projects report, shaped from the hours seeded so each status holds on any day.
+  shapeNotes.push(...(await shapeProjectBudgets(db, ws.id as string, projectIds, current, today)));
+
   // Contracts on the five retainers. Replaced on each run; their notices go with them (cascade).
   const contractOf: Record<string, { starts: number; ends: number | null; renewal: string; term: number | null; notice: number; owner: string | null }> = {
     seo: { starts: -345, ends: 20, renewal: "manual", term: null, notice: 30, owner: "jordan" },
@@ -825,6 +839,108 @@ async function main() {
       `${rows.length} entries from ${firstMonth} to ${days[6]} (${Math.floor(minutes / 60)} hours).`,
   );
   for (const note of shapeNotes) console.log(note);
+}
+
+/**
+ * Sets the six fixed-fee and hourly projects' fees, hours budgets and dates from their seeded
+ * hours, and replaces their budget history: one row with the first values, then on Website
+ * redesign a raise with a note. Checks each status with the report's own functions.
+ */
+async function shapeProjectBudgets(db: Db, wsId: string, projectIds: Map<string, string>, current: string, today: string): Promise<string[]> {
+  const keys = ["content", "web", "brand", "platform", "migration", "audit"];
+  const ids = keys.map((k) => projectIds.get(k)!);
+  const used = new Map<string, { minutes: number; last28: number; last: string | null }>(ids.map((id) => [id, { minutes: 0, last28: 0, last: null }]));
+  const since28 = addDays(today, -27);
+  for (let from = 0; ; from += 1000) {
+    const rows = check(
+      await db.from("time_entries").select("project_id, entry_date, minutes").eq("workspace_id", wsId).in("project_id", ids).lte("entry_date", today).order("id").range(from, from + 999),
+      "read project hours",
+    ) as { project_id: string; entry_date: string; minutes: number }[];
+    for (const r of rows) {
+      const u = used.get(r.project_id)!;
+      u.minutes += r.minutes;
+      if (r.entry_date >= since28) u.last28 += r.minutes;
+      if (!u.last || r.entry_date > u.last) u.last = r.entry_date;
+    }
+    if (rows.length < 1000) break;
+  }
+  const holidays = new Set(
+    ((check(await db.from("workspace_holidays").select("holiday_on").eq("workspace_id", wsId), "read holidays") ?? []) as { holiday_on: string }[]).map((h) => h.holiday_on),
+  );
+  const hoursOf = (minutes: number) => Math.max(1, Math.round(minutes / 60)) * 60;
+  type Plan = { fee: number | null; minutes: number | null; start: string | null; end: string | null };
+  const plans = new Map<string, Plan>();
+  const u = (key: string) => used.get(projectIds.get(key)!)!;
+
+  // Over budget: 85% of the hours used.
+  plans.set("content", { fee: 1_500_000, minutes: hoursOf(u("content").minutes * 0.85), start: addMonths(current, -1), end: monthEndOf(addMonths(current, 3)) });
+  // Projected over: the budget share leads the schedule share by 25 points.
+  {
+    const start = addMonths(current, -2);
+    const end = monthEndOf(addMonths(current, 2));
+    const share = scheduleShare(start, end, today, holidays) ?? 0.5;
+    plans.set("web", { fee: 3_000_000, minutes: hoursOf(u("web").minutes / (share + 0.25)), start, end });
+  }
+  // Past its end date: it ended seven months back and took time after that.
+  plans.set("brand", { fee: null, minutes: hoursOf(u("brand").minutes * 1.4), start: addMonths(current, -13), end: monthEndOf(addMonths(current, -7)) });
+  // No hours budget, no fee.
+  plans.set("platform", { fee: null, minutes: null, start: null, end: null });
+  // No hours budget, a total fee and a project rate: the report offers 120 hours at $150.
+  plans.set("migration", { fee: 1_800_000, minutes: null, start: addMonths(current, -2), end: monthEndOf(addMonths(current, 3)) });
+  // On track: room for the projection and the schedule.
+  {
+    const start = addMonths(current, -1);
+    const end = monthEndOf(addMonths(current, 2));
+    const a = u("audit");
+    const share = scheduleShare(start, end, today, holidays) ?? 0.5;
+    const projected = projectAtEnd({ usedMinutes: a.minutes, last28Minutes: a.last28, start, end, today, holidays })?.minutes ?? a.minutes;
+    plans.set("audit", { fee: 900_000, minutes: hoursOf(Math.max(projected * 1.2, a.minutes / Math.max(share, 0.05), a.minutes * 1.3)), start, end });
+  }
+
+  check(await db.from("project_budget_changes").delete().in("project_id", ids), "clear the budget history");
+  check(await db.from("project_rates").upsert({ project_id: projectIds.get("migration")!, workspace_id: wsId, rate_cents: 15_000 }, { onConflict: "project_id" }), "set the Site migration rate");
+  const notes: string[] = [];
+  for (const key of keys) {
+    const p = plans.get(key)!;
+    const id = projectIds.get(key)!;
+    // Website redesign starts 20% lower and is raised below, so its history shows a change of scope.
+    const first = key === "web" && p.minutes !== null ? hoursOf(p.minutes * 0.8) : p.minutes;
+    check(
+      await db
+        .from("projects")
+        .update({ budget_minutes: first, budget_minutes_source: first === null ? null : "set", budget_cents: p.fee, starts_on: p.start, ends_on: p.end })
+        .eq("id", id),
+      `set the budget of ${key}`,
+    );
+    if (key === "web") {
+      check(
+        await db.rpc("set_project_budget", {
+          p_project: id,
+          p_budget_minutes: p.minutes,
+          p_source: "set",
+          p_budget_cents: p.fee,
+          p_starts_on: p.start,
+          p_ends_on: p.end,
+          p_note: "Scope added: two landing pages",
+        }),
+        "raise the Website redesign budget",
+      );
+    }
+    const x = used.get(id)!;
+    const share = scheduleShare(p.start ?? x.last, p.end, today, holidays);
+    const status = projectStatus({
+      usedMinutes: x.minutes,
+      budgetMinutes: p.minutes,
+      projectedMinutes: projectAtEnd({ usedMinutes: x.minutes, last28Minutes: x.last28, start: p.start, end: p.end, today, holidays })?.minutes ?? null,
+      scheduleShare: share,
+      startsOn: p.start,
+      endsOn: p.end,
+      lastEntryOn: x.last,
+      today,
+    });
+    notes.push(`Projects report: ${key} ${Math.round(x.minutes / 60)} of ${p.minutes === null ? "no" : p.minutes / 60} hours, ${status}.`);
+  }
+  return notes;
 }
 
 main().catch((error: unknown) => {

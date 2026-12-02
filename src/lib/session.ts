@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 import { logoUrl } from "@/server/logos/url";
+import { currentApiCaller } from "./api-caller/store";
 import { createServerSupabase } from "./supabase/server";
 
 export type Role = "owner" | "admin" | "manager" | "member";
@@ -39,6 +40,9 @@ type MemberRow = {
  * Verifies the session with the auth server (getUser), and reads once per request.
  */
 export const getSession = cache(async (): Promise<Session | null> => {
+  // An /api/v2 request acts as its token's person, in the token's workspace only.
+  const caller = currentApiCaller();
+  if (caller) return caller.session;
   // The auth client reads the clock, so keep this read out of prerendering.
   await connection();
   const supabase = await createServerSupabase();

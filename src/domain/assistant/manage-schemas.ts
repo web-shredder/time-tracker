@@ -44,10 +44,8 @@ export const proposeProjectInput = z.object({
   name: z.string().min(1).max(200).optional().describe('The project name. Leave out to use the type, such as "Retainer".'),
   type: z.enum(PROJECT_TYPES),
   terms: terms.optional().describe("Retainer only: all three of hours, fee and start month."),
-  budget: z
-    .object({ kind: z.enum(["hours", "dollars"]), amount: z.string().min(1).max(30) })
-    .optional()
-    .describe("Fixed fee and hourly only."),
+  fee: money.optional().describe("Fixed fee: the total fee. Hourly: the cap, the most the client pays. Fixed fee and hourly only, and only when the person gave one."),
+  budgetHours: hours.optional().describe("Fixed fee and hourly only: the hours budget, only when the person gave one. Never work it out from the fee."),
   startsOn: date.optional().describe("Fixed fee and hourly only."),
   endsOn: date.optional().describe("Fixed fee and hourly only."),
   projectRate: money.optional().describe("A billable rate for the whole project, only when the person asked for one."),
@@ -67,6 +65,10 @@ export const proposeProjectChangeInput = z.object({
   addPeople: z.array(z.object({ person: personRef, manager: z.boolean().optional() })).max(30).optional(),
   removePeople: z.array(personRef).max(30).optional(),
   projectRate: money.optional().describe("A new billable rate for the whole project, only when the person asked."),
+  fee: money.optional().describe("Fixed fee and hourly only: a new total fee (fixed fee) or cap (hourly)."),
+  budgetHours: hours.optional().describe("Fixed fee and hourly only: a new hours budget. Never work it out from the fee."),
+  startsOn: date.optional().describe("Fixed fee and hourly only: a new start date."),
+  endsOn: date.optional().describe("Fixed fee and hourly only: a new end date."),
   archive: z.boolean().optional().describe("true archives the project, false restores it."),
   type: z
     .enum(["retainer", "fixed_fee", "hourly"])

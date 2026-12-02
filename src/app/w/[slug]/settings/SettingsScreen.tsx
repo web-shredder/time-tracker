@@ -15,6 +15,7 @@ import {
 } from "@/server/workspace";
 import { updateAssistantLimit } from "@/server/assistant/settings";
 import { updateNoticeSettings } from "@/server/notices/settings";
+import { saveStandardRate } from "@/server/project-budgets";
 import type { HolidayRow } from "@/server/holidays";
 import { Holidays } from "./Holidays";
 import { ReminderSettings, type ReminderSettingsValue } from "./ReminderSettings";
@@ -67,7 +68,10 @@ export function SettingsScreen({
   holidays = [],
   thisYear,
   reminders,
+  standardRateCents = null,
 }: {
+  /** Owner and admin: the standard hourly rate for estimates, or null. */
+  standardRateCents?: number | null;
   /** Timesheet reminder settings. */
   reminders?: ReminderSettingsValue;
   /** The workspace's holidays, every year. */
@@ -133,6 +137,14 @@ export function SettingsScreen({
         >
           <NoticesForm slug={slug} canEdit={canEdit} settings={notices} noticeTeamId={noticeTeamId} teams={teams} emailFrom={emailFrom} unconfirmed={unconfirmedEmails} />
         </Section>
+        {canEdit ? (
+          <Section
+            title="Estimates"
+            note="The hours budget a fixed-fee or hourly project is offered from its fee uses the project rate, else the assigned people's rates, else this rate."
+          >
+            <StandardRate slug={slug} cents={standardRateCents} />
+          </Section>
+        ) : null}
         {reminders ? (
           <Section title="Timesheet reminder" note="A weekly email to each person who logged less than their capacity for the week.">
             <ReminderSettings slug={slug} canEdit={canEdit} value={reminders} emailOn={emailFrom !== null} timezone={workspace.timezone} />
@@ -157,6 +169,16 @@ export function SettingsScreen({
                 <IconAiUsage size={16} />
                 AI models
               </Link>
+              <Link href={`/w/${slug}/settings/api-tokens`} className={styles.actionLink}>
+                <IconApiToken size={16} />
+                API tokens
+              </Link>
+            </div>
+          </Section>
+        ) : null}
+        {!canEdit ? (
+          <Section title="API tokens" note="Tokens for scripts and Harvest API clients. A token acts as you, with your access.">
+            <div>
               <Link href={`/w/${slug}/settings/api-tokens`} className={styles.actionLink}>
                 <IconApiToken size={16} />
                 API tokens
@@ -285,6 +307,21 @@ function NoticesForm({
           />
         </Field>
       ) : null}
+      <fieldset className={styles.stack} disabled={!canEdit || pending} style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend className={styles.sectionTitle} style={{ fontSize: "var(--text-sm)", marginBottom: "var(--space-2)" }}>
+          Project budgets
+        </legend>
+        <p className={styles.note}>
+          A fixed-fee or hourly project gives a notice when it passes 80% of its hours budget, when it passes the budget, and 7 days before its end
+          date, to the owners, admins and the project&apos;s managers, in the bell.
+        </p>
+        <Check
+          label="Also email project budget notices"
+          hint={emailFrom ? undefined : "Email delivery is not set up."}
+          checked={s.budgetEmail === true}
+          onChange={(on) => setS({ ...s, budgetEmail: on })}
+        />
+      </fieldset>
       {canEdit ? (
         <p className={styles.note}>
           <strong>Email delivery: {emailFrom ? "on" : "not set up"}.</strong>{" "}
@@ -308,6 +345,33 @@ function NoticesForm({
           </Button>
         </div>
       ) : null}
+    </form>
+  );
+}
+
+/** "Standard hourly rate for estimates": the last rate an hours budget estimate falls back to. */
+function StandardRate({ slug, cents }: { slug: string; cents: number | null }) {
+  const { run, pending } = useRun();
+  const [value, setValue] = useState(cents === null ? "" : dollarsText(cents));
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <form
+      className={styles.form}
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        run(() => saveStandardRate(slug, value), { success: "Standard rate saved.", onError: setError });
+      }}
+    >
+      <Field label="Standard hourly rate for estimates" hint="Optional. In dollars, such as 150.">
+        <Input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" autoComplete="off" />
+      </Field>
+      <FormError error={error} />
+      <div>
+        <Button type="submit" loading={pending}>
+          Save rate
+        </Button>
+      </div>
     </form>
   );
 }

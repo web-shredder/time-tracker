@@ -7,7 +7,8 @@ import type { WriteOutcome } from "@/domain/assistant/schemas";
 import { createClient, setClientActive, setClientWebsite } from "@/server/clients";
 import { saveContract } from "@/server/contracts";
 import { addProjectsToGroup, createProjectGroup, createTeam, setClientParent, setProjectTeams } from "@/server/groups";
-import { projectPeople, projectTeams } from "@/server/manage";
+import { projectBudgetFields, projectPeople, projectTeams } from "@/server/manage";
+import { setProjectBudget } from "@/server/project-budgets";
 import { inviteMember } from "@/server/members";
 import { invitationNote } from "@/server/invitations/send";
 import { addRetainerTerms, archiveProject, changeProjectType, createProjectWithClient, renameProject, setProjectMembers } from "@/server/projects";
@@ -44,8 +45,8 @@ export async function applyManage(slug: string, p: ManageProposal): Promise<Writ
                 },
               }
             : {}),
-          ...(p.budget
-            ? { budgetKind: p.budget.kind, budget: p.budget.kind === "hours" ? hoursText(p.budget.minutes ?? 0) : moneyText(p.budget.cents) }
+          ...(p.type === "fixed_fee" || p.type === "hourly"
+            ? { fee: moneyText(p.feeCents), budgetHours: p.budgetMinutes === null ? "" : hoursText(p.budgetMinutes), budgetSource: "set" as const }
             : {}),
           startsOn: p.startsOn ?? undefined,
           endsOn: p.endsOn ?? undefined,
@@ -107,6 +108,26 @@ export async function applyManage(slug: string, p: ManageProposal): Promise<Writ
           const r = await setProjectRate(slug, id, p.rateCents);
           if (!r.ok) return refused(done.length ? `Done: ${done.join(", ")}. Then refused: ${r.error}` : r.error);
           done.push(`project rate ${dollarsText(p.rateCents)} an hour`);
+        }
+        if (p.budget) {
+          // The fields the proposal leaves out keep their saved values.
+          const current = await projectBudgetFields(slug, id);
+          if (!current.ok) return refused(done.length ? `Done: ${done.join(", ")}. Then refused: ${current.error}` : current.error);
+          const b = { ...current.budget, ...p.budget };
+          const r = await setProjectBudget(slug, id, {
+            fee: moneyText(b.feeCents ?? null),
+            hours: b.budgetMinutes === undefined || b.budgetMinutes === null ? "" : hoursText(b.budgetMinutes),
+            source: p.budget.budgetMinutes !== undefined ? "set" : current.source,
+            startsOn: b.startsOn ?? "",
+            endsOn: b.endsOn ?? "",
+            note: "Changed through the assistant",
+          });
+          if (!r.ok) return refused(done.length ? `Done: ${done.join(", ")}. Then refused: ${r.error}` : r.error);
+          const word = (p.type ?? p.project.type) === "hourly" ? "cap" : "total fee";
+          if (p.budget.feeCents !== undefined) done.push(`${word} ${dollarsText(p.budget.feeCents)}`);
+          if (p.budget.budgetMinutes !== undefined) done.push(`hours budget ${hoursText(p.budget.budgetMinutes)} hours`);
+          if (p.budget.startsOn) done.push(`start date ${p.budget.startsOn}`);
+          if (p.budget.endsOn) done.push(`end date ${p.budget.endsOn}`);
         }
         if (p.archive !== null) {
           const r = await archiveProject(slug, id, p.archive);

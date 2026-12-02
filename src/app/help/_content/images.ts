@@ -31,8 +31,9 @@ export const HELP_IMAGES: Record<string, { width: number; height: number }> = {
   "set-up/06-contract.webp": { width: 1040, height: 1348 },
   "set-up/07-notices.webp": { width: 1752, height: 828 },
   "set-up/08-holidays.webp": { width: 1264, height: 300 },
-  "set-up/09-billing.webp": { width: 2144, height: 576 },
-  "set-up/10-reports.webp": { width: 1110, height: 112 },
+  "set-up/09-billing.webp": { width: 2144, height: 676 },
+  "set-up/10-reports.webp": { width: 1424, height: 112 },
   "set-up/11-close-month.webp": { width: 1264, height: 264 },
   "set-up/12-download.webp": { width: 1156, height: 192 },
+  "set-up/13-project-budget.webp": { width: 1184, height: 724 },
 };

@@ -139,6 +139,28 @@ describe("buildForecast", () => {
     expect(f.needs.retainersOver.map((r) => r.projectId)).toEqual(["p1"]);
   });
 
+  it("compares a project's expected hours in the horizon with the hours left in its budget", () => {
+    const withProjects = buildForecast({
+      today,
+      weekStartsOn: 1,
+      holidays,
+      tasks,
+      history,
+      people: [],
+      retainers: [],
+      projects: [
+        { projectId: "p1", projectName: "Website", clientId: "c1", clientName: "Example Client A", remainingMinutes: 600 },
+        { projectId: "p9", projectName: "Quiet", clientId: "c9", clientName: "Example Client C", remainingMinutes: 600 },
+      ],
+    });
+    // p1 in the eight weeks: 180 + 180 + 480 = 840 against 600 left: 240 over. p9 has no tasks and is left out.
+    expect(withProjects.projects.map((r) => r.projectId)).toEqual(["p1"]);
+    expect(withProjects.projects[0].expected).toBeCloseTo(840);
+    expect(withProjects.projects[0].difference).toBeCloseTo(-240);
+    expect(withProjects.needs.projectsOver.map((r) => r.projectId)).toEqual(["p1"]);
+    expect(forecastTaskList(withProjects, { kind: "project", projectId: "p1" }).reduce((n, r) => n + r.minutes, 0)).toBeCloseTo(840);
+  });
+
   it("counts tasks with no assignee, no due date and no estimate", () => {
     expect(f.needs.noAssignee.map((t) => t.gid)).toEqual(["3"]);
     expect(f.needs.unknownAssignee.map((t) => t.gid)).toEqual(["6"]);

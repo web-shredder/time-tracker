@@ -91,10 +91,11 @@ describe("role rules", () => {
       expect(await count(u, "public.retainer_terms")).toBe(0);
     });
 
-    it("a manager reads billable rates, project rates and retainer terms", async () => {
+    it("a manager reads billable rates, retainer terms and the rates of the projects they manage only", async () => {
       const u = f.a.users.manager;
       expect(await count(u, "public.member_rates where kind = 'billable'")).toBe(1);
-      expect(await count(u, "public.project_rates")).toBe(1);
+      // The project rate is on the open project, which the manager does not manage (migration 0051).
+      expect(await count(u, "public.project_rates")).toBe(0);
       expect(await count(u, "public.project_member_rates")).toBe(1);
       expect(await count(u, "public.retainer_terms")).toBe(1);
     });

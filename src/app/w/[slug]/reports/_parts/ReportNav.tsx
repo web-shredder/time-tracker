@@ -7,6 +7,8 @@ import styles from "../reports.module.css";
 
 const REPORTS: { key: string; label: string; manager: boolean; admin?: boolean }[] = [
   { key: "retainers", label: "Retainers", manager: true },
+  // Fixed-fee and hourly projects against their hours budgets.
+  { key: "projects", label: "Projects", manager: true },
   { key: "renewals", label: "Renewals", manager: true },
   { key: "time", label: "Time", manager: false },
   { key: "capacity", label: "Capacity", manager: false },

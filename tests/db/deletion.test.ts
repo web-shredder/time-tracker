@@ -19,6 +19,8 @@ const NO_PERMISSION = /permission|Only an owner|Only an installation/;
  */
 const WORKSPACE_TABLES = [
   "app.task_standardization_runs",
+  "public.api_id_counters",
+  "public.api_ids",
   "public.api_tokens",
   "public.asana_connections",
   "public.asana_project_syncs",
@@ -39,6 +41,7 @@ const WORKSPACE_TABLES = [
   "public.notices",
   "public.project_asana_links",
   "public.project_billings",
+  "public.project_budget_changes",
   "public.project_contracts",
   "public.project_group_links",
   "public.project_groups",
@@ -64,6 +67,7 @@ const WORKSPACE_TABLES = [
   "public.usage_entry_costs",
   "public.workspace_domains",
   "public.workspace_holidays",
+  "public.workspace_rate_settings",
 ];
 
 async function catalogWorkspaceTables(db: TestDb): Promise<string[]> {
@@ -151,6 +155,9 @@ async function seedEveryTable(db: TestDb, f: Fixture) {
       values ($1, $3, $4, '2026-03-05', 'b-model', 1000, $2);
     insert into public.api_tokens (workspace_id, name, token_hash, created_by)
       values ($1, 'B token', '${"0".repeat(64)}', $2);
+    insert into public.project_budget_changes (workspace_id, project_id, changed_by, budget_minutes, budget_minutes_source, note)
+      values ($1, $3, $2, 4800, 'set', 'B budget');
+    insert into public.workspace_rate_settings (workspace_id, estimate_rate_cents) values ($1, 15000);
     `.replace(/\$1/g, `'${b.workspaceId}'`).replace(/\$2/g, `'${b.memberId}'`).replace(/\$3/g, `'${b.projectId}'`).replace(/\$4/g, `'${b.taskId}'`),
   );
   // An entry in B's closed month (December 2025), written before the month was closed.

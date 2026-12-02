@@ -44,7 +44,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
     db
       .from("workspaces")
       .select(
-        "name, timezone, week_starts_on, notes_required, billable_target_pct, logo_path, logo_source, notice_deadline_days, notice_end_days, notice_on_expiry, notice_on_renewal, notice_managers, notice_team_id, reminder_enabled, reminder_weekday, reminder_hour, reminder_threshold_percent",
+        "name, timezone, week_starts_on, notes_required, billable_target_pct, logo_path, logo_source, notice_deadline_days, notice_end_days, notice_on_expiry, notice_on_renewal, notice_managers, notice_budget_email, notice_team_id, reminder_enabled, reminder_weekday, reminder_hour, reminder_threshold_percent",
       )
       .eq("id", m.workspaceId)
       .single(),
@@ -57,6 +57,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
     canEdit ? db.rpc("notice_email_unconfirmed", { p_ws: m.workspaceId }) : Promise.resolve({ data: null, error: null }),
     db.from("teams").select("id, name").eq("workspace_id", m.workspaceId).is("archived_at", null).order("name"),
   ]);
+  // "Standard hourly rate for estimates" (migration 0049): owner and admin.
+  const rateSettings = canEdit ? await db.from("workspace_rate_settings").select("estimate_rate_cents").eq("workspace_id", m.workspaceId).maybeSingle() : null;
+  const standardRateCents = rateSettings?.data?.estimate_rate_cents == null ? null : Number(rateSettings.data.estimate_rate_cents);
   if (ws.error) readFailed("the workspace", ws.error.message);
   if (domains.error) readFailed("domains", domains.error.message);
   if (locks.error) readFailed("closed months", locks.error.message);
@@ -90,6 +93,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
   return (
     <SettingsScreen
       slug={slug}
+      standardRateCents={standardRateCents}
       canEdit={canEdit}
       assistant={assistantSpend(spend.data)}
       canImport={m.role === "owner"}
@@ -118,6 +122,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
         onExpiry: ws.data.notice_on_expiry as boolean,
         onRenewal: ws.data.notice_on_renewal as boolean,
         managers: ws.data.notice_managers as boolean,
+        budgetEmail: ws.data.notice_budget_email === true,
       }}
       noticeTeamId={(ws.data.notice_team_id as string | null) ?? null}
       teams={(teams.data ?? []).map((t) => ({ id: t.id as string, name: t.name as string }))}

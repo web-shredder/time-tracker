@@ -10,7 +10,7 @@ import { pricesFromAssistantTable } from "@/domain/usage/prices";
 import { todayIn } from "@/domain/week";
 import { atLeast, cleanName, context, dbMessage, isDate, isId, type Result } from "../act";
 import { checkAsanaTask } from "../asana/attach";
-import { API_SCOPES, newApiToken } from "./tokens";
+import { API_SCOPES, newApiToken, scopeAllowed } from "./tokens";
 import { toUsageRow, type SqlRow, type UsageRow } from "./rows";
 
 export type { UsageRow } from "./rows";
@@ -270,8 +270,9 @@ export type ApiTokenRow = {
   revokedAt: string | null;
 };
 
+/** Owners and admins list every token of the workspace; anyone else lists their own (row-level security). */
 export async function listApiTokens(slug: string): Promise<Result<{ tokens: ApiTokenRow[] }>> {
-  const c = await context(slug, "admin");
+  const c = await context(slug, "member");
   if (!c.ok) return c;
   const { data, error } = await c.ctx.db
     .from("api_tokens")
@@ -297,9 +298,13 @@ export async function listApiTokens(slug: string): Promise<Result<{ tokens: ApiT
   };
 }
 
-/** Creates a token with the given scopes (usage:write by default). The token is returned once and never stored. */
-export async function createApiToken(slug: string, name: string, scopes: string[] = ["usage:write"]): Promise<Result<{ token: string; id: string }>> {
-  const c = await context(slug, "admin");
+/**
+ * Creates a token with the given scopes (reports:read by default). The token is returned once and
+ * never stored. Any person may create one for themselves; the database refuses a scope their role
+ * may not hold (app.api_scopes_allowed, migration 0052).
+ */
+export async function createApiToken(slug: string, name: string, scopes: string[] = ["reports:read"]): Promise<Result<{ token: string; id: string }>> {
+  const c = await context(slug, "member");
   if (!c.ok) return c;
   const clean = cleanName(name, "token name", 100);
   if (!clean.ok) return clean;
@@ -309,6 +314,8 @@ export async function createApiToken(slug: string, name: string, scopes: string[
   if ((chosen.includes("rates:read") || chosen.includes("people:read")) && !chosen.includes("reports:read")) {
     return { ok: false, error: "Rates and emails are added to reads: choose Read reports too." };
   }
+  const refused = chosen.find((s) => !scopeAllowed(c.ctx.m.role, s));
+  if (refused) return { ok: false, error: `Your role cannot hold the ${refused} scope.` };
   const t = newApiToken();
   const { data, error } = await c.ctx.db
     .from("api_tokens")
@@ -318,19 +325,14 @@ export async function createApiToken(slug: string, name: string, scopes: string[
   return { ok: true, token: t.token, id: (data?.[0]?.id as string) ?? "" };
 }
 
+/** Revokes the caller's own token, or any token of the workspace for an owner or admin. */
 export async function revokeApiToken(slug: string, id: string): Promise<Result> {
-  const c = await context(slug, "admin");
+  const c = await context(slug, "member");
   if (!c.ok) return c;
   if (!isId(id)) return { ok: false, error: "That token was not found." };
-  const { data, error } = await c.ctx.db
-    .from("api_tokens")
-    .update({ revoked_at: new Date().toISOString() })
-    .eq("id", id)
-    .eq("workspace_id", c.ctx.m.workspaceId)
-    .is("revoked_at", null)
-    .select("id");
+  const { data, error } = await c.ctx.db.rpc("revoke_api_token", { p_token: id });
   if (error) return { ok: false, error: dbMessage(error) };
-  return data?.length ? { ok: true } : { ok: false, error: "That token was not found or is already revoked." };
+  return data === true ? { ok: true } : { ok: false, error: "That token was not found or is already revoked." };
 }
 
 /** Today's date in the workspace, for the add usage form's default. */
@@ -339,4 +341,40 @@ export async function usageToday(slug: string): Promise<Result<{ today: string }
   if (!c.ok) return c;
   const { data } = await c.ctx.db.from("workspaces").select("timezone").eq("id", c.ctx.m.workspaceId).single();
   return { ok: true, today: todayIn((data?.timezone as string) ?? "UTC") };
+}
+
+export type ApiSettings = {
+  /** The workspace's account id, sent as Harvest-Account-Id. */
+  accountId: number;
+  /** "Accept API tokens in the URL (for older Harvest integrations)". */
+  queryTokens: boolean;
+  /** Owners and admins change the setting and see every token. */
+  canManage: boolean;
+  role: string;
+};
+
+export async function loadApiSettings(slug: string): Promise<Result<{ settings: ApiSettings }>> {
+  const c = await context(slug, "member");
+  if (!c.ok) return c;
+  const { data, error } = await c.ctx.db.from("workspaces").select("account_id, api_query_tokens").eq("id", c.ctx.m.workspaceId).single();
+  if (error || !data) return { ok: false, error: "The workspace could not be read. Try again." };
+  return {
+    ok: true,
+    settings: {
+      accountId: Number(data.account_id),
+      queryTokens: data.api_query_tokens === true,
+      canManage: c.ctx.m.role === "owner" || c.ctx.m.role === "admin",
+      role: c.ctx.m.role,
+    },
+  };
+}
+
+/** Turns "Accept API tokens in the URL" on or off. Owner and admin (the workspaces update policy). */
+export async function setApiQueryTokens(slug: string, on: boolean): Promise<Result> {
+  const c = await context(slug, "admin");
+  if (!c.ok) return c;
+  if (typeof on !== "boolean") return { ok: false, error: "Choose on or off." };
+  const { data, error } = await c.ctx.db.from("workspaces").update({ api_query_tokens: on }).eq("id", c.ctx.m.workspaceId).select("id");
+  if (error) return { ok: false, error: dbMessage(error) };
+  return data?.length ? { ok: true } : { ok: false, error: "You do not have permission to change this." };
 }

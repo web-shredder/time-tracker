@@ -17,7 +17,11 @@ type Query = PromiseLike<{ data: Record<string, unknown>[] | null; error: { mess
   order(column: string, options?: { ascending?: boolean }): Query;
   range(from: number, to: number): Query;
 };
-export type ExportDb = { from(table: string): { select(columns: string): Query } };
+export type ExportDb = {
+  from(table: string): { select(columns: string): Query };
+  /** public.project_fees: the fee or cap of each project the caller may see (migration 0051). */
+  rpc?(fn: "project_fees", args: { p_ws: string }): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+};
 
 export type ExportInput = { db: ExportDb; workspaceId: string; workspaceName: string; owner: boolean };
 
@@ -55,7 +59,17 @@ export async function* exportFiles(input: ExportInput): AsyncGenerator<ZipFile> 
 
   // Small tables first; their names label the rows of the larger ones.
   const clients = await all(db, "clients", "id, name, parent_id, website_domain, archived_at, created_at", ws, ["name", "id"]);
-  const projects = await all(db, "projects", "id, client_id, name, type, budget_minutes, budget_cents, starts_on, ends_on, open_to_all, archived_at, created_at", ws, ["name", "id"]);
+  const projectRows = await all(db, "projects", "id, client_id, name, type, budget_minutes, starts_on, ends_on, open_to_all, archived_at, created_at", ws, ["name", "id"]);
+  // The fee or cap is not selectable from projects (migration 0051); project_fees returns it under the fee rule.
+  // Before 0051 is applied the function is missing and the column is still selectable (export is owner and admin only).
+  let fees: { data: unknown; error: { message: string } | null } = db.rpc ? await db.rpc("project_fees", { p_ws: ws }) : { data: [], error: null };
+  if (fees.error && /project_fees|PGRST202/.test(fees.error.message)) {
+    const old = await all(db, "projects", "id, budget_cents", ws, ["id"]);
+    fees = { data: old.map((r) => ({ project_id: String(r.id), budget_cents: (r.budget_cents as number | null) ?? null })), error: null };
+  }
+  if (fees.error) throw new Error(`project_fees: ${fees.error.message}`);
+  const feeOf = new Map(((fees.data ?? []) as { project_id: string; budget_cents: number | null }[]).map((r) => [r.project_id, r.budget_cents]));
+  const projects: Record<string, unknown>[] = projectRows.map((p) => ({ ...p, budget_cents: feeOf.get(String(p.id)) ?? null }));
   const groups = await all(db, "task_groups", "id, name", ws, ["id"]);
   const tasks = await all(db, "tasks", "id, name, description, group_id, billable_default, archived_at, created_at", ws, ["name", "id"]);
   const people = await all(db, "members", "id, name, email, role, weekly_capacity_minutes, tracks_time, archived_at, removed_at, created_at", ws, ["name", "id"]);

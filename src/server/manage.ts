@@ -1,7 +1,8 @@
 "use server";
 
 import type { ManageLookup } from "@/domain/assistant/manage-resolve";
-import { context, dbMessage, fail, type Result } from "./act";
+import { context, dbMessage, fail, NO_PERMISSION, type Result } from "./act";
+import { loadProjectFees } from "./project-fees";
 import { loadGroups } from "./group-data";
 import { logoUrl } from "./logos/url";
 
@@ -108,5 +109,39 @@ export async function projectPeople(slug: string, projectId: string): Promise<Re
   return {
     ok: true,
     rows: (members.data ?? []).map((r) => ({ memberId: r.member_id as string, isManager: r.is_manager as boolean, rateCents: rate.get(r.member_id as string) ?? null })),
+  };
+}
+
+/** A fixed-fee or hourly project's saved budget fields, for a change that sets only some of them. */
+export async function projectBudgetFields(
+  slug: string,
+  projectId: string,
+): Promise<Result<{ budget: { feeCents: number | null; budgetMinutes: number | null; startsOn: string | null; endsOn: string | null }; source: "set" | "estimated" }>> {
+  const c = await context(slug, "manager");
+  if (!c.ok) return c;
+  const { db, m } = c.ctx;
+  const { data, error } = await db
+    .from("projects")
+    .select("budget_minutes, budget_minutes_source, starts_on, ends_on")
+    .eq("workspace_id", m.workspaceId)
+    .eq("id", projectId)
+    .maybeSingle();
+  if (error) return fail(dbMessage(error));
+  if (!data) return fail("That project no longer exists.");
+  // The fee or cap through project_fees (migration 0051): owner, admin and a managing manager only.
+  if (!(m.role === "owner" || m.role === "admin" || m.role === "manager")) return fail(NO_PERMISSION);
+  const fees = await loadProjectFees(db, m.workspaceId, [projectId], m).catch(() => null);
+  if (!fees) return fail("The project's fee could not be read. Try again.");
+  if (!fees.has(projectId)) return fail("Only owners, admins and the project's managers can change its budget.");
+  const feeRow = { budget_cents: fees.get(projectId) ?? null };
+  return {
+    ok: true,
+    budget: {
+      feeCents: feeRow.budget_cents === null ? null : Number(feeRow.budget_cents),
+      budgetMinutes: data.budget_minutes === null ? null : Number(data.budget_minutes),
+      startsOn: (data.starts_on as string | null) ?? null,
+      endsOn: (data.ends_on as string | null) ?? null,
+    },
+    source: data.budget_minutes_source === "estimated" ? "estimated" : "set",
   };
 }

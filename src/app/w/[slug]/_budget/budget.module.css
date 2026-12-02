@@ -1,0 +1,104 @@
+/* Project budget pieces: the estimate line under the hours budget, the Edit budget note, and the
+   budget block in the project page header. */
+
+.hint {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.estimate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  row-gap: 2px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.use {
+  font: inherit;
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line-strong);
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
+}
+
+.use:hover,
+.use:focus-visible {
+  text-decoration-color: currentColor;
+}
+
+/* The project page header: status, bar and figures in one row that wraps. */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  min-width: 0;
+}
+
+.summaryMain {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.summaryHours {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: var(--text-lg-lh);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.summaryOf {
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.figures div {
+  display: grid;
+  gap: 0;
+}
+
+.figures dt {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+}
+
+.figures dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.summaryAction {
+  margin-left: auto;
+}
+
+.estimated {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.noBudget {
+  color: var(--text-muted);
+}

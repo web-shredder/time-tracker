@@ -37,6 +37,22 @@ describe("noticeEmail", () => {
     }
   });
 
+  it("writes a project budget notice from its title and body, linking to the project page", () => {
+    const link = "https://example.com/w/e2e/projects/p2";
+    const { subject, text } = noticeEmail({
+      ...base,
+      kind: "project_over_budget",
+      link,
+      title: "Over budget: Example Client C, Content program",
+      body: "28 of 24 hours used, 4 over the hours budget.",
+    });
+    expect(subject).toBe("Over budget: Example Client C, Content program");
+    expect(text).toBe(
+      "28 of 24 hours used, 4 over the hours budget.\nDecide: raise the hours budget with a change of scope, or plan the remaining work within it.\n\nOpen the project: https://example.com/w/e2e/projects/p2\n",
+    );
+    expect(noticeHtml({ ...base, kind: "project_end_date", link, title: "Ends on", body: "x" })).toContain(">Open the project</a>");
+  });
+
   it("writes the notice deadline subject", () => {
     const { subject, text } = noticeEmail(base);
     expect(subject).toBe("Notice due by March 2, 2027: Example Client A, Search retainer");

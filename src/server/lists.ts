@@ -158,7 +158,9 @@ export async function loadProjectList(db: SupabaseClient, workspaceId: string, t
     allottedMinutes: r.allotted_minutes === null ? null : Number(r.allotted_minutes),
     ...listFee(r.type as ProjectType, billedOf.get(r.id as string) ?? null, r.monthly_fee_cents === null ? null : Number(r.monthly_fee_cents)),
     budgetMinutes: r.budget_minutes === null ? null : Number(r.budget_minutes),
-    budgetCents: r.budget_cents === null ? null : Number(r.budget_cents),
+    // The fee or cap: owner, admin and a manager-role person who manages the project (sees_all,
+    // the same rule as canSeeProjectFees); a manager flag on the member role is not enough.
+    budgetCents: r.budget_cents === null || r.sees_all !== true ? null : Number(r.budget_cents),
     startsOn: (r.starts_on as string | null) ?? null,
     endsOn: (r.ends_on as string | null) ?? null,
     lastEntryOn: (r.last_entry_on as string | null) ?? null,

@@ -9,6 +9,7 @@ import { HELP_LINKS } from "./_content/links";
 import type { Guide } from "./_content/types";
 import { GuideView } from "./GuideView";
 import { linkTargets, plainText } from "./Inline";
+import { BANNED } from "./_content/wording";
 
 const PUBLIC = join(process.cwd(), "public", "help");
 
@@ -44,17 +45,6 @@ function webpSize(file: string): { width: number; height: number } {
   if (chunk === "VP8 ") return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
   throw new Error(`${file} has an unknown WebP chunk ${chunk}`);
 }
-
-/**
- * Words and marks the guides do not use: filler, sales words, absolutes that are rarely literally
- * true, vague amounts, "ship" and the short form of "website". An absolute that is true of the
- * software is allowed by name in ALLOWED_ABSOLUTES.
- */
-const BANNED = [
-  "simply", "just", "easily", "easy", "seamless", "seamlessly", "powerful", "robust", "leverage", "unlock", "streamline",
-  "ensure", "dive", "ship", "shipped", "site", "sites", "always", "never", "all", "every", "guarantee", "guaranteed",
-  "some", "various", "a few", "please", "successfully", "effortless", "intuitive",
-];
 
 describe("help guides", () => {
   it("each guide has a lead, a Before you start list, steps and two to four problems", () => {

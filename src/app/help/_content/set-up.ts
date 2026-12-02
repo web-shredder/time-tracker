@@ -87,8 +87,35 @@ export const setUp: Guide = {
         { do: "Press **Create project**.", see: "The project is listed on the Projects screen." },
       ],
       after: [
-        "For a fixed fee or hourly project, the dialog asks for a budget, dates and an optional project rate in place of the monthly hours and fee.",
+        "For a fixed fee or hourly project, the dialog asks for a fee, an hours budget, dates and an optional project rate in place of the monthly hours and fee. The next part shows how to fill them in.",
         "To change a retainer's hours or fee later, open the project and use the **Terms** tab. The change applies from the month you choose.",
+      ],
+    },
+    {
+      id: "budgets",
+      title: "Set a project's fee and hours budget",
+      before: [
+        "A fixed fee or hourly project is judged against its hours budget, the way a retainer is judged against its monthly hours. The **Projects** report shows which projects are over their budget, projected to go over or past their end date.",
+      ],
+      steps: [
+        { do: "Open **Projects** in the left menu." },
+        { do: "Press **New project**." },
+        { do: "Choose **Fixed fee** or **Hourly** as the **Type**." },
+        { do: "Enter the **Project rate**, the hourly rate the estimate uses. Leave it empty to use each person's rate." },
+        { do: "Enter the **Total fee**. On an hourly project the field is **Cap**: the most the client pays." },
+        {
+          do: "Press **Use 80 hours** under **Hours budget** to take the estimate from the fee, or type the hours the work was sold at.",
+          see: "The hours budget is the fee divided by the rate. An estimate you use stays marked as estimated until someone types the hours.",
+          image: { src: "set-up/13-project-budget.webp", alt: "The Budget, dates and rate section of the New project dialog with a total fee of 12,000, the line About 80 hours at $150 an hour (project rate) under Hours budget, and the Use 80 hours button outlined." },
+        },
+        { do: "Choose the **Start date**." },
+        { do: "Choose the **End date**." },
+        { do: "Press **Create project**.", see: "The project is listed in the **Projects** report with its hours against its budget." },
+      ],
+      after: [
+        "To fill in the budgets of many projects in one sitting, open the **Projects** report and press **Set budgets**.",
+        "To change a budget later, open the project and press **Edit budget**. The change and its note are kept in the project's budget history.",
+        "Without a project rate or assigned people's rates, the estimate uses the **Standard hourly rate for estimates** in Settings.",
       ],
     },
     {
@@ -171,6 +198,7 @@ export const setUp: Guide = {
       before: ["Each tab at the top of the Reports screen is one report."],
       terms: [
         { term: "Retainers", text: "Hours used against each retainer's monthly hours this month, and which retainers are over or are projected to go over." },
+        { term: "Projects", text: "Hours used to date against each fixed fee and hourly project's hours budget, and which projects are over, projected to go over or past their end date." },
         { term: "Renewals", text: "Contracts in order of their notice deadline, with overdue notices at the top." },
         { term: "Time", text: "Hours logged, billable hours and billable amount for any dates, by client, project, task or person." },
         { term: "Capacity", text: "Each person's available, logged and billable hours against the billable target, and the hours left to sell." },
@@ -181,7 +209,7 @@ export const setUp: Guide = {
       steps: [
         {
           do: "Open **Reports** in the left menu.",
-          image: { src: "set-up/10-reports.webp", alt: "The row of report tabs: Retainers, Renewals, Time, Capacity, Efficiency, Trends and Billing." },
+          image: { src: "set-up/10-reports.webp", alt: "The row of report tabs: Retainers, Projects, Renewals, Time, Capacity, Efficiency, Forecast, Trends and Billing." },
         },
         { do: "Press the tab of the report you want." },
       ],

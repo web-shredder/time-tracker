@@ -66,6 +66,7 @@ import {
   Bell,
   CalendarClock,
   CalendarX2,
+  Hourglass,
   CircleX,
   Repeat,
   FileText,
@@ -150,6 +151,8 @@ export const IconColumns = make(Columns3Cog);
 export const IconReset = make(RotateCcw);
 // A retainer with no hour allotment.
 export const IconNoHours = make(CircleDashed);
+/** A project whose start date is still ahead. */
+export const IconNotStarted = make(Hourglass);
 export const IconTrends = make(ChartLine);
 /** A project open to the whole workspace. */
 export const IconOpenToAll = make(Globe, 14);

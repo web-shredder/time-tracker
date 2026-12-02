@@ -654,7 +654,7 @@ function Breakdown({
   );
 }
 
-function LineList({ slug, title, lines }: { slug: string; title: string; lines: BreakdownLine[] | null }) {
+export function LineList({ slug, title, lines }: { slug: string; title: string; lines: BreakdownLine[] | null }) {
   const max = Math.max(1, ...(lines ?? []).map((l) => l.minutes));
   return (
     <div className={styles.lineList}>

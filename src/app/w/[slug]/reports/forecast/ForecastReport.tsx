@@ -107,7 +107,13 @@ export function noDecisionSentence(seesEveryone: boolean): string {
 
 function Main({ slug, base, fc, seesEveryone }: { slug: string; base: string; fc: Forecast; seesEveryone: boolean }) {
   const { overloads, retainersOver, noAssignee, unknownAssignee, noDueDate, noEstimate } = fc.needs;
-  const decisions = overloads.length + retainersOver.length;
+  const projectsOver = fc.needs.projectsOver ?? [];
+  const decisions = overloads.length + retainersOver.length + projectsOver.length;
+  const overParts = [
+    overloads.length > 0 ? plural(overloads.length, "person week", "person weeks") + " over available hours" : null,
+    retainersOver.length > 0 ? plural(retainersOver.length, "retainer", "retainers") + " over remaining hours" : null,
+    projectsOver.length > 0 ? plural(projectsOver.length, "project", "projects") + " over the hours budget left" : null,
+  ].filter((x): x is string => x !== null);
   const weekEnd = (w: string) => addDays(w, 6);
   const month = monthName(fc.month);
   const peopleRows = fc.people.filter((p) => shown(p.expected) || p.weeks.some((c) => c.available !== null));
@@ -125,17 +131,13 @@ function Main({ slug, base, fc, seesEveryone }: { slug: string; base: string; fc
             <>{noDecisionSentence(seesEveryone)}</>
           ) : (
             <>
-              <span className={styles.mark}>
-                {overloads.length > 0 ? plural(overloads.length, "person week", "person weeks") + " over available hours" : null}
-                {overloads.length > 0 && retainersOver.length > 0 ? " and " : null}
-                {retainersOver.length > 0 ? plural(retainersOver.length, "retainer", "retainers") + " over remaining hours" : null}
-              </span>
+              <span className={styles.mark}>{overParts.length > 1 ? `${overParts.slice(0, -1).join(", ")} and ${overParts.at(-1)}` : overParts[0]}</span>
               , listed below.
             </>
           )}
         </p>
         {decisions > 0 ? (
-          <ul className={f.decisionList} aria-label="People and retainers over their hours">
+          <ul className={f.decisionList} aria-label="People, retainers and projects over their hours">
             {overloads.map((o) => (
               <li key={`${o.memberId}|${o.weekStart}`} className={f.decisionItem}>
                 <span className={f.decisionName}>{o.name}</span>
@@ -170,15 +172,33 @@ function Main({ slug, base, fc, seesEveryone }: { slug: string; base: string; fc
                 </span>
               </li>
             ))}
+            {projectsOver.map((r) => (
+              <li key={`p${r.projectId}`} className={f.decisionItem}>
+                <span className={f.decisionName}>
+                  {r.clientName}, {r.projectName}
+                </span>
+                <span className={f.decisionLine}>
+                  Next {fc.weekStarts.length} weeks,{" "}
+                  <Link className={styles.figureLink} href={`${base}?list=project&project=${r.projectId}`}>
+                    {h(r.expected)}
+                  </Link>{" "}
+                  expected,{" "}
+                  <Link className={styles.figureLink} href={`/w/${slug}/reports/projects`}>
+                    {h(r.remainingMinutes ?? 0)}
+                  </Link>{" "}
+                  left in the budget, <span className={styles.negative}>{h(-(r.difference ?? 0))} over</span>
+                </span>
+              </li>
+            ))}
           </ul>
         ) : null}
         {decisions > 0 ? (
           <div className={`${styles.card} ${f.decisionCard}`}>
             <table className={`${styles.table} ${f.decisionTable}`}>
-              <caption className="visually-hidden">People and retainers over their hours</caption>
+              <caption className="visually-hidden">People, retainers and projects over their hours</caption>
               <thead>
                 <tr>
-                  <th>Person or retainer</th>
+                  <th>Person, retainer or project</th>
                   <th className={f.colWhen}>When</th>
                   <th className={`${styles.num} ${f.colFigure}`}>Expected</th>
                   <th className={`${styles.num} ${f.colFigureWide}`}>Available or remaining</th>
@@ -216,6 +236,25 @@ function Main({ slug, base, fc, seesEveryone }: { slug: string; base: string; fc
                     </td>
                     <td className={styles.num}>
                       <Link className={styles.figureLink} href={`/w/${slug}/reports/retainers?month=${fc.month.slice(0, 7)}`}>
+                        {h(r.remainingMinutes ?? 0)}
+                      </Link>
+                    </td>
+                    <td className={`${styles.num} ${styles.negative}`}>{h(-(r.difference ?? 0))}</td>
+                  </tr>
+                ))}
+                {projectsOver.map((r) => (
+                  <tr key={`p${r.projectId}`}>
+                    <td className={f.name}>
+                      {r.clientName}, {r.projectName}
+                    </td>
+                    <td>Next {fc.weekStarts.length} weeks</td>
+                    <td className={styles.num}>
+                      <Link className={styles.figureLink} href={`${base}?list=project&project=${r.projectId}`}>
+                        {h(r.expected)}
+                      </Link>
+                    </td>
+                    <td className={styles.num}>
+                      <Link className={styles.figureLink} href={`/w/${slug}/reports/projects`}>
                         {h(r.remainingMinutes ?? 0)}
                       </Link>
                     </td>
@@ -387,6 +426,55 @@ function Main({ slug, base, fc, seesEveryone }: { slug: string; base: string; fc
           </div>
         </section>
       ) : null}
+      {(fc.projects ?? []).length > 0 ? (
+        <section className={styles.section} aria-labelledby="projects">
+          <div className={styles.sectionHead}>
+            <h2 id="projects" className={styles.sectionTitle}>
+              Fixed-fee and hourly projects, next {fc.weekStarts.length} weeks
+            </h2>
+            <p className={styles.sectionNote}>Expected hours in the next {fc.weekStarts.length} weeks against the hours left in the project&apos;s hours budget today.</p>
+          </div>
+          <div className={styles.card}>
+            <table className={styles.table}>
+              <caption className="visually-hidden">Expected hours against the hours budget left by project</caption>
+              <thead>
+                <tr>
+                  <th className={f.colName}>Project</th>
+                  <th className={styles.num}>Expected</th>
+                  <th className={styles.num}>Left in the budget</th>
+                  <th className={styles.num}>Difference</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fc.projects.map((r) => (
+                  <tr key={r.projectId}>
+                    <td className={f.name}>
+                      {r.clientName}, {r.projectName}
+                    </td>
+                    <td className={styles.num}>
+                      <Link className={styles.figureLink} href={`${base}?list=project&project=${r.projectId}`}>
+                        {h(r.expected)}
+                      </Link>
+                    </td>
+                    <td className={styles.num}>
+                      {r.remainingMinutes === null ? (
+                        <span className={styles.faint}>No hours budget</span>
+                      ) : (
+                        <Link className={styles.figureLink} href={`/w/${slug}/reports/projects`}>
+                          {h(r.remainingMinutes)}
+                        </Link>
+                      )}
+                    </td>
+                    <td className={`${styles.num} ${r.difference !== null && r.difference < 0 ? styles.negative : ""}`}>
+                      {r.difference === null ? null : r.difference < 0 ? `${h(-r.difference)} over` : `${h(r.difference)} left`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
     </>
   );
 }
@@ -468,6 +556,7 @@ function listTitle(list: ForecastListQuery, fc: Forecast): string {
   const person = list.kind === "person" ? fc.people.find((p) => p.memberId === list.memberId)?.name : null;
   const client = list.kind === "client" ? fc.clients.find((c) => c.clientId === list.clientId)?.clientName : null;
   const retainer = list.kind === "retainer" ? fc.retainers.find((r) => r.projectId === list.projectId) : null;
+  const project = list.kind === "project" ? fc.projects.find((r) => r.projectId === list.projectId) : null;
   const week = "week" in list && list.week ? `, week of ${dayName(list.week)}` : "";
   switch (list.kind) {
     case "no-assignee":
@@ -486,6 +575,8 @@ function listTitle(list: ForecastListQuery, fc: Forecast): string {
       return `Tasks for ${client ?? "this client"}${week}`;
     case "retainer":
       return `Tasks for ${retainer ? `${retainer.clientName}, ${retainer.projectName}` : "this retainer"} in ${monthName(fc.month)}`;
+    case "project":
+      return `Tasks for ${project ? `${project.clientName}, ${project.projectName}` : "this project"} in the next ${fc.weekStarts.length} weeks`;
   }
 }
 

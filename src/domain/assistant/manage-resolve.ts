@@ -65,6 +65,8 @@ export type PersonPick = { id: string; name: string; avatarUrl: string | null; m
 export type TermsPick = { monthlyMinutes: number; monthlyFeeCents: number | null; startMonth: string; rolloverMonths: number };
 export type ContractPick = { startsOn?: string; endsOn: string | null; renewal: "auto" | "manual" | "none"; renewalTermMonths: number | null; noticeDays: number };
 
+export type BudgetChange = { feeCents?: number; budgetMinutes?: number; startsOn?: string; endsOn?: string };
+
 export type ManageProposal =
   | { kind: "client"; name: string; website: string | null }
   | {
@@ -73,7 +75,9 @@ export type ManageProposal =
       name: string;
       type: ProposeProjectInput["type"];
       terms: TermsPick | null;
-      budget: { kind: "hours" | "dollars"; minutes: number | null; cents: number | null } | null;
+      /** The total fee (fixed fee) or cap (hourly), and the hours budget. */
+      feeCents: number | null;
+      budgetMinutes: number | null;
       startsOn: string | null;
       endsOn: string | null;
       rateCents: number | null;
@@ -92,6 +96,8 @@ export type ManageProposal =
       archive: boolean | null;
       /** A new type (retainer, fixed fee or hourly), or null to keep it. */
       type: string | null;
+      /** Fixed fee and hourly: the budget fields to change; each left out stays as it is. */
+      budget: BudgetChange | null;
     }
   | { kind: "billing"; project: LookupProject; month: string; cents: number; note: string }
   | { kind: "clientStatus"; client: LookupClient; active: boolean; projects: number }
@@ -256,17 +262,20 @@ export function resolveProject(input: ProposeProjectInput, l: ManageLookup): Man
     return refuse("Only a retainer has monthly hours and a monthly fee.");
   }
 
-  let budget: Extract<ManageProposal, { kind: "project" }>["budget"] = null;
-  if (input.budget && (input.type === "fixed_fee" || input.type === "hourly")) {
-    if (input.budget.kind === "hours") {
-      const h = parseHours(input.budget.amount);
-      if (!h.ok) return ask(`Budget: ${h.error}. What is the budget in hours?`);
-      budget = { kind: "hours", minutes: h.value, cents: null };
-    } else {
-      const c = cents(input.budget.amount, "Budget");
-      if (!c.ok) return ask(`${c.error} What is the budget in dollars?`);
-      budget = { kind: "dollars", minutes: null, cents: c.value };
+  let feeCents: number | null = null;
+  let budgetMinutes: number | null = null;
+  if (input.type === "fixed_fee" || input.type === "hourly") {
+    const word = input.type === "hourly" ? "Cap" : "Total fee";
+    const fee = cents(input.fee, word);
+    if (!fee.ok) return ask(`${fee.error} What is the ${word.toLowerCase()}?`);
+    feeCents = fee.value;
+    if (input.budgetHours !== undefined) {
+      const h = parseHours(input.budgetHours);
+      if (!h.ok) return ask(`Hours budget: ${h.error}. What is the hours budget?`);
+      budgetMinutes = h.value;
     }
+  } else if (input.fee !== undefined || input.budgetHours !== undefined) {
+    return refuse("Only a fixed-fee or hourly project has a total fee, cap or hours budget.");
   }
 
   const billable = input.type === "retainer" || input.type === "fixed_fee" || input.type === "hourly";
@@ -290,7 +299,8 @@ export function resolveProject(input: ProposeProjectInput, l: ManageLookup): Man
       name: input.name?.trim() || TYPE_WORDS[input.type],
       type: input.type,
       terms,
-      budget,
+      feeCents,
+      budgetMinutes,
       startsOn: billable && input.type !== "retainer" ? (input.startsOn ?? null) : null,
       endsOn: billable && input.type !== "retainer" ? (input.endsOn ?? null) : null,
       rateCents: rate.value,
@@ -330,9 +340,29 @@ export function resolveProjectChange(input: ProposeProjectChangeInput, l: Manage
   }
   const rate = cents(input.projectRate, "Project rate");
   if (!rate.ok) return ask(`${rate.error} What is the project rate?`);
+  let budget: BudgetChange | null = null;
+  if (input.fee !== undefined || input.budgetHours !== undefined || input.startsOn !== undefined || input.endsOn !== undefined) {
+    const t = type ?? project.type;
+    if (t !== "fixed_fee" && t !== "hourly") return refuse(`${project.clientName} / ${project.name} is not a fixed-fee or hourly project, so it has no budget or dates.`);
+    budget = {};
+    if (input.fee !== undefined) {
+      const word = t === "hourly" ? "Cap" : "Total fee";
+      const fee = cents(input.fee, word);
+      if (!fee.ok || fee.value === null) return ask(`${fee.ok ? `${word}: enter an amount.` : fee.error} What is the ${word.toLowerCase()}?`);
+      budget.feeCents = fee.value;
+    }
+    if (input.budgetHours !== undefined) {
+      const h = parseHours(input.budgetHours);
+      if (!h.ok) return ask(`Hours budget: ${h.error}. What is the hours budget?`);
+      budget.budgetMinutes = h.value;
+    }
+    if (input.startsOn !== undefined) budget.startsOn = input.startsOn;
+    if (input.endsOn !== undefined) budget.endsOn = input.endsOn;
+    if (budget.startsOn && budget.endsOn && budget.endsOn < budget.startsOn) return ask("The end date is before the start date. What are the dates?");
+  }
   const rename = input.rename?.trim() || null;
   const archive = input.archive ?? null;
-  if (!rename && !terms && !type && add.value.length === 0 && remove.length === 0 && rate.value === null && archive === null) {
+  if (!rename && !terms && !type && !budget && add.value.length === 0 && remove.length === 0 && rate.value === null && archive === null) {
     if (input.type) return refuse(`${project.clientName} / ${project.name} is already ${TYPE_WORDS[input.type].toLowerCase()}.`);
     return ask(`What should change on ${project.clientName} / ${project.name}?`);
   }
@@ -341,7 +371,7 @@ export function resolveProjectChange(input: ProposeProjectChangeInput, l: Manage
   }
   return {
     ok: true,
-    value: { kind: "change", project, rename, terms, add: add.value.filter((p) => !project.peopleIds.includes(p.id)), remove, rateCents: rate.value, archive, type },
+    value: { kind: "change", project, rename, terms, add: add.value.filter((p) => !project.peopleIds.includes(p.id)), remove, rateCents: rate.value, archive, type, budget },
   };
 }
 
@@ -479,7 +509,9 @@ export function describeManage(p: ManageProposal): string {
       const terms = p.terms
         ? `, ${hours(p.terms.monthlyMinutes)} and ${p.terms.monthlyFeeCents !== null ? dollarsText(p.terms.monthlyFeeCents) : "no fee"} a month from ${monthText(p.terms.startMonth)}`
         : "";
-      return `${TYPE_WORDS[p.type].toLowerCase()} project ${p.name} for ${client}${terms}`;
+      const fee = p.feeCents !== null ? `, ${p.type === "hourly" ? "cap" : "total fee"} ${dollarsText(p.feeCents)}` : "";
+      const budget = p.budgetMinutes !== null ? `, hours budget ${hours(p.budgetMinutes)}` : "";
+      return `${TYPE_WORDS[p.type].toLowerCase()} project ${p.name} for ${client}${terms}${fee}${budget}`;
     }
     case "change":
       return `changes to ${p.project.clientName} / ${p.project.name}${p.type ? `, now ${TYPE_WORDS[p.type].toLowerCase()}` : ""}`;

@@ -98,7 +98,7 @@ export function NoticesButton({ slug, inbox }: { slug: string; inbox: Inbox }) {
               </span>
               <Link
                 className={styles.text}
-                href={`/w/${slug}/projects/${n.projectId}?tab=contract`}
+                href={`/w/${slug}/projects/${n.projectId}${n.kind.startsWith("project_") ? "" : "?tab=contract"}`}
                 onClick={() => {
                   setOpen(false);
                   if (!n.read) act({ type: "read", id: n.id }, () => markNoticesRead(slug, [n.id]));

@@ -7,6 +7,8 @@ const WINDOW_MS = 60_000;
 export type RateLimiter = {
   /** Records one request for key at now and returns true when it is within the limit. */
   take(key: string, now?: number): boolean;
+  /** Whole seconds until key may send again (0 when it may now). */
+  retryAfter(key: string, now?: number): number;
 };
 
 export function createRateLimiter(limit = REQUESTS_PER_MINUTE, windowMs = WINDOW_MS): RateLimiter {
@@ -25,6 +27,12 @@ export function createRateLimiter(limit = REQUESTS_PER_MINUTE, windowMs = WINDOW
         for (const [k, list] of hits) if (list.every((t) => now - t >= windowMs)) hits.delete(k);
       }
       return true;
+    },
+    retryAfter(key, now = Date.now()) {
+      const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+      if (recent.length < limit) return 0;
+      // The oldest request in the window leaves it first.
+      return Math.max(1, Math.ceil((recent[0] + windowMs - now) / 1000));
     },
   };
 }

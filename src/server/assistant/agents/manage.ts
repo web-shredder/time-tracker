@@ -87,12 +87,12 @@ export function manageTools(ctx: AssistantContext, data: AskData) {
     }),
     propose_project: tool({
       description:
-        "Proposes a new project with everything set in one step: the client (existing, or newClient to create it with the project), name, type, retainer terms, budget, dates, project rate, people and an optional contract.",
+        "Proposes a new project with everything set in one step: the client (existing, or newClient to create it with the project), name, type, retainer terms, a fixed fee's total fee or an hourly cap, the hours budget, dates, project rate, people and an optional contract.",
       inputSchema: proposeProjectInput,
     }),
     propose_project_change: tool({
       description:
-        "Proposes changes to one project: rename, a new type (retainer, fixed fee or hourly; owner and admin), new retainer terms from a month, people added or removed, project rate, archive or restore.",
+        "Proposes changes to one project: rename, a new type (retainer, fixed fee or hourly; owner and admin), new retainer terms from a month, a fixed-fee or hourly project's total fee or cap, hours budget, start or end date, people added or removed, project rate, archive or restore.",
       inputSchema: proposeProjectChangeInput,
     }),
     propose_client_status: tool({

@@ -16,7 +16,8 @@ import { deliveryRecord, emailConfig, idempotencyKey, sendNoticeEmail, type Emai
 export type JobAction = {
   /** "failed": this contract could not be renewed or noticed; title holds the error. */
   action: "renewed" | "notice" | "failed";
-  contractId: string;
+  /** Null for a project budget or end date notice. */
+  contractId: string | null;
   projectId: string;
   noticeId: string | null;
   kind: NoticeKind | null;
@@ -64,7 +65,7 @@ export type JobOptions = {
 
 type SqlAction = {
   action: string;
-  contract_id: string;
+  contract_id: string | null;
   project_id: string;
   notice_id: string | null;
   kind: string | null;
@@ -92,7 +93,15 @@ export async function runNoticesJob(opts: JobOptions): Promise<WorkspaceRun[]> {
         p_dry_run: opts.dryRun === true,
       });
       if (rpcError) throw new Error(rpcError.message);
-      run.actions = ((data ?? []) as SqlAction[]).map((a) => ({
+      // Project budget and end date notices (migration 0049): 80 percent and over the hours budget,
+      // and 7 days before the end date. Emailed only when the workspace turns that on.
+      const { data: budgetData, error: budgetError } = await opts.db.rpc("run_project_budget_notices", {
+        p_ws: ws.id,
+        p_today: today,
+        p_dry_run: opts.dryRun === true,
+      });
+      if (budgetError) throw new Error(budgetError.message);
+      run.actions = ([...((data ?? []) as SqlAction[]), ...((budgetData ?? []) as SqlAction[])]).map((a) => ({
         action: a.action === "renewed" || a.action === "failed" ? a.action : "notice",
         contractId: a.contract_id,
         projectId: a.project_id,
@@ -123,6 +132,8 @@ type PendingRead = {
     due_on: string;
     resolved_at: string | null;
     project_id: string;
+    title: string;
+    body: string;
     contract: { ends_on: string | null; renewal: "auto" | "manual" | "none"; renewal_term_months: number | null } | null;
     project: { name: string; client: { name: string } | null } | null;
   } | null;
@@ -169,7 +180,7 @@ export async function deliverEmails(
   const { data, error } = await db
     .from("notice_reads")
     .select(
-      "notice_id, member_id, email_first_try_at, member:members(name, email, archived_at), notice:notices(kind, due_on, resolved_at, project_id, contract:project_contracts(ends_on, renewal, renewal_term_months), project:projects(name, client:clients(name)))",
+      "notice_id, member_id, email_first_try_at, member:members(name, email, archived_at), notice:notices(kind, due_on, resolved_at, project_id, title, body, contract:project_contracts(ends_on, renewal, renewal_term_months), project:projects(name, client:clients(name)))",
     )
     .eq("workspace_id", workspaceId)
     .or(`and(email_status.is.null,created_at.gte.${since}),email_status.eq.pending`)
@@ -206,7 +217,9 @@ export async function deliverEmails(
       endsOn: n.contract?.ends_on ?? null,
       renewal: n.contract?.renewal ?? "manual",
       renewalTermMonths: n.contract?.renewal_term_months ?? null,
-      link: `${baseUrl.replace(/\/$/, "")}/w/${slug}/projects/${n.project_id}?tab=contract`,
+      link: `${baseUrl.replace(/\/$/, "")}/w/${slug}/projects/${n.project_id}${n.kind.startsWith("project_") ? "" : "?tab=contract"}`,
+      title: n.title,
+      body: n.body,
     };
     if (config && tally.tried > 0 && pause > 0) await new Promise((done) => setTimeout(done, pause));
     if (config) {

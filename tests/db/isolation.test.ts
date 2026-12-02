@@ -24,6 +24,7 @@ const WORKSPACE_TABLES = [
   "calendar_connections",
   "calendar_events",
   "calendar_rules",
+  "api_ids",
 ];
 
 describe("workspace isolation", () => {

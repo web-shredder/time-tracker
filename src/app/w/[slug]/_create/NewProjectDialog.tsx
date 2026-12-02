@@ -6,7 +6,9 @@
 // createProjectWithClient, which writes everything in one database transaction.
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { formatHours } from "@/domain/money";
+import { formatHours, parseOptionalMoney } from "@/domain/money";
+import { BudgetFields, EMPTY_BUDGET, type BudgetValues } from "../_budget/BudgetFields";
+import { useEstimateRate } from "../_budget/BudgetDialog";
 import { linkAsanaProjects } from "@/server/asana/actions";
 import { AsanaMark } from "@/ui/AsanaMark";
 import { NewProjectAsana } from "./NewProjectAsana";
@@ -72,10 +74,8 @@ export function NewProjectDialog({
   const [monthlyFee, setMonthlyFee] = useState("");
   const [startMonth, setStartMonth] = useState(thisMonth());
   const [rollover, setRollover] = useState("0");
-  const [budgetKind, setBudgetKind] = useState<"none" | "hours" | "dollars">("none");
-  const [budget, setBudget] = useState("");
-  const [startsOn, setStartsOn] = useState("");
-  const [endsOn, setEndsOn] = useState("");
+  const [budget, setBudget] = useState<BudgetValues>(EMPTY_BUDGET);
+  const startsOn = budget.startsOn;
   const [rate, setRate] = useState("");
   const [people, setPeople] = useState<{ memberId: string; isManager: boolean }[] | null>(null);
   const [customTasks, setCustomTasks] = useState<Set<string> | null>(null);
@@ -93,6 +93,11 @@ export function NewProjectDialog({
 
   // The creator is on the project's people until they remove themselves.
   const shownPeople = people ?? (data ? [{ memberId: data.me, isManager: false }] : []);
+  // The estimate's rate: the typed project rate, else the chosen people's rates, else the standard rate.
+  const dated = type === "fixed_fee" || type === "hourly";
+  const peopleRate = useEstimateRate(slug, null, dated, { memberIds: shownPeople.map((p) => p.memberId) });
+  const typedRate = parseOptionalMoney(rate);
+  const estimateRate = typedRate.ok && typedRate.value !== null && typedRate.value > 0 ? { rateCents: typedRate.value, source: "project" as const } : peopleRate;
   const kind = kindOf(type);
   const billable = kind === "client";
   const standard = data?.standard[kind] ?? [];
@@ -126,7 +131,7 @@ export function NewProjectDialog({
       openToAll,
       people: shownPeople,
       ...(type === "retainer" ? { terms: { startMonth, monthlyHours, monthlyFee, rolloverMonths: Number(rollover) } } : {}),
-      ...(type === "fixed_fee" || type === "hourly" ? { budgetKind, budget, startsOn, endsOn } : {}),
+      ...(dated ? { fee: budget.fee, budgetHours: budget.hours, budgetSource: budget.source, startsOn: budget.startsOn, endsOn: budget.endsOn } : {}),
       ...((type === "fixed_fee" || type === "hourly") && rate.trim() ? { projectRate: rate } : {}),
       ...(customTasks ? { tasks: kindTasks.filter((t) => customTasks.has(t.id)).map((t) => ({ taskId: t.id, billable: billable ? t.billable : false })) } : {}),
       ...(teamIds.length ? { teamIds } : {}),
@@ -302,34 +307,7 @@ export function NewProjectDialog({
 
         {type === "fixed_fee" || type === "hourly" ? (
           <Section title="Budget, dates and rate">
-            <div className={styles.row4}>
-              <Field label="Budget">
-                <Select
-                  value={budgetKind}
-                  onChange={(e) => setBudgetKind(e.target.value as typeof budgetKind)}
-                  options={[
-                    { value: "none", label: "No budget" },
-                    { value: "hours", label: "Hours" },
-                    { value: "dollars", label: "Dollars" },
-                  ]}
-                />
-              </Field>
-              <Field label={budgetKind === "dollars" ? "Total dollars" : "Total hours"}>
-                <Input
-                  value={budgetKind === "none" ? "" : budget}
-                  onChange={(e) => setBudget(e.target.value)}
-                  disabled={budgetKind === "none"}
-                  inputMode="decimal"
-                  placeholder={budgetKind === "dollars" ? "$12,000" : budgetKind === "hours" ? "120" : ""}
-                />
-              </Field>
-              <Field label="Start date">
-                <Input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
-              </Field>
-              <Field label="End date">
-                <Input type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} />
-              </Field>
-            </div>
+            <BudgetFields type={type as "fixed_fee" | "hourly"} values={budget} onChange={setBudget} rate={estimateRate} idPrefix="new-project-budget" />
             <div className={styles.row2}>
               <Field label="Project rate" hint="Optional. Replaces each person's billable rate here.">
                 <Input value={rate} onChange={(e) => setRate(e.target.value)} inputMode="decimal" placeholder="$150 an hour" />

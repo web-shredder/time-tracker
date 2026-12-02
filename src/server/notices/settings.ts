@@ -22,6 +22,7 @@ export async function updateNoticeSettings(slug: string, input: NoticeSettings):
       notice_on_expiry: input.onExpiry === true,
       notice_on_renewal: input.onRenewal === true,
       notice_managers: input.managers === true,
+      ...(input.budgetEmail === undefined ? {} : { notice_budget_email: input.budgetEmail === true }),
     })
     .eq("id", c.ctx.m.workspaceId)
     .select("id");

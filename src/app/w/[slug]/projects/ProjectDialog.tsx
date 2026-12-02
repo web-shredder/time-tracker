@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { formatHours, moneyInputValue } from "@/domain/money";
-import { changeProjectType, createProject, updateProject, type BudgetKind, type ProjectType } from "@/server/projects";
+import { changeProjectType, createProject, updateProject, type ProjectType } from "@/server/projects";
+import { BudgetFields, budgetValues, type BudgetValues } from "../_budget/BudgetFields";
+import { useEstimateRate } from "../_budget/BudgetDialog";
 import { CLIENT_WORK_TYPES } from "@/domain/projects/type-change";
 import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
@@ -23,6 +24,7 @@ export type ProjectFormValues = {
   type: ProjectType;
   openToAll: boolean;
   budgetMinutes: number | null;
+  budgetSource?: "set" | "estimated" | null;
   budgetCents: number | null;
   startsOn: string | null;
   endsOn: string | null;
@@ -75,18 +77,16 @@ export function ProjectDialog({
   const [name, setName] = useState(project?.name ?? "");
   const [type, setType] = useState<ProjectType>(project?.type ?? "retainer");
   const [openToAll, setOpenToAll] = useState(project?.openToAll ?? false);
-  const [budgetKind, setBudgetKind] = useState<BudgetKind>(
-    project?.budgetMinutes != null ? "hours" : project?.budgetCents != null ? "dollars" : "none",
+  const [budget, setBudget] = useState<BudgetValues>(() =>
+    budgetValues({
+      budgetCents: project?.budgetCents ?? null,
+      budgetMinutes: project?.budgetMinutes ?? null,
+      budgetSource: project?.budgetSource ?? null,
+      startsOn: project?.startsOn ?? null,
+      endsOn: project?.endsOn ?? null,
+    }),
   );
-  const [budget, setBudget] = useState(
-    project?.budgetMinutes != null
-      ? formatHours(project.budgetMinutes)
-      : project?.budgetCents != null
-        ? moneyInputValue(project.budgetCents)
-        : "",
-  );
-  const [startsOn, setStartsOn] = useState(project?.startsOn ?? "");
-  const [endsOn, setEndsOn] = useState(project?.endsOn ?? "");
+  const rate = useEstimateRate(slug, project?.id ?? null, open);
   const [monthlyHours, setMonthlyHours] = useState("");
   const [monthlyFee, setMonthlyFee] = useState("");
   const [startMonth, setStartMonth] = useState(thisMonth());
@@ -104,7 +104,16 @@ export function ProjectDialog({
 
   function save() {
     setError(null);
-    const base = { clientId, name, openToAll, budgetKind, budget, startsOn, endsOn };
+    const base = {
+      clientId,
+      name,
+      openToAll,
+      fee: budget.fee,
+      budgetHours: budget.hours,
+      budgetSource: budget.source,
+      startsOn: budget.startsOn,
+      endsOn: budget.endsOn,
+    };
     if (project) {
       run(
         async () => {
@@ -231,40 +240,7 @@ export function ProjectDialog({
           </>
         ) : null}
 
-        {dated ? (
-          <>
-            <div className={styles.formRow}>
-              <Field label="Budget">
-                <Select
-                  value={budgetKind}
-                  onChange={(e) => setBudgetKind(e.target.value as BudgetKind)}
-                  options={[
-                    { value: "none", label: "No budget" },
-                    { value: "hours", label: "Total hours" },
-                    { value: "dollars", label: "Total dollars" },
-                  ]}
-                />
-              </Field>
-              <Field label={budgetKind === "dollars" ? "Budget in dollars" : "Budget in hours"}>
-                <Input
-                  value={budgetKind === "none" ? "" : budget}
-                  onChange={(e) => setBudget(e.target.value)}
-                  disabled={budgetKind === "none"}
-                  inputMode="decimal"
-                  placeholder={budgetKind === "dollars" ? "$12,000.00" : budgetKind === "hours" ? "120" : ""}
-                />
-              </Field>
-            </div>
-            <div className={styles.formRow}>
-              <Field label="Start date" hint="Optional.">
-                <Input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
-              </Field>
-              <Field label="End date" hint="Optional.">
-                <Input type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} />
-              </Field>
-            </div>
-          </>
-        ) : null}
+        {dated ? <BudgetFields type={type as "fixed_fee" | "hourly"} values={budget} onChange={setBudget} rate={rate} idPrefix="project-budget" /> : null}
 
         {editing && groups && groups.all.length ? (
           <Field label="Project groups">

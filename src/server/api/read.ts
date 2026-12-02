@@ -43,6 +43,7 @@ import {
 } from "@/domain/api/read";
 import { monthEndOf } from "@/domain/reports/dates";
 import { buildRetainersReport, historyStart, type RetainerMonthSql } from "@/domain/reports/retainers";
+import { buildProjectsReport, PROJECT_STATUS_WORDS, type ProjectBudgetSql, type ProjectReportRow } from "@/domain/reports/projects";
 import { billingLookup } from "@/domain/reports/revenue";
 import { todayIn } from "@/domain/week";
 import { createRateLimiter, type RateLimiter } from "../assistant/rate-limit";
@@ -259,6 +260,70 @@ async function retainers(c: Ctx): Promise<ApiResult> {
   return { status: 200, body: pageOf(data, page.value.page, page.value.perPage) };
 }
 
+const hoursOf = (minutes: number | null) => (minutes === null ? null : Math.round((minutes / 60) * 100) / 100);
+const shareOf = (share: number | null) => (share === null ? null : Math.round(share * 1000) / 1000);
+
+/**
+ * One project's budget row. Hours, dates, shares, projection and status for every token; the fee
+ * or cap, fee to date and its source, and fee per hour only with rates:read. Cost and margin are
+ * never in the row: api_project_budgets returns no cost.
+ */
+export function projectBudgetJson(r: ProjectReportRow, grants: Grants): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    project_id: r.projectId,
+    project: r.projectName,
+    client_id: r.clientId,
+    client: r.clientName,
+    type: r.type,
+    status: r.status,
+    status_label: PROJECT_STATUS_WORDS[r.status],
+    hours_used: hoursOf(r.usedMinutes),
+    billable_hours: hoursOf(r.billableMinutes),
+    budget_hours: hoursOf(r.budgetMinutes),
+    budget_source: r.budgetSource,
+    remaining_hours: hoursOf(r.remainingMinutes),
+    budget_used_share: shareOf(r.budgetShare),
+    schedule_elapsed_share: shareOf(r.scheduleShare),
+    projected_hours_at_end: r.projection ? hoursOf(r.projection.minutes) : null,
+    projection_method: r.projection?.method ?? null,
+    starts_on: r.startsOn,
+    ends_on: r.endsOn,
+    first_entry_on: r.firstEntryOn,
+    last_entry_on: r.lastEntryOn,
+  };
+  if (grants.rates) {
+    out.fee_cents = r.feeCents;
+    out.fee_kind = r.type === "hourly" ? "cap" : "total_fee";
+    out.fee_to_date_cents = r.feeToDateCents;
+    out.fee_to_date_source = r.feeToDateCents === null ? null : r.feeSource;
+    out.fee_per_hour_cents = r.feePerHourCents;
+  }
+  return out;
+}
+
+async function projectsBudget(c: Ctx): Promise<ApiResult> {
+  const page = parsePage(c.params);
+  if (!page.ok) return err(400, page.error);
+  const timezone = await c.deps.timezone(c.ws);
+  const today = (c.deps.today ?? todayIn)(timezone);
+  const [rows, holidays] = await Promise.all([
+    c.deps.rpc<ProjectBudgetSql>("api_project_budgets", { p_ws: c.ws, p_today: today }),
+    c.deps.rpc<{ holiday_on: string }>("api_workspace_holidays", { p_ws: c.ws }),
+  ]);
+  const day = (d: unknown) => (d === null || d === undefined ? null : (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10));
+  const clean = rows.map((r) => ({
+    ...r,
+    starts_on: day(r.starts_on),
+    ends_on: day(r.ends_on),
+    first_entry_on: day(r.first_entry_on),
+    last_entry_on: day(r.last_entry_on),
+    months: (r.months ?? []).map((m) => ({ ...m, month: day(m.month)!, cost_cent_minutes: null })),
+  }));
+  const report = buildProjectsReport(clean, today, new Set(holidays.map((h) => day(h.holiday_on)!)), [], false);
+  const data = report.rows.map((r) => projectBudgetJson(r, c.grants));
+  return { status: 200, body: { ...pageOf(data, page.value.page, page.value.perPage), today } };
+}
+
 async function clients(c: Ctx): Promise<ApiResult> {
   const page = parsePage(c.params);
   if (!page.ok) return err(400, page.error);
@@ -319,6 +384,7 @@ const HANDLERS: Record<ReadResource, (c: Ctx) => Promise<ApiResult>> = {
   "time-entries": timeEntries,
   hours,
   retainers,
+  "projects-budget": projectsBudget,
   clients,
   projects,
   people,

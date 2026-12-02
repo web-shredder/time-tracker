@@ -61,6 +61,7 @@ const READS = [
   "hours?from=2026-01-01&to=2026-03-31&group=person",
   "hours?from=2026-01-01&to=2026-03-31&group=task&then=project",
   "retainers?month=2026-03",
+  "projects-budget",
   "clients",
   "projects",
   "people",
@@ -88,6 +89,8 @@ beforeAll(async () => {
     insert into public.retainer_terms (workspace_id, project_id, effective_from, monthly_minutes, monthly_fee_cents)
       values ('${a.workspaceId}', '${a.assignedProjectId}', '2026-01-01', 600, 300000);
     update public.members set name = '' where id = '${a.members.admin}';
+    update public.projects set budget_minutes = 120, budget_cents = 50000, starts_on = '2026-03-02', ends_on = '2026-03-31' where id = '${a.openProjectId}';
+    insert into public.workspace_holidays (workspace_id, holiday_on, name) values ('${a.workspaceId}', '2026-03-16', 'Example holiday');
   `);
   const [billable, admin] = a.taskIds;
   const e1 = await insertEntry(db, { workspaceId: a.workspaceId, memberId: a.members.member, projectId: a.openProjectId, taskId: billable, date: "2026-03-03", minutes: 90 });
@@ -203,6 +206,56 @@ describe("read API data", () => {
     // February used 120 of 600 minutes; no rollover, so March has 10 hours.
     expect(r.data[0]).toMatchObject({ project: "A assigned", month: "2026-03", allotted_hours: 10, hours_used: 0.75, status: expect.any(String) });
     expect(r.data[0].projected_hours).not.toBeNull();
+  });
+});
+
+describe("read API projects-budget", () => {
+  it("reports each active fixed-fee and hourly project's hours against its budget, status and schedule, without fees for reports:read", async () => {
+    const r = (await get("a", "projects-budget", T.reports)).body as { data: Record<string, unknown>[]; today: string };
+    expect(r.today).toBe("2026-03-15");
+    expect(r.data).toHaveLength(1);
+    // A open: 90 + 20 minutes to March 15 against 2 hours. March 2 to 15 has 10 working days of
+    // the 21 from March 2 to 31 less the holiday on March 16: 10 / 21.
+    expect(r.data[0]).toMatchObject({
+      project: "A open",
+      client: "A client",
+      type: "hourly",
+      hours_used: 1.83,
+      budget_hours: 2,
+      budget_source: "set",
+      remaining_hours: 0.17,
+      budget_used_share: 0.917,
+      schedule_elapsed_share: 0.476,
+      starts_on: "2026-03-02",
+      ends_on: "2026-03-31",
+      status: "projected_over",
+      status_label: "Projected over",
+    });
+    expect(Object.keys(r.data[0]).filter((k) => /fee/.test(k))).toEqual([]);
+  });
+
+  it("adds the cap, fee to date and fee per hour with rates:read, and never cost or margin", async () => {
+    const res = await get("a", "projects-budget", T.rates);
+    const r = res.body as { data: Record<string, unknown>[] };
+    // The member's 90 minutes at $120 and the admin's 20 minutes at no rate: $180 at rate.
+    expect(r.data[0]).toMatchObject({ fee_cents: 50000, fee_kind: "cap", fee_to_date_cents: 18000, fee_to_date_source: "rate", fee_per_hour_cents: 9818 });
+    expect(keysOf(res.body).filter((k) => /cost|margin/.test(k))).toEqual([]);
+  });
+
+  it("is for the service role only", async () => {
+    await expect(db.asUser(f.a.users.owner, (sql) => sql("select * from public.api_project_budgets($1, '2026-03-15')", [f.a.workspaceId]))).rejects.toThrow(/permission denied/);
+  });
+
+  it("gives a member who has the manager flag on a project nothing from the app's projects report", async () => {
+    await db.sql("update public.projects set type = 'fixed_fee' where id = $1", [f.a.assignedProjectId]);
+    await db.sql("update public.project_members set is_manager = true where project_id = $1 and member_id = $2", [f.a.assignedProjectId, f.a.members.member]);
+    try {
+      const rows = await db.asUser(f.a.users.member, (sql) => sql("select * from public.report_project_budgets($1, '2026-03-15')", [f.a.workspaceId]));
+      expect(rows).toEqual([]);
+    } finally {
+      await db.sql("update public.project_members set is_manager = false where project_id = $1 and member_id = $2", [f.a.assignedProjectId, f.a.members.member]);
+      await db.sql("update public.projects set type = 'retainer' where id = $1", [f.a.assignedProjectId]);
+    }
   });
 });
 

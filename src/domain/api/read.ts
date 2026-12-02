@@ -6,7 +6,7 @@ import { dayCount } from "../reports/dates";
 import { amountCents, centsFromCentMinutes, int, intOrNull } from "../reports/numbers";
 import type { RetainerReportRow } from "../reports/retainers";
 
-export const READ_RESOURCES = ["time-entries", "hours", "retainers", "clients", "projects", "people"] as const;
+export const READ_RESOURCES = ["time-entries", "hours", "retainers", "projects-budget", "clients", "projects", "people"] as const;
 export type ReadResource = (typeof READ_RESOURCES)[number];
 
 /** The scope every read needs; rates:read and people:read add fields. */
@@ -37,6 +37,7 @@ const ALLOWED: Record<ReadResource, readonly string[]> = {
   "time-entries": ["from", "to", "client", "project", "person", "billable", "page", "per_page"],
   hours: ["from", "to", "group", "then", "client", "project", "person", "billable", "page", "per_page"],
   retainers: ["month", "page", "per_page"],
+  "projects-budget": ["page", "per_page"],
   clients: ["page", "per_page"],
   projects: ["page", "per_page"],
   people: ["page", "per_page"],

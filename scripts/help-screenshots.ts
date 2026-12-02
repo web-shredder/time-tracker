@@ -59,6 +59,13 @@ function need(name: string): string {
 const sizes: Record<string, { width: number; height: number }> = {};
 
 /** Months as "YYYY-MM", counted from this month. */
+/** Today plus offset days, as YYYY-MM-DD in the local time zone. */
+function dayFromNow(offset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function monthFromNow(offset: number): string {
   const d = new Date();
   d.setDate(1);
@@ -338,6 +345,29 @@ async function setUp(page: Page, shots: boolean) {
   await d2.getByRole("button", { name: "Create project" }).click();
   await toast(page, "Created Example Client B / Content retainer.");
   await d2.waitFor({ state: "detached" });
+
+  // Set a project's fee and hours budget: a fixed fee project with a project rate, whose hours
+  // budget is the estimate from the fee ($12,000 at $150 an hour is 80 hours).
+  await open(page, "/projects");
+  await page.getByRole("button", { name: "New project" }).first().click();
+  const d3 = page.getByRole("dialog");
+  await pick(page, d3.getByRole("combobox").first(), "Example Client B");
+  await d3.getByLabel("Project name").fill("Website build");
+  await d3.getByRole("radio", { name: "Fixed fee" }).click();
+  await d3.getByLabel("Project rate").fill("150");
+  await d3.getByLabel("Total fee").fill("12000");
+  const use = d3.getByRole("button", { name: "Use 80 hours" });
+  await use.waitFor();
+  if (shots) {
+    const budget = d3.getByRole("region", { name: "Budget, dates and rate" });
+    await capture(page, `${g}/13-project-budget.webp`, budget, { outline: use });
+  }
+  await use.click();
+  await d3.getByLabel("Start date").fill(dayFromNow(-14));
+  await d3.getByLabel("End date").fill(dayFromNow(60));
+  await d3.getByRole("button", { name: "Create project" }).click();
+  await toast(page, "Created Example Client B / Website build.");
+  await d3.waitFor({ state: "detached" });
 
   // Record contracts.
   await page.goto(`${projectUrl}`, { waitUntil: "networkidle" });

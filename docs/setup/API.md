@@ -1,6 +1,6 @@
 # API: AI usage entries and reads
 
-Agents and scripts record AI usage with one endpoint (POST /usage) and read time, hours, retainers, clients, projects and people with six endpoints under /v1 (the read API below). A usage entry is work an AI model did on a client project: a project, a task, a date, a model and token counts, optionally the person who ran it, an agent name, a note and an Asana task. Usage entries appear beside person hours in the project page, the Time report, Retainers, Efficiency and Trends, and in Time, AI usage.
+Agents and scripts record AI usage with one endpoint (POST /usage) and read time, hours, retainers, project budgets, clients, projects and people with seven endpoints under /v1 (the read API below). A usage entry is work an AI model did on a client project: a project, a task, a date, a model and token counts, optionally the person who ran it, an agent name, a note and an Asana task. Usage entries appear beside person hours in the project page, the Time report, Retainers, Efficiency and Trends, and in Time, AI usage.
 
 ## Tokens
 
@@ -9,7 +9,7 @@ An owner or admin creates a token in Settings, API tokens, and chooses its scope
 | Scope | Lets the token |
 |---|---|
 | `usage:write` | Post AI usage entries. It reads nothing. |
-| `reports:read` | Read entries, hours, retainers, clients, projects and people, without rates, fees or emails. |
+| `reports:read` | Read entries, hours, retainers, project budgets, clients, projects and people, without rates, fees or emails. |
 | `rates:read` | Adds billable rates and amounts, retainer fees and fee per hour, and project budget amounts, to the reads. Needs `reports:read`. |
 | `people:read` | Adds people's email addresses to the reads, and lets the `person` filter take an email. Needs `reports:read`. |
 
@@ -165,6 +165,10 @@ Filters on time-entries and hours: `client`, `project` and `person` take an id o
 
 `month` (required, `YYYY-MM`), `page`, `per_page`. One row per retainer that runs in the month, as the Retainers report shows it, sorted over first: `client_id`, `client`, `project_id`, `project`, `month`, `allotted_hours` (base plus rollover), `base_hours`, `carried_in_hours`, `rollover_months`, `hours_used`, `billable_hours_used`, `projected_hours` (null for a future month), `status` (`over`, `projected_over`, `under`, `on_track` or `no_hours`). With `rates:read`: `fee_cents` (the billed amount for the month, else the standing fee), `fee_source` (`billed`, `standing` or `none`) and `fee_per_hour_cents` (fee x 60 / minutes used). Cost and margin are never returned.
 
+### GET projects-budget
+
+`page`, `per_page`. One row per active fixed-fee and hourly project, as the Projects report shows it, sorted with the projects that need a decision first: `project_id`, `project`, `client_id`, `client`, `type` (`fixed_fee` or `hourly`), `status` (`over`, `projected_over`, `past_end`, `no_budget`, `on_track` or `not_started`) and `status_label`, `hours_used` and `billable_hours` (to today, not for a month), `budget_hours` (null without an hours budget), `budget_source` (`set` by a person, or `estimated` from the fee), `remaining_hours` (negative when over), `budget_used_share` and `schedule_elapsed_share` (0 to 1; the schedule counts working days without the workspace's holidays), `projected_hours_at_end` and `projection_method` (`pace` of the last four weeks, `run_rate`, or `ended`), `starts_on`, `ends_on`, `first_entry_on`, `last_entry_on`. The answer adds `today`. With `rates:read`: `fee_cents` and `fee_kind` (`total_fee` for a fixed-fee project, `cap` for an hourly one), `fee_to_date_cents` and `fee_to_date_source` (`total_fee`, `billed`, `rate` or `mixed`) and `fee_per_hour_cents` (fee to date x 60 / minutes used). Cost and margin are never returned. Read through `public.api_project_budgets` and `public.api_workspace_holidays` (migration 0050).
+
 ### GET clients, projects, people
 
 `page`, `per_page`.
@@ -193,6 +197,9 @@ curl -sS "$BASE/hours?from=2026-11-01&to=2026-11-30&group=project&billable=true"
 
 # Retainers in November (fees need rates:read)
 curl -sS "$BASE/retainers?month=2026-11" -H "$AUTH"
+
+# Fixed-fee and hourly projects against their hours budgets (fees need rates:read)
+curl -sS "$BASE/projects-budget" -H "$AUTH"
 
 # Clients, projects and people
 curl -sS "$BASE/clients" -H "$AUTH"

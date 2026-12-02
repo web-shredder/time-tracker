@@ -2,6 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { currentApiCaller } from "../api-caller/store";
 import { supabasePublishableKey, supabaseUrl } from "./env";
 
 /**
@@ -10,6 +11,9 @@ import { supabasePublishableKey, supabaseUrl } from "./env";
  * Server Components cannot write cookies; the proxy refreshes the session before they render.
  */
 export async function createServerSupabase(): Promise<SupabaseClient> {
+  // An /api/v2 request acts as its token's person (src/lib/api-caller/store.ts).
+  const caller = currentApiCaller();
+  if (caller) return caller.supabase;
   const cookieStore = await cookies();
   return createServerClient(supabaseUrl(), supabasePublishableKey(), {
     cookies: {

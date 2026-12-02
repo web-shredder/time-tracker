@@ -1,0 +1,64 @@
+/* Set budgets: one small field per cell, as in Retainer terms. */
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs-lh);
+  border-radius: var(--radius-xs);
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.table {
+  min-width: 760px;
+}
+
+.cell {
+  padding-inline: var(--space-1) !important;
+}
+
+/* The hours field with the estimate offered to its left. */
+.hoursCell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.hoursInput {
+  width: 72px;
+  flex: none;
+}
+
+.use {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  border-radius: var(--radius-xs);
+}
+
+.use:hover,
+.use:focus-visible {
+  text-decoration-color: currentColor;
+}
+
+.estimated {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}

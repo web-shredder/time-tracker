@@ -14,6 +14,7 @@ import { addDays } from "@/domain/zoned";
 import { atLeast, type Result } from "../act";
 import { loadCapacityReport } from "./capacity";
 import { loadRetainersReport } from "./retainers";
+import { loadBudgetRowsFor } from "./projects";
 import { reportContext } from "./shared";
 
 // The Forecast report: expected hours per person and per client for the next eight weeks from the
@@ -190,6 +191,13 @@ export async function loadForecast(slug: string): Promise<Result<{ result: Forec
           }))
       : [];
 
+    // Fixed-fee and hourly projects with an hours budget: the budget left to date (owner, admin, and a
+    // manager for the projects they manage; report_project_budgets decides).
+    const budgetRows = await loadBudgetRowsFor(db, ws.id, today, m.role, null);
+    const projectInputs = budgetRows
+      .filter((r) => projectIds.includes(r.projectId))
+      .map((r) => ({ projectId: r.projectId, projectName: r.projectName, clientId: r.clientId, clientName: r.clientName, remainingMinutes: r.remainingMinutes }));
+
     const forecast = buildForecast({
       today,
       weekStartsOn: ws.weekStartsOn,
@@ -198,6 +206,7 @@ export async function loadForecast(slug: string): Promise<Result<{ result: Forec
       history,
       people,
       retainers: retainerInputs,
+      projects: projectInputs,
     });
     // People with nothing expected and no visible hours are left out of a manager's view.
     if (!seesEveryone) forecast.people = forecast.people.filter((p) => p.expected > 0 || p.memberId === m.memberId);

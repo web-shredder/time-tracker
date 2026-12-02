@@ -42,6 +42,8 @@ import type { ProjectBillingMonth } from "@/server/billings";
 import { AddTeam, GroupsLine, TaskGroupHours, TasksByGroup, TeamsOnProject } from "./ProjectGroups";
 import { AsanaLinksRow, AsanaTaskHoursSection, type ProjectAsanaData } from "./ProjectAsana";
 import { ProjectUsageLine, type ProjectUsage } from "./ProjectUsage";
+import { BudgetSummary } from "../../_budget/BudgetSummary";
+import type { ProjectReportRow } from "@/domain/reports/projects";
 
 type Terms = { id: string; startsOn: string; monthlyMinutes: number; monthlyFeeCents: number | null; rolloverMonths: number };
 type Person = { id: string; name: string; email: string; role: string; archived: boolean; avatarUrl: string | null };
@@ -63,6 +65,7 @@ export type ProjectData = {
     openToAll: boolean;
     archived: boolean;
     budgetMinutes: number | null;
+    budgetSource: "set" | "estimated" | null;
     budgetCents: number | null;
     startsOn: string | null;
     endsOn: string | null;
@@ -78,6 +81,8 @@ export type ProjectData = {
   contractPeople: ContractPerson[];
   /** Today in the workspace's time zone. */
   today: string;
+  /** The project's row of the Projects report: fixed fee and hourly, for owner, admin and its managers. */
+  budget: ProjectReportRow | null;
   teams: TeamOption[];
   /** Teams assigned to the project. */
   teamIds: string[];
@@ -108,9 +113,12 @@ export function ProjectScreen({
   showContract,
   initialTab,
   usage,
+  seesCost = false,
 }: {
   slug: string;
   data: ProjectData;
+  /** Owner only: margin in the budget block. */
+  seesCost?: boolean;
   canEdit: boolean;
   canSetManager: boolean;
   seesMoney: boolean;
@@ -129,12 +137,6 @@ export function ProjectScreen({
   const { run, pending } = useRun();
   const client = data.clients.find((c) => c.id === project.clientId);
 
-  const budget =
-    project.budgetMinutes !== null
-      ? `${formatHours(project.budgetMinutes)} h`
-      : project.budgetCents !== null
-        ? formatMoney(project.budgetCents)
-        : null;
   const dates =
     project.startsOn || project.endsOn
       ? `${project.startsOn ? formatDate(project.startsOn) : "No start"} to ${project.endsOn ? formatDate(project.endsOn) : "no end"}`
@@ -194,6 +196,8 @@ export function ProjectScreen({
         ) : null}
       </div>
 
+      {data.budget ? <BudgetSummary slug={slug} row={data.budget} canEdit={canEdit} seesCost={seesCost} /> : null}
+
       <dl className={styles.details}>
         <Detail label="Who can log time">{project.openToAll ? "Everyone in the workspace" : "Assigned people"}</Detail>
         {showTerms ? (
@@ -208,10 +212,7 @@ export function ProjectScreen({
             )}
           </Detail>
         ) : null}
-        {seesMoney && (project.type === "fixed_fee" || project.type === "hourly") ? (
-          <Detail label="Budget">{budget ?? <span className={styles.faint}>None</span>}</Detail>
-        ) : null}
-        {project.type === "fixed_fee" || project.type === "hourly" ? (
+        {!data.budget && (project.type === "fixed_fee" || project.type === "hourly") ? (
           <Detail label="Dates">{dates ?? <span className={styles.faint}>None</span>}</Detail>
         ) : null}
         {seesMoney ? (
