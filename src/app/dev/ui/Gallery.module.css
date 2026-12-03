@@ -328,3 +328,12 @@
 .glassText {
   color: var(--text-muted);
 }
+
+/* A short panel that scrolls its contents, as the calendar's Log time panel does. */
+.clipPanel {
+  width: 320px;
+  max-height: 96px;
+  overflow: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+}

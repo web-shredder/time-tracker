@@ -86,6 +86,34 @@
   display: none;
 }
 
+/*
+  Shown in the top layer (Combobox.tsx sets data-top), the list is placed in the viewport, so a
+  panel or dialog that scrolls around the field cannot clip it. These rules also undo the
+  browser's own popover styles (inset, margin, border, overflow, color).
+*/
+.panel[data-top] {
+  position: fixed;
+  inset: auto;
+  top: var(--at-y, 0px);
+  left: var(--at-left, 0px);
+  min-width: max(var(--field-w, 0px), 240px);
+  margin: 0;
+  border: 0;
+  overflow: visible;
+  color: inherit;
+}
+
+.panel[data-top][data-up] {
+  top: auto;
+  bottom: var(--at-y, 0px);
+}
+
+@media (forced-colors: active) {
+  .panel[data-top] {
+    border: 1px solid CanvasText;
+  }
+}
+
 .list {
   max-height: min(360px, 56dvh, var(--list-max, 100dvh));
   overflow-y: auto;

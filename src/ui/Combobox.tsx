@@ -89,6 +89,16 @@ export function groupOptions(options: ComboboxOption[]): Section[] {
 type Block = { column: boolean; sections: Section[] };
 
 /**
+ * Where the open list sits. `at` is set when the list is in the top layer: its left edge, its
+ * top edge (or, opening upward, its bottom edge measured from the viewport's bottom) and the
+ * field's width, all in viewport pixels.
+ */
+type Place = { shift: number; up: boolean; listMax: number | null; at: { left: number; y: number; fieldWidth: number } | null };
+
+const sameAt = (a: Place["at"], b: Place["at"]) =>
+  a === b || (!!a && !!b && a.left === b.left && a.y === b.y && a.fieldWidth === b.fieldWidth);
+
+/**
  * The list's blocks. A plain list is one block. With layout "columns", ungrouped sections and the
  * full-width group come first, then the other groups split into two columns with about the same
  * height (a heading counts as most of a row); the first column takes the extra group on a tie.
@@ -154,13 +164,10 @@ export function Combobox({
   // a field narrower than NARROW_FIELD the group name is left out and the label takes the width.
   const [groupWidth, setGroupWidth] = useState(0);
   const [narrow, setNarrow] = useState(false);
-  // Moves the open list inside the viewport: left when it would pass the right edge, above the
-  // field when it does not fit below and there is more room above.
-  const [place, setPlace] = useState<{ shift: number; up: boolean; listMax: number | null }>({
-    shift: 0,
-    up: false,
-    listMax: null,
-  });
+  // Places the open list inside the viewport: left when it would pass the right edge, above the
+  // field when it does not fit below and there is more room above. `at` is the list's place in
+  // the viewport when it is shown in the top layer (see the effect below).
+  const [place, setPlace] = useState<Place>({ shift: 0, up: false, listMax: null, at: null });
 
   const matches = useMemo(() => filter(options, query), [options, query, filter]);
   const actionLabel = action?.label(query.trim()) ?? null;
@@ -177,13 +184,50 @@ export function Combobox({
   const activeOption = open ? flat[active] : undefined;
   const optionId = (index: number) => `${inputId}-opt-${index}`;
 
+  // The open list is shown in the browser's top layer (the Popover API), so no ancestor can clip
+  // it: a calendar panel or a long dialog that scrolls would otherwise cut the list off at its
+  // edge. It stays in place in the DOM, so focus, "inside the panel" checks and dialog styles
+  // still apply. A browser without the Popover API keeps the list positioned under its field.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !panel || typeof panel.showPopover !== "function") return;
+    // Set here and not in the markup, so a browser without the API gets none of its styles.
+    panel.popover = "manual";
+    panel.dataset.top = "";
+    try {
+      panel.showPopover();
+    } catch {
+      delete panel.dataset.top;
+      return;
+    }
+    return () => {
+      delete panel.dataset.top;
+      try {
+        panel.hidePopover();
+      } catch {
+        // Already hidden, or removed from the page.
+      }
+    };
+  }, [open]);
+
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (!open || !panel) return;
-    const root = panel.parentElement!.getBoundingClientRect();
-    const width = panel.offsetWidth;
-    const height = panel.offsetHeight;
+    const field = panel.parentElement!;
     const margin = 8;
+    const gap = 8;
+    const inTopLayer = panel.dataset.top !== undefined;
+    /** Where the list goes in the viewport, for a list of `width` that opens `up` or down. */
+    const position = (width: number, up: boolean): Place["at"] => {
+      if (!inTopLayer) return null;
+      const root = field.getBoundingClientRect();
+      const left = Math.max(margin, Math.min(root.left, window.innerWidth - margin - width));
+      return { left, y: up ? window.innerHeight - root.top + gap : root.bottom + gap, fieldWidth: root.width };
+    };
+    const root = field.getBoundingClientRect();
+    // In the top layer the list is at least as wide as its field, which CSS learns from this pass.
+    const width = Math.max(panel.offsetWidth, inTopLayer ? root.width : 0);
+    const height = panel.offsetHeight;
     const overflow = root.left + width - (window.innerWidth - margin);
     const shift = overflow > 0 ? Math.max(-root.left + margin, -overflow) : 0;
     const below = window.innerHeight - root.bottom - margin;
@@ -193,7 +237,23 @@ export function Combobox({
     const space = up ? above : below;
     const chrome = height - (listRef.current?.offsetHeight ?? 0);
     const listMax = height > space ? Math.max(120, Math.floor(space - chrome)) : null;
-    setPlace((p) => (p.shift === shift && p.up === up && p.listMax === listMax ? p : { shift, up, listMax }));
+    const at = position(width, up);
+    setPlace((p) => (p.shift === shift && p.up === up && p.listMax === listMax && sameAt(p.at, at) ? p : { shift, up, listMax, at }));
+    if (!inTopLayer) return;
+    // The list follows its field when the page or a panel around the field scrolls or resizes.
+    const follow = (e: Event) => {
+      if (e.target instanceof Node && panel.contains(e.target)) return;
+      setPlace((p) => {
+        const next = position(Math.max(panel.offsetWidth, field.getBoundingClientRect().width), p.up);
+        return sameAt(p.at, next) ? p : { ...p, at: next };
+      });
+    };
+    window.addEventListener("resize", follow);
+    window.addEventListener("scroll", follow, true);
+    return () => {
+      window.removeEventListener("resize", follow);
+      window.removeEventListener("scroll", follow, true);
+    };
   }, [open, sections.length]);
 
   const wantsGroup = Boolean(selected?.group) && !open && showGroup;
@@ -225,7 +285,7 @@ export function Combobox({
     setOpen(false);
     setQuery("");
     // The next open measures the list at its natural height again.
-    setPlace({ shift: 0, up: false, listMax: null });
+    setPlace({ shift: 0, up: false, listMax: null, at: null });
   }
 
   function choose(option: ComboboxOption) {
@@ -385,6 +445,7 @@ export function Combobox({
           {
             ...(place.shift ? { "--shift": `${place.shift}px` } : {}),
             ...(place.listMax ? { "--list-max": `${place.listMax}px` } : {}),
+            ...(place.at ? { "--at-left": `${place.at.left}px`, "--at-y": `${place.at.y}px`, "--field-w": `${place.at.fieldWidth}px` } : {}),
           } as CSSProperties
         }
         hidden={!open}

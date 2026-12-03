@@ -141,6 +141,7 @@ function Kit({ role, setRole }: { role: ShellRole; setRole: (r: ShellRole) => vo
   const toast = useToast();
   const [theme, setTheme] = useState("system");
   const [project, setProject] = useState<string | null>("p3");
+  const [clippedProject, setClippedProject] = useState<string | null>(null);
   const [emptyProject, setEmptyProject] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [tab, setTab] = useState("active");
@@ -394,6 +395,18 @@ function Kit({ role, setRole }: { role: ShellRole; setRole: (r: ShellRole) => vo
           </Field>
           <Field label="Project" error="Choose a project.">
             <Combobox options={PROJECT_OPTIONS} value={null} onChange={() => {}} placeholder="Find a project" />
+          </Field>
+        </div>
+        {/* A panel that scrolls, like the calendar's Log time panel: the open list is not clipped. */}
+        <div className={`${styles.clipPanel} glass-menu`} data-testid="clip-panel">
+          <Field label="Project in a panel that scrolls">
+            <Combobox
+              id="demo-combobox-clipped"
+              options={PROJECT_OPTIONS}
+              value={clippedProject}
+              onChange={setClippedProject}
+              placeholder="Search projects"
+            />
           </Field>
         </div>
       </Section>
