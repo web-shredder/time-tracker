@@ -26,6 +26,7 @@ export function needsSession(pathname: string): boolean {
     pathname.startsWith("/w/") ||
     pathname === "/start" ||
     pathname.startsWith("/start/") ||
+    pathname === "/workspaces" ||
     pathname === "/account" ||
     pathname === "/install"
   );

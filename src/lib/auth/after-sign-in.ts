@@ -2,13 +2,15 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
+import { compareWorkspaces, placeOf } from "@/domain/workspaces/order";
 import { DEMO_COOKIE } from "../demo/token";
 import { safeNext } from "../safe-next";
 
 /**
  * Runs right after a session is created: links the person's invited and same-domain
  * memberships, then returns the path to send them to: /start when they belong to no
- * workspace, else a valid `next`, else the first workspace's Time screen.
+ * workspace, else a valid `next`, else the Time screen of their default workspace (the first in
+ * their own order, src/domain/workspaces/order.ts).
  */
 export async function afterSignIn(
   supabase: SupabaseClient,
@@ -32,15 +34,15 @@ export async function afterSignIn(
 
   const { data, error: readError } = await supabase
     .from("members")
-    .select("workspace:workspaces!inner(slug, name)")
+    .select("prefs:member_prefs(workspace_position), workspace:workspaces!inner(slug, name)")
     .eq("user_id", userId)
     .is("archived_at", null)
-    .returns<{ workspace: { slug: string; name: string } }[]>();
+    .returns<{ prefs: unknown; workspace: { slug: string; name: string } }[]>();
   if (readError) throw new Error(`Could not read memberships: ${readError.message}`);
 
   const first = (data ?? [])
-    .map((row) => row.workspace)
-    .sort((a, b) => a.name.localeCompare(b.name))[0];
+    .map((row) => ({ ...row.workspace, position: placeOf(row.prefs) }))
+    .sort(compareWorkspaces)[0];
   // A person with no workspace can only create one, whatever page they started from.
   if (!first) return "/start";
 

@@ -50,9 +50,19 @@ describe("suggestTask on the Search and content list", () => {
     expect(seo("Conversion tracking").id).toBe("Analytics setup");
   });
 
+  it("sends publishing and approved fixes to the Implement tasks", () => {
+    expect(seo("Content Upload").id).toBe("Content management");
+    expect(seo("YouTube").id).toBe("Content management");
+    expect(seo("Publishing").id).toBe("Content management");
+    expect(seo("Structured data fixes").id).toBe("Technical implementation");
+    expect(seo("Technical Implementation").id).toBe("Technical implementation");
+    expect(seo("Technical SEO").id).toBe("Technical SEO");
+    expect(paid("YouTube Ads").id).toBe("Campaign management");
+  });
+
   it("falls back to similar names, then descriptions, then the broadest task, and says so", () => {
     expect(seo("Client meeting prep")).toMatchObject({ id: "Client meetings" });
-    expect(seo("Structured data fixes")).toMatchObject({ id: "Technical SEO", via: "description" });
+    expect(seo("Search Console errors")).toMatchObject({ id: "Technical SEO", via: "description" });
     expect(seo("Miscellaneous")).toEqual({ id: "Project management", via: "fallback" });
     expect(seo("Miscellaneous", "time_off")).toEqual({ id: "Other leave", via: "fallback" });
   });

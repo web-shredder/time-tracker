@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { Button } from "@/ui/Button";
+import { WORKSPACES_PATH } from "@/ui/Shell";
+import { IconBack } from "@/ui/icons";
 import { Brand } from "../sign-in/brand";
 import styles from "../sign-in/entry.module.css";
 import { StartForm } from "./start-form";
@@ -27,6 +29,12 @@ export default async function StartPage() {
     <div className={styles.page}>
       <Brand />
       <main className={styles.main}>
+        {session.memberships.length > 0 ? (
+          <Link href={WORKSPACES_PATH} className={styles.backLink}>
+            <IconBack size={16} />
+            Workspaces
+          </Link>
+        ) : null}
         {canCreate ? (
           <>
             <div className={styles.intro}>

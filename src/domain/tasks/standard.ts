@@ -24,6 +24,7 @@ export const TASK_GROUPS: TaskGroupInfo[] = [
   { name: "Plan", kind: "client" },
   { name: "Create", kind: "client" },
   { name: "Optimize", kind: "client" },
+  { name: "Implement", kind: "client" },
   { name: "Measure", kind: "client" },
   { name: "Run the account", kind: "client" },
   { name: "Internal", kind: "internal" },
@@ -70,7 +71,7 @@ export const STANDARD_TASKS: StandardTask[] = [
     key: "content-writing",
     name: "Content writing",
     description:
-      "Drafting, editing and publishing pages, posts and other copy. Use On-page optimization for titles, meta descriptions and links on existing pages.",
+      "Drafting and editing pages, posts and other copy. Use Content management for publishing approved copy.",
     group: "Create",
     billable: true,
   },
@@ -78,7 +79,7 @@ export const STANDARD_TASKS: StandardTask[] = [
     key: "website-build",
     name: "Website build",
     description:
-      "Designing, building, testing and launching website pages and features. Use Technical SEO for crawl, indexing and speed fixes.",
+      "Designing, building, testing and launching website pages and features. Use Technical implementation for crawl, indexing and speed fixes.",
     group: "Create",
     billable: true,
   },
@@ -86,7 +87,7 @@ export const STANDARD_TASKS: StandardTask[] = [
     key: "on-page-optimization",
     name: "On-page optimization",
     description:
-      "Titles, meta descriptions, headings, internal links and image alt text on existing pages. Use Content writing for new or rewritten copy.",
+      "Writing titles, meta descriptions, headings, internal links and image alt text for existing pages. Use Content management for putting approved changes live.",
     group: "Optimize",
     billable: true,
   },
@@ -94,7 +95,7 @@ export const STANDARD_TASKS: StandardTask[] = [
     key: "technical-seo",
     name: "Technical SEO",
     description:
-      "Crawling, indexing, redirects, page speed, structured data and Search Console errors. Use Website build for new pages or features.",
+      "Finding and specifying fixes for crawling, indexing, redirects, page speed, structured data and Search Console errors. Use Technical implementation for making approved fixes.",
     group: "Optimize",
     billable: true,
   },
@@ -104,6 +105,22 @@ export const STANDARD_TASKS: StandardTask[] = [
     description:
       "Google Business Profile posts and edits, listing tools and reviews for each location. Use Content writing for location pages on the website.",
     group: "Optimize",
+    billable: true,
+  },
+  {
+    key: "content-management",
+    name: "Content management",
+    description:
+      "Putting approved content live: CMS uploads and updates, YouTube titles and descriptions, and social posts. Use Content writing for drafting and editing the copy.",
+    group: "Implement",
+    billable: true,
+  },
+  {
+    key: "technical-implementation",
+    name: "Technical implementation",
+    description:
+      "Making approved technical fixes on the website: redirects, structured data, robots rules and page speed changes. Use Technical SEO for finding and specifying the fixes.",
+    group: "Implement",
     billable: true,
   },
   {

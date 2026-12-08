@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { compareWorkspaces, placeOf } from "@/domain/workspaces/order";
 import { demoClient } from "@/server/demo/session";
 import { logoUrl } from "@/server/logos/url";
 import { currentApiCaller } from "./api-caller/store";
@@ -21,6 +22,8 @@ export type Membership = {
   logoUrl?: string | null;
   /** The person's profile photo URL from their Google account, or null. */
   avatarUrl?: string | null;
+  /** The workspace's place in the person's own order (migration 0063), or null when they have set none. */
+  position?: number | null;
 };
 
 export type Session = {
@@ -40,11 +43,13 @@ type MemberRow = {
   id: string;
   role: Role;
   avatar_url: string | null;
+  prefs: unknown;
   workspace: { id: string; slug: string; name: string; logo_path: string | null } | null;
 };
 
 /**
- * The signed-in person and their active memberships, or null when signed out.
+ * The signed-in person and their active memberships, or null when signed out. The memberships
+ * are in the person's own order (src/domain/workspaces/order.ts), so the first is their default.
  * Verifies the session with the auth server (getUser), and reads once per request.
  * On a request for the public demo's pages it is the demo identity's session, limited to the demo
  * workspace; getAccountSession gives the visitor's own sign-in then.
@@ -95,7 +100,7 @@ async function readSession(supabase: SupabaseClient): Promise<Session | null> {
 async function readMemberships(supabase: SupabaseClient, userId: string): Promise<Membership[]> {
   const { data, error } = await supabase
     .from("members")
-    .select("id, role, avatar_url, workspace:workspaces!inner(id, slug, name, logo_path)")
+    .select("id, role, avatar_url, prefs:member_prefs(workspace_position), workspace:workspaces!inner(id, slug, name, logo_path)")
     .eq("user_id", userId)
     .is("archived_at", null)
     .returns<MemberRow[]>();
@@ -111,8 +116,9 @@ async function readMemberships(supabase: SupabaseClient, userId: string): Promis
       role: row.role,
       logoUrl: logoUrl(row.workspace!.logo_path),
       avatarUrl: row.avatar_url ?? null,
+      position: placeOf(row.prefs),
     }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort(compareWorkspaces);
 }
 
 /**

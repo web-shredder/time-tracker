@@ -1,6 +1,7 @@
 // Named standard task lists an owner can start a workspace's client work list from.
 //
-// Each template is a complete client work list in the seven standard groups (TASK_GROUPS).
+// Each template is a complete client work list in the standard groups (TASK_GROUPS); a template
+// may leave a group empty.
 // Internal and time off tasks are the same in every template (STANDARD_TASKS), so a template
 // swap changes only client work tasks. create_workspace still creates "Search and content".
 //

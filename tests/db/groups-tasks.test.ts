@@ -31,7 +31,7 @@ describe("task groups", () => {
   const groupId = async (name: string, workspace = ws) =>
     (await db.sql(`select id from public.task_groups where workspace_id = $1 and name = $2`, [workspace, name]))[0]?.id as string;
 
-  it("each workspace has the seven standard groups with their kinds, in order", async () => {
+  it("each workspace has the eight standard groups with their kinds, in order", async () => {
     const rows = await db.sql(`select name, kind from public.task_groups where workspace_id = $1 order by sort_order`, [ws]);
     expect(rows.map((r) => [r.name, r.kind])).toEqual(
       TASK_GROUPS.map((g) => [g.name, g.kind === "client" ? "client_work" : g.kind]),
@@ -65,7 +65,7 @@ describe("task groups", () => {
     }
     for (const role of ["manager", "member"] as Role[]) {
       const rows = await as(role, (sql) => sql(`select name from public.task_groups`));
-      expect(rows.length).toBe(9);
+      expect(rows.length).toBe(10);
       await expect(
         as(role, (sql) => sql(`insert into public.task_groups (workspace_id, name, kind) values ($1, 'Nope', 'internal')`, [ws])),
       ).rejects.toThrow(RLS);

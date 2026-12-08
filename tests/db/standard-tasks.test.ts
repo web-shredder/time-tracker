@@ -134,7 +134,7 @@ describe("standard task list", () => {
       [ws],
     );
     const byProject = Object.fromEntries(lists.map((l) => [l.project, l]));
-    expect((byProject["A open"].tasks as string[]).length).toBe(13);
+    expect((byProject["A open"].tasks as string[]).length).toBe(15);
     expect(byProject.Operations.tasks).toHaveLength(7);
     expect(byProject["Time off"].tasks).toHaveLength(4);
     expect(lists.every((l) => l.defaults)).toBe(true);

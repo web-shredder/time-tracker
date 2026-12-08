@@ -152,6 +152,17 @@ export const CONCEPTS: Record<string, Concept> = {
     phrases: ["testing", "test", "tests", "ab test", "a b test", "experiment", "experiments", "split test"],
     client: ["Testing", "Campaign management", "On-page optimization"],
   },
+  // Implement
+  contentManagement: {
+    phrases: ["content management", "cms", "publishing", "publish", "content upload", "content uploads", "uploads", "uploading", "posting", "social posting", "youtube"],
+    client: ["Content management", "Content writing", "Ad creative and copy"],
+    internal: ["Marketing"],
+  },
+  technicalImplementation: {
+    phrases: ["implementation", "technical implementation", "implement", "technical fixes", "fixes", "dev fixes"],
+    client: ["Technical implementation", "Technical SEO", "Website build", "Campaign build"],
+    internal: ["Product and tools"],
+  },
   // Measure
   tracking: {
     phrases: [

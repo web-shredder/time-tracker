@@ -209,6 +209,20 @@
   text-decoration-color: currentColor;
 }
 
+/* On Create a workspace, for a person who already has one: the way back to their list. */
+.backLink {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+}
+
+.backLink:hover {
+  color: var(--text);
+}
+
 .footer {
   display: flex;
   align-items: center;

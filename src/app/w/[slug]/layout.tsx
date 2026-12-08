@@ -46,7 +46,7 @@ export default async function WorkspaceLayout({
   const account = demo ? await getAccountSession() : null;
 
   const supabase = await createServerSupabase();
-  const [{ data: me }, workspace, picker, timer, { data: latest }, inbox, { data: tablePrefs }, { data: prefs }] = await Promise.all([
+  const [{ data: me }, workspace, picker, timer, { data: latest }, inbox, { data: tablePrefs }, { data: prefs }, { data: mayCreate }] = await Promise.all([
     supabase
       .from("members")
       .select("name, tracks_time, workspace:workspaces(reminder_enabled, reminder_weekday, reminder_hour)")
@@ -67,6 +67,8 @@ export default async function WorkspaceLayout({
     loadInbox(supabase, membership.workspaceId, membership.memberId, membership.role),
     supabase.from("member_table_prefs").select("table_key, widths, updated_at").eq("member_id", membership.memberId),
     supabase.from("member_prefs").select("timer_window_auto, reminder_off").eq("member_id", membership.memberId).maybeSingle(),
+    // Whether this installation lets the person create a workspace (migration 0039).
+    demo ? Promise.resolve({ data: false }) : supabase.rpc("may_create_workspace"),
   ]);
   // The person's column widths, rendered into the first HTML so no table shows its default widths first.
   const initialPrefs: InitialPrefs = {};
@@ -138,6 +140,7 @@ export default async function WorkspaceLayout({
           <WorkspaceFrame
             workspace={{ name: membership.name, slug: membership.slug, logoUrl: membership.logoUrl }}
             workspaces={[...(session?.memberships ?? []), ...(account?.memberships ?? [])].map((m) => ({ name: m.name, slug: m.slug, logoUrl: m.logoUrl }))}
+            workspaceLinks={demo ? undefined : { create: mayCreate === true, manage: true }}
             user={demo ? { name: "Demo visitor", email: "Sample data, read-only", avatarUrl: null } : { name: me?.name || email, email, avatarUrl: membership.avatarUrl }}
             role={membership.role}
             inbox={inbox}

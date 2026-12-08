@@ -241,6 +241,23 @@ export const setUp: Guide = {
       ],
       after: ["Note: Cost rates are in the file only when an Owner downloads it. Google Calendar data is not included."],
     },
+    {
+      id: "workspaces",
+      title: "More than one workspace",
+      before: ["A person can belong to several workspaces. Each person sets their own order, and nobody else sees it."],
+      steps: [
+        {
+          do: "Press the workspace name at the top left, then press **Manage workspaces**.",
+          see: "The Workspaces page lists each workspace you belong to, with your role in it.",
+        },
+        {
+          do: "Drag a workspace up or down, or press **Make default** on its row.",
+          see: "The workspace at the top is marked **Default**. It opens after you sign in, and the menu at the top left lists your workspaces in this order.",
+        },
+        { do: "To start another workspace, press **New workspace**, enter a **Workspace name** and a **Web address**, and press **Create workspace**." },
+      ],
+      after: ["Note: **New workspace** appears only for people this installation lets create workspaces. The person who runs the installation sets that on the Installation page."],
+    },
   ],
   trouble: [
     {

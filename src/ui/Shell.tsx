@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
+  IconAdd,
   IconCheck,
   IconChevronDown,
   IconChevronsUpDown,
@@ -29,6 +30,11 @@ import { Logo } from "./Logo";
 import { Tooltip } from "./Tooltip";
 import styles from "./Shell.module.css";
 
+/** The person's own list of workspaces, where they set the order and the default. */
+export const WORKSPACES_PATH = "/workspaces";
+/** The Create a workspace screen. */
+export const NEW_WORKSPACE_PATH = "/start";
+
 export type ShellRole = "owner" | "admin" | "manager" | "member";
 export type ShellWorkspace = { name: string; slug: string; logoUrl?: string | null };
 export type ShellSection = "time" | "expenses" | "invoices" | "estimates" | "reports" | "projects" | "clients" | "tasks" | "team" | "settings";
@@ -39,6 +45,11 @@ export type ModuleSection = "expenses" | "invoices" | "estimates";
 export type ShellProps = {
   workspace: ShellWorkspace;
   workspaces: ShellWorkspace[];
+  /**
+   * Links at the foot of the Switch workspace menu: New workspace for a person who may create one
+   * on this installation, and Manage workspaces (the person's order and default) for a signed-in person.
+   */
+  workspaceLinks?: { create: boolean; manage: boolean };
   user: { name: string; email: string; avatarUrl?: string | null };
   role: ShellRole;
   /** Shown in the middle of the top bar. The running timer goes here. */
@@ -124,6 +135,7 @@ export function bottomItemsFor(sections: ShellSection[], modules: ModuleSection[
 export function Shell({
   workspace,
   workspaces,
+  workspaceLinks,
   user,
   role,
   timer,
@@ -231,6 +243,19 @@ export function Shell({
                 {w.slug === workspace.slug ? <IconCheck className={styles.check} /> : null}
               </Link>
             ))}
+            {workspaceLinks?.create || workspaceLinks?.manage ? <div className={styles.menuDivider} role="separator" /> : null}
+            {workspaceLinks?.create ? (
+              <Link href={NEW_WORKSPACE_PATH} role="menuitem" className={styles.menuItem}>
+                <IconAdd size={16} className={styles.menuIcon} />
+                <span className={styles.menuLabel}>New workspace</span>
+              </Link>
+            ) : null}
+            {workspaceLinks?.manage ? (
+              <Link href={WORKSPACES_PATH} role="menuitem" className={styles.menuItem}>
+                <IconSettings size={16} className={styles.menuIcon} />
+                <span className={styles.menuLabel}>Manage workspaces</span>
+              </Link>
+            ) : null}
           </Menu>
         </div>
 

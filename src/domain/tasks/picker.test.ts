@@ -33,13 +33,13 @@ describe("task picker filter", () => {
     expect(names(filterTasks(client, "co")).slice(0, 3)).toEqual([
       "Content planning",
       "Content writing",
-      "Client communication",
+      "Content management",
     ]);
   });
 
   it("matches words in the description after names", () => {
     const r = names(filterTasks(client, "redirects"));
-    expect(r).toEqual(["Technical SEO"]);
+    expect(r).toEqual(["Technical SEO", "Technical implementation"]);
     // The "Use ... for" sentence names another task, so it does not count.
     expect(names(filterTasks(client, "meta"))).toEqual(["On-page optimization"]);
   });

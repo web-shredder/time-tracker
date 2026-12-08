@@ -284,6 +284,13 @@
   color: var(--text-muted);
 }
 
+/* Between a menu's list and the actions under it. */
+.menuDivider {
+  height: 1px;
+  margin: var(--menu-pad) calc(-1 * var(--menu-pad));
+  background: var(--line);
+}
+
 .menuIdentity {
   display: flex;
   align-items: center;

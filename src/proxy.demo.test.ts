@@ -93,7 +93,7 @@ describe("proxy and the public demo", () => {
     expect(demo.headers.get("x-robots-tag")).toContain("noindex");
 
     // Another workspace, account pages: signed out, so sign in.
-    for (const path of ["/w/e2e/time", "/account", "/install", "/start"]) {
+    for (const path of ["/w/e2e/time", "/account", "/install", "/start", "/workspaces"]) {
       expect((await visit(path, cookie)).headers.get("location")).toContain("/sign-in");
     }
     // A forged header without the cookie: removed, and the page asks for a sign-in.
